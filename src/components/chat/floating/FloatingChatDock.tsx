@@ -166,13 +166,24 @@ export default function FloatingChatDock() {
     [effectiveVisibleWindowLimit, openWindowIds],
   );
 
+  const isRealtimeConnected = useFloatingChatStore(
+    (state) =>
+      Boolean(actorId && organizationId) &&
+      state.realtimeConnectedOwner === `${actorId}:${organizationId}`,
+  );
+  const hasVisibleChatUi = isLauncherOpen || visibleOpenWindowIds.length > 0;
   const conversationsQuery = useChatConversationsQuery(organizationId, "", {
-    refetchInterval: IS_TEST_ENV ? false : 15_000,
+    refetchInterval:
+      IS_TEST_ENV || isRealtimeConnected || !hasVisibleChatUi ? false : 30_000,
     refetchIntervalInBackground: false,
   });
   const conversationsAccessLost =
     currentUserAccessLost ||
     isAccessOrResourceUnavailableError(conversationsQuery.error);
+
+  const conversationsCapabilities = conversationsAccessLost
+    ? undefined
+    : conversationsQuery.data?.pages[0]?.capabilities;
 
   const conversations = useMemo(
     () =>
@@ -249,7 +260,7 @@ export default function FloatingChatDock() {
       {visibleOpenWindowIds.length > 0 && (
         <div
           data-testid="floating-chat-windows-dock"
-          className={`fixed inset-x-3 bottom-3 z-40 flex-row-reverse items-end gap-3 transition-transform duration-200 ease-out ${windowsDockPositionClass} ${helpShiftClass}`}
+          className={`fixed inset-x-3 bottom-2 z-40 flex-row-reverse items-end gap-3 transition-transform duration-200 ease-out sm:bottom-0 ${windowsDockPositionClass} ${helpShiftClass}`}
         >
           {visibleOpenWindowIds.map((conversationId) => (
             <div key={conversationId} className="w-full sm:w-auto">
@@ -258,6 +269,8 @@ export default function FloatingChatDock() {
                 actorId={actorId}
                 conversationId={conversationId}
                 conversation={conversationMap.get(conversationId)}
+                capabilities={conversationsCapabilities}
+                capabilitiesUpdatedAt={conversationsQuery.dataUpdatedAt}
                 highlightedMessageId={highlightedMap[conversationId]}
                 contextMessageId={contextMap[conversationId]}
                 typingUsers={typingByConversation[conversationId]}

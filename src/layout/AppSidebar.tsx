@@ -13,6 +13,7 @@ import { useHydratedReducedMotion } from "@/components/ui/button/buttonMotion";
 import { useOrganizationOptionsQuery } from "@/lib/queries/auth/useAccountOnboarding";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import {
+  useProjectQuery,
   useProjectsQuery,
   type Project,
 } from "@/lib/queries/projects/useProjects";
@@ -44,19 +45,36 @@ import SidebarAccountFooter from "./SidebarAccountFooter";
 import SidebarOrganizationSwitcher from "./SidebarOrganizationSwitcher";
 import SidebarProjectSwitcher from "./SidebarProjectSwitcher";
 
-const primaryItems = [
+type SidebarNavItemKey =
+  | "overview"
+  | "projects"
+  | "chat"
+  | "knowledge"
+  | "aiSearch"
+  | "members"
+  | "integrations"
+  | "settings";
+
+type SidebarNavItem = {
+  readonly key: SidebarNavItemKey;
+  readonly path?: string;
+  readonly icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  readonly viewBox: string;
+};
+
+const primaryItems: readonly SidebarNavItem[] = [
   { key: "overview", path: "/dashboard", icon: GridIcon, viewBox: "1.5 1.5 21 21" },
   { key: "projects", path: "/projects", icon: FolderIcon, viewBox: "-2 -3 24 24" },
   { key: "chat", path: "/chat", icon: ChatIcon, viewBox: "1 1.1 22 22" },
   { key: "knowledge", path: "/knowledge", icon: BookOpenIcon, viewBox: "0.5 1.5 23 23" },
   { key: "aiSearch", path: "/ai-chat", icon: ShootingStarIcon, viewBox: "0.5 -0.8 23 23" },
-] as const;
+];
 
-const administrationItems = [
+const administrationItems: readonly SidebarNavItem[] = [
   { key: "members", path: "/organization/members", icon: GroupIcon, viewBox: "0.5 0.5 23 23" },
-  { key: "integrations", icon: PlugInIcon, viewBox: "0.5 0.5 23 23" },
+  { key: "integrations", path: "/organization/integrations", icon: PlugInIcon, viewBox: "0.5 0.5 23 23" },
   { key: "settings", path: "/organization/settings", icon: SettingsIcon, viewBox: "0 0 24 24" },
-] as const;
+];
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -160,6 +178,9 @@ function resolveProjectSwitchDestination(
       subSection === "members" ||
       subSection === "work" ||
       subSection === "work-notes" ||
+      subSection === "documents" ||
+      subSection === "work-reports" ||
+      subSection === "teams" ||
       subSection === "handover" ||
       subSection === "settings")
   ) {
@@ -315,7 +336,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     (state) => state.setSelectedProjectForOrg,
   );
 
-  const activeProjectFromPath = useMemo(
+  const activeProjectFromPage = useMemo(
     () =>
       activeProjectIdFromPath
         ? (sidebarProjects.find(
@@ -324,6 +345,31 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         : null,
     [activeProjectIdFromPath, sidebarProjects],
   );
+  const needsDirectActiveProject = Boolean(
+    organizationId &&
+      activeProjectIdFromPath &&
+      projectsQuery.isSuccess &&
+      !activeProjectFromPage,
+  );
+  const directActiveProjectQuery = useProjectQuery(
+    organizationId ?? "",
+    needsDirectActiveProject ? (activeProjectIdFromPath ?? "") : "",
+  );
+  const directActiveProject = isAccessOrResourceUnavailableError(
+    directActiveProjectQuery.error,
+  )
+    ? null
+    : (directActiveProjectQuery.data ?? null);
+  const activeProjectFromPath = activeProjectFromPage ?? directActiveProject;
+  const switcherProjects = useMemo(() => {
+    if (
+      !directActiveProject ||
+      sidebarProjects.some((project) => project.id === directActiveProject.id)
+    ) {
+      return sidebarProjects;
+    }
+    return [directActiveProject, ...sidebarProjects];
+  }, [directActiveProject, sidebarProjects]);
 
   useEffect(() => {
     if (organizationId && activeProjectFromPath) {
@@ -332,21 +378,21 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
   }, [activeProjectFromPath, organizationId, setSelectedProjectForOrg]);
 
   const activeProject = useMemo<Project | null>(() => {
-    if (!organizationId || sidebarProjects.length === 0) return null;
+    if (!organizationId || switcherProjects.length === 0) return null;
     if (activeProjectFromPath) return activeProjectFromPath;
     const rememberedId = selectedProjectByOrg[organizationId];
     if (rememberedId) {
-      const remembered = sidebarProjects.find(
+      const remembered = switcherProjects.find(
         (project) => project.id === rememberedId,
       );
       if (remembered) return remembered;
     }
-    return sidebarProjects[0] ?? null;
+    return switcherProjects[0] ?? null;
   }, [
     activeProjectFromPath,
     organizationId,
     selectedProjectByOrg,
-    sidebarProjects,
+    switcherProjects,
   ]);
 
   const [syncedProjectTab, setSyncedProjectTab] = useState<{
@@ -748,13 +794,21 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
   );
 
   const canViewMembers = canReadOrganizationMemberships(visibleUser);
+  const hasActiveOrganizationContext = Boolean(
+    visibleUser &&
+      visibleUser.context !== "ACCOUNT" &&
+      visibleUser.organizationId,
+  );
   const visiblePrimaryItems = primaryItems.filter(
     (item) => item.key !== "overview" || canViewMembers,
   );
-  const visibleAdministrationItems = administrationItems.filter(
-    (item) =>
-      (item.key !== "members" && item.key !== "settings") || canViewMembers,
-  );
+  const visibleAdministrationItems = administrationItems.filter((item) => {
+    if (!hasActiveOrganizationContext) return false;
+    if (item.key === "members" || item.key === "settings") {
+      return canViewMembers;
+    }
+    return true;
+  });
 
   const projectSubItems = useMemo(() => {
     if (!activeProject) return [];
@@ -915,20 +969,18 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     </>
   );
 
-  const renderItem = (
-    item: (typeof primaryItems)[number] | (typeof administrationItems)[number],
-  ) => {
+  const renderItem = (item: SidebarNavItem) => {
     const label =
       item.key === "overview" ? t("items.dashboard") : t(`items.${item.key}`);
     const Icon = item.icon;
     const iconViewBox = item.viewBox;
     const itemId = `org:${item.key}`;
-    const isItemActive =
-      "path" in item
-        ? item.key === "projects"
-           ? pathname === "/projects" || pathname === "/projects/new"
-          : isSidebarPathActive(item.path, pathname)
-        : false;
+    const targetPath = item.path;
+    const isItemActive = targetPath
+      ? item.key === "projects"
+        ? pathname === "/projects" || pathname === "/projects/new"
+        : isSidebarPathActive(targetPath, pathname)
+      : false;
     const isVisualActive = activePendingItemId
       ? activePendingItemId === itemId
       : isItemActive;
@@ -1070,7 +1122,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         <SidebarProjectSwitcher
           isExpandedView={isExpandedView}
           organizationName={organizationName}
-          projects={sidebarProjects}
+          projects={switcherProjects}
           activeProject={activeProject}
           isLoading={projectsQuery.isLoading}
           isError={projectsQuery.isError}
@@ -1196,15 +1248,29 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                     </li>
                   );
 
+                  const canPotentiallyManageProject = (() => {
+                    if (!visibleUser || activeProject.status !== "ACTIVE") {
+                      return false;
+                    }
+                    const roles =
+                      "roles" in visibleUser && Array.isArray(visibleUser.roles)
+                        ? visibleUser.roles
+                        : [];
+                    if (roles.includes("ADMIN")) return true;
+                    if (Array.isArray(activeProject.leaders)) {
+                      return activeProject.leaders.some(
+                        (leader) => leader.userId === visibleUser.id,
+                      );
+                    }
+                    return true;
+                  })();
+
                   return subItem.key === "settings" ? (
                     <ProjectSettingsNavigation
                       key={subItem.key}
                       organizationId={organizationId ?? ""}
                       projectId={activeProject.id}
-                      active={
-                        activeProject.status === "ACTIVE" &&
-                        Boolean(visibleUser)
-                      }
+                      active={canPotentiallyManageProject}
                     >
                       {navigationItem}
                     </ProjectSettingsNavigation>
@@ -1234,23 +1300,25 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                 {visiblePrimaryItems.map(renderItem)}
               </ul>
             </section>
-            <section
-              aria-labelledby="sidebar-administration"
-              className="border-t border-gray-200/80 pt-2.5 dark:border-gray-800/80"
-            >
-              <h2
-                id="sidebar-administration"
-                className={cn(
-                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500",
-                  !isExpandedView && "sr-only",
-                )}
+            {visibleAdministrationItems.length > 0 && (
+              <section
+                aria-labelledby="sidebar-administration"
+                className="border-t border-gray-200/80 pt-2.5 dark:border-gray-800/80"
               >
-                {t("groups.administration")}
-              </h2>
-              <ul className="flex flex-col gap-0.5">
-                {visibleAdministrationItems.map(renderItem)}
-              </ul>
-            </section>
+                <h2
+                  id="sidebar-administration"
+                  className={cn(
+                    "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500",
+                    !isExpandedView && "sr-only",
+                  )}
+                >
+                  {t("groups.administration")}
+                </h2>
+                <ul className="flex flex-col gap-0.5">
+                  {visibleAdministrationItems.map(renderItem)}
+                </ul>
+              </section>
+            )}
           </nav>
         </div>
       </LayoutGroup>

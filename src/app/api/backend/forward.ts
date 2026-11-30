@@ -51,8 +51,45 @@ export async function forwardBackendRequest(
 
   const isAiChatRequest =
     path[0] === "ai-chat" || (path[0] === "platform" && path[1] === "ai");
-  const streamBody = !["GET", "HEAD"].includes(request.method) && request.body !== null;
-  const body = streamBody ? request.body : undefined;
+  const isMcpRequest = path[0] === "mcp";
+  const isLongRunningRequest =
+    isAiChatRequest ||
+    isMcpRequest ||
+    (path[0] === "handover" && path.includes("assist")) ||
+    path.includes("file") ||
+    path.includes("content") ||
+    path.includes("uploads");
+  const contentLength = request.headers.get("content-length");
+  const streamBody =
+    !["GET", "HEAD"].includes(request.method) &&
+    (request.method !== "DELETE" ||
+      Boolean(contentLength && contentLength !== "0")) &&
+    request.body !== null;
+  let body: BodyInit | undefined;
+  let usesReadableStream = false;
+  if (streamBody) {
+    if (isMcpRequest) {
+      // Buffer JSON-RPC payloads as Uint8Array so Node undici handles 401 WWW-Authenticate retries cleanly.
+      body = new Uint8Array(await request.arrayBuffer());
+      headers.delete("content-length");
+    } else {
+      body = request.body;
+      usesReadableStream = true;
+    }
+  }
+  const timeoutMs = isLongRunningRequest ? 120_000 : 30_000;
+  let fetchSignal: AbortSignal | undefined = request.signal;
+  if (
+    !isAiChatRequest &&
+    !isMcpRequest &&
+    typeof AbortSignal?.timeout === "function"
+  ) {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    fetchSignal =
+      request.signal && typeof AbortSignal.any === "function"
+        ? AbortSignal.any([request.signal, timeoutSignal])
+        : timeoutSignal;
+  }
   let backendResponse: Response;
   try {
     backendResponse = await fetch(
@@ -61,17 +98,22 @@ export async function forwardBackendRequest(
         method: request.method,
         headers,
         body,
-        ...(streamBody ? { duplex: "half" } : {}),
-        ...(request.signal ? { signal: request.signal } : {}),
+        ...(usesReadableStream ? { duplex: "half" } : {}),
+        ...(fetchSignal ? { signal: fetchSignal } : {}),
         cache: "no-store",
         redirect: options.redirect ?? "manual",
       },
     );
   } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" ||
+        (!request.signal?.aborted && Boolean(fetchSignal?.aborted)));
     const isAborted =
-      Boolean(request.signal?.aborted) ||
-      (error instanceof Error &&
-        (error.name === "AbortError" || error.name === "ResponseAborted"));
+      !isTimeout &&
+      (Boolean(request.signal?.aborted) ||
+        (error instanceof Error &&
+          (error.name === "AbortError" || error.name === "ResponseAborted")));
     if (isAborted) {
       return Response.json(
         {
@@ -85,6 +127,17 @@ export async function forwardBackendRequest(
         { status: 499, headers: { "cache-control": "no-store" } },
       );
     }
+    if (isTimeout) {
+      return Response.json(
+        {
+          code: "BACKEND_TIMEOUT",
+          message: "Backend request timed out.",
+          details: {},
+          requestId: headers.get("x-request-id"),
+        },
+        { status: 504, headers: { "cache-control": "no-store" } },
+      );
+    }
     if (isAiChatRequest) {
       return Response.json(
         {
@@ -96,11 +149,34 @@ export async function forwardBackendRequest(
         { status: 503, headers: { "cache-control": "no-store" } },
       );
     }
-    if (!isTeamPath(path)) throw error;
+    if (isMcpRequest) {
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32000,
+            message: "Continuum MCP backend is temporarily unavailable.",
+          },
+        },
+        { status: 503, headers: { "cache-control": "no-store" } },
+      );
+    }
+    if (isTeamPath(path)) {
+      return Response.json(
+        {
+          code: "RETRY_LATER",
+          message: "Team service is unavailable.",
+          details: {},
+          requestId: headers.get("x-request-id"),
+        },
+        { status: 503, headers: { "cache-control": "no-store" } },
+      );
+    }
     return Response.json(
       {
-        code: "RETRY_LATER",
-        message: "Team service is unavailable.",
+        code: "BACKEND_UNAVAILABLE",
+        message: "Backend service is temporarily unavailable.",
         details: {},
         requestId: headers.get("x-request-id"),
       },
@@ -108,7 +184,8 @@ export async function forwardBackendRequest(
     );
   }
   const responseHeaders = new Headers();
-  const requestId = headers.get("x-request-id");
+  const requestId =
+    backendResponse.headers.get("x-request-id") ?? headers.get("x-request-id");
   if (requestId) responseHeaders.set("x-request-id", requestId);
   for (const name of [
     "cache-control",
@@ -124,6 +201,10 @@ export async function forwardBackendRequest(
     "retry-after",
     "x-ratelimit-limit",
     "x-ratelimit-reset",
+    "mcp-session-id",
+    "mcp-protocol-version",
+    "allow",
+    "www-authenticate",
   ]) {
     const value = backendResponse.headers.get(name);
     if (value) responseHeaders.set(name, value);
@@ -131,10 +212,13 @@ export async function forwardBackendRequest(
   for (const cookie of backendResponse.headers.getSetCookie()) {
     responseHeaders.append("set-cookie", cookie);
   }
-  if (isTeamPath(path) || isAiChatRequest) {
+  if (isTeamPath(path) || isAiChatRequest || isMcpRequest) {
     responseHeaders.set("cache-control", "no-store");
   }
-  return new Response(backendResponse.body, {
+  const responseBody = [204, 205, 304].includes(backendResponse.status)
+    ? null
+    : backendResponse.body;
+  return new Response(responseBody, {
     status: backendResponse.status,
     headers: responseHeaders,
   });

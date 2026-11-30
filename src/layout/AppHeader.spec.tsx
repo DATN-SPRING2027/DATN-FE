@@ -131,7 +131,7 @@ describe("AppHeader", () => {
     });
   });
 
-  it("renders centered search input without Ctrl/Cmd+K badge, searches system features, opens Update modal, and toggles Help drawer", async () => {
+  it("renders centered search input without Ctrl/Cmd+K badge, searches system features, hides fake Update modal, and toggles Help drawer", async () => {
     mockSessionFetch(["ADMIN"]);
     renderHeader();
 
@@ -150,25 +150,50 @@ describe("AppHeader", () => {
     fireEvent.submit(searchInput.closest("form")!);
     expect(replace).toHaveBeenCalledWith("/chat");
 
-    // Open Update modal
-    fireEvent.click(screen.getByRole("button", { name: "update" }));
-    expect(screen.getByText("upgradeModal.title")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "upgradeModal.upgradeNow" }),
-    );
-    expect(
-      screen.getByText("upgradeModal.demoNotice:upgradeModal.plans.pro.name"),
-    ).toBeInTheDocument();
+    // Fake demo Update button is removed from production header
+    expect(screen.queryByRole("button", { name: "update" })).not.toBeInTheDocument();
 
     // Toggle Help right sidebar
     fireEvent.click(screen.getByRole("button", { name: "help" }));
     expect(
       screen.getByRole("complementary", { name: "helpDrawer.title" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /helpDrawer\.developerDocs/i }),
+    ).toHaveAttribute("href", "/docs");
+    expect(
+      screen.getByRole("link", { name: /helpDrawer\.mcpIntegrations/i }),
+    ).toHaveAttribute("href", "/organization/integrations");
     fireEvent.click(
       screen.getByRole("button", { name: "helpDrawer.keyboardShortcuts" }),
     );
     expect(screen.getByText("helpDrawer.shortcutSearch")).toBeInTheDocument();
+  });
+
+  it("exposes /docs and /organization/integrations in Cmd/Ctrl+K quick search", async () => {
+    mockSessionFetch(["MEMBER"]);
+    renderHeader();
+
+    const searchInput = screen.getByPlaceholderText("searchPlaceholder");
+    await waitFor(() =>
+      expect(screen.getByText("Phuc Nguyen")).toBeInTheDocument(),
+    );
+
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: "cursor" } });
+    const resultsRegion = screen.getByRole("region", { name: "System features" });
+    expect(
+      within(resultsRegion).getByRole("link", {
+        name: /MCP Integrations & API Keys/i,
+      }),
+    ).toHaveAttribute("href", "/organization/integrations");
+
+    fireEvent.change(searchInput, { target: { value: "developer mcp" } });
+    expect(
+      within(resultsRegion).getByRole("link", {
+        name: /Developer & MCP Docs/i,
+      }),
+    ).toHaveAttribute("href", "/docs");
   });
 
   it("debounces project search and requests suggestions with the search query", async () => {
