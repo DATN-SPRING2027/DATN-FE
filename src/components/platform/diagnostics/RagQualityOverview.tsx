@@ -3,6 +3,10 @@
 import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import benchmark from "./rag-quality-benchmark.json";
+import RagQualityChart, {
+  type RagQualityChartForm,
+  type RagQualityMetric,
+} from "./RagQualityChart";
 import styles from "./RagQualityOverview.module.css";
 
 const datasetLabels: Record<string, string> = {
@@ -15,12 +19,13 @@ const datasetLabels: Record<string, string> = {
   org4_mediflow: "MediFlow",
 };
 
-const metrics = [
-  "recall",
-  "ranking",
-  "citationPrecision",
-  "citationRecall",
-] as const;
+const chartForms: Record<RagQualityMetric, RagQualityChartForm> = {
+  recall: "lollipop",
+  ranking: "columns",
+  citationPrecision: "dots",
+  citationRecall: "heatmap",
+};
+const metrics = Object.keys(chartForms) as RagQualityMetric[];
 const questionCount = benchmark.reduce(
   (count, run) => count + run.questions,
   0,
@@ -76,57 +81,22 @@ export default function RagQualityOverview() {
 
       <div className={styles.charts}>
         {metrics.map((metric) => (
-          <figure
+          <RagQualityChart
             key={metric}
-            className={styles.chart}
-            aria-labelledby={`${id}-${metric}`}
-          >
-            <figcaption>
-              <div className={styles.metricHeading}>
-                <h3 id={`${id}-${metric}`}>{t(`metrics.${metric}.title`)}</h3>
-                <strong key={selected.dataset} className={styles.headlineValue}>
-                  {percent(selected[metric])}
-                </strong>
-              </div>
-              <p>{t(`metrics.${metric}.description`)}</p>
-            </figcaption>
-            <div className={styles.plot}>
-              <div className={styles.axis} aria-hidden="true">
-                <span>{percent(1)}</span>
-                <span>{percent(0.5)}</span>
-                <span>{percent(0)}</span>
-              </div>
-              <ul className={styles.columns}>
-                {benchmark.map((run) => (
-                  <li key={run.dataset}>
-                    <button
-                      type="button"
-                      className={styles.column}
-                      aria-label={`${datasetLabels[run.dataset]} ${percent(run[metric])}`}
-                      aria-pressed={selectedDataset === run.dataset}
-                      onClick={() => setSelectedDataset(run.dataset)}
-                    >
-                      <span className={styles.barSlot} aria-hidden="true">
-                        <span
-                          className={styles.bar}
-                          style={{ blockSize: `${run[metric] * 100}%` }}
-                        />
-                      </span>
-                      <span className={styles.columnLabel}>
-                        {datasetLabels[run.dataset]}
-                      </span>
-                      <span className={styles.tooltip} aria-hidden="true">
-                        <strong>{percent(run[metric])}</strong>
-                        <span>{datasetLabels[run.dataset]}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </figure>
+            id={`${id}-${metric}`}
+            metric={metric}
+            form={chartForms[metric]}
+            runs={benchmark}
+            selectedDataset={selected.dataset}
+            title={t(`metrics.${metric}.title`)}
+            description={t(`metrics.${metric}.description`)}
+            percent={percent}
+            onSelectDataset={setSelectedDataset}
+          />
         ))}
       </div>
+
+      <p className={styles.selectionHint}>{t("selectDataset")}</p>
 
       <details className={styles.dataDisclosure}>
         <summary>{t("viewData")}</summary>
