@@ -87,6 +87,98 @@ beforeEach(() => {
   api.mockReset();
 });
 
+it("keeps unverified or missing readiness inactive and preserves its error", () => {
+  for (const status of ["UNVERIFIED", "NOT_SYNCED"]) {
+    const missing = status === "NOT_SYNCED";
+    const error = {
+      code: missing ? "SAG_DOCUMENT_NOT_FOUND" : "SAG_STATUS_UNAVAILABLE",
+      message: missing
+        ? "This document version was not found in the configured SAG instance."
+        : "SAG document readiness could not be verified. Try again later.",
+    };
+    expect(
+      resolvePipelineDisplay("APPROVED", {
+        documentId,
+        version: 1,
+        status,
+        searchStatus: missing ? "NOT_FOUND" : "UNVERIFIED",
+        searchReady: false,
+        knowledgeReady: false,
+        progress: 0,
+        error,
+      }),
+    ).toMatchObject({
+      phase: "unavailable",
+      stageKey: missing ? "pipelineMissing" : "pipelineUnverified",
+      percent: null,
+      stepIndex: 0,
+      isActive: false,
+      errorMessage: error.message,
+    });
+  }
+});
+
+it("rechecks unavailable readiness with a read request without restarting ingestion", async () => {
+  let reads = 0;
+  const errorMessage =
+    "SAG document readiness could not be verified. Try again later.";
+  api.mockImplementation(async (path) => {
+    if (path.includes("/documents?")) {
+      reads += 1;
+      return {
+        data: [
+          {
+            ...document,
+            status: "APPROVED",
+            permissions: { ...document.permissions, canConfigure: true },
+            knowledgeSync:
+              reads === 1
+                ? {
+                    documentId,
+                    version: 1,
+                    status: "UNVERIFIED",
+                    progress: 0,
+                    searchReady: false,
+                    knowledgeReady: false,
+                    error: {
+                      code: "SAG_STATUS_UNAVAILABLE",
+                      message: errorMessage,
+                    },
+                  }
+                : {
+                    documentId,
+                    version: 1,
+                    status: "READY",
+                    progress: 100,
+                    searchReady: true,
+                    knowledgeReady: true,
+                  },
+          },
+        ],
+        pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  mount();
+  expect(await screen.findByText(errorMessage)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /pause processing|reprocess/i }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry: invitation-api-design.pdf" }),
+  );
+  await waitFor(() => expect(reads).toBe(2));
+  expect(
+    await screen.findByText(messages.workNotes.documents.pipelineReady),
+  ).toBeVisible();
+  expect(
+    api.mock.calls.every(
+      ([, options]) => !options?.method || options.method === "GET",
+    ),
+  ).toBe(true);
+});
+
 it("loads a Project Document without redundant Document type columns and submits a draft for review", async () => {
   let current: ProjectDocument = document;
   api.mockImplementation(async (path, options) => {

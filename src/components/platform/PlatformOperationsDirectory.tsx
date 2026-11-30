@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import dynamic from "next/dynamic";
 import { TableSkeleton } from "./ui/LoadingSkeleton";
 import { usePlatformOperationsViewModel } from "./usePlatformOperationsViewModel";
@@ -74,7 +75,11 @@ export default function PlatformOperationsDirectory(
     case "incidents":
       return <PlatformIncidentsDirectory model={model} />;
     case "diagnostics":
-      return <PlatformDiagnosticsDirectory model={model} />;
+      return (
+        <Suspense fallback={<OperationsSectionFallback />}>
+          <PlatformDiagnosticsDirectory model={model} />
+        </Suspense>
+      );
     case "security":
       return <PlatformSecurityDirectory model={model} />;
   }

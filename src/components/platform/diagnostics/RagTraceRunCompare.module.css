@@ -1,0 +1,271 @@
+.compare {
+  --compare-ink: var(--obs-ink, var(--op-text, #172538));
+  --compare-muted: var(--obs-muted, var(--op-muted, #52657b));
+  --compare-line: var(--obs-line, var(--op-line, #dbe4ee));
+  --compare-panel: var(--obs-panel-raised, var(--op-panel, #f4f7fb));
+  --compare-accent: var(--obs-accent, var(--op-accent, #3157be));
+  min-inline-size: 0;
+  margin-block-start: 0.75rem;
+  padding: clamp(.85rem, 1.5vw, 1.15rem);
+  border: 1px solid var(--compare-line);
+  border-radius: 0.75rem;
+  background: var(--obs-panel, var(--op-surface, #fff));
+  color: var(--compare-ink);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-block-end: .75rem;
+  border-block-end: 1px solid var(--compare-line);
+}
+
+.header > div:first-child {
+  min-inline-size: 0;
+}
+.header h3 {
+  margin: 0;
+  color: var(--compare-ink);
+  font-family: var(--font-outfit), sans-serif;
+  font-size: clamp(1.15rem, 1.05rem + 0.35vw, 1.35rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.header p,
+.timingHeading p,
+.footnote {
+  max-inline-size: 70ch;
+  margin: 0.35rem 0 0;
+  color: var(--compare-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.delta {
+  display: grid;
+  flex: none;
+  gap: 0.25rem;
+  justify-items: end;
+  color: var(--compare-muted);
+  font-size: 0.75rem;
+}
+.delta strong {
+  color: var(--compare-ink);
+  font-family: var(--font-mono, ui-monospace), monospace;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.timing {
+  padding-block: .8rem .7rem;
+}
+.timingHeading h4 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.timingHeading p {
+  font-size: 0.75rem;
+}
+.timingTable {
+  inline-size: 100%;
+  margin-block-start: 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.timingTable th,
+.timingTable td {
+  padding: 0.65rem 0.7rem;
+  text-align: start;
+  vertical-align: top;
+}
+.timingTable thead td {
+  inline-size: 24%;
+}
+.timingTable thead th {
+  inline-size: 38%;
+  border-block-end: 1px solid var(--compare-line);
+  font-weight: 400;
+}
+.timingTable thead th + th {
+  border-inline-start: 1px solid var(--compare-line);
+}
+.timingTable tbody tr + tr {
+  border-block-start: 1px solid var(--compare-line);
+}
+.timingTable tbody th {
+  color: var(--compare-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.timingTable tbody td + td {
+  border-inline-start: 1px solid var(--compare-line);
+}
+.timingTable tbody td {
+  transition: background-color 160ms ease;
+}
+.timingTable tbody td:hover {
+  background: var(--compare-panel);
+}
+.runName {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--compare-ink);
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+.timingTable code {
+  display: block;
+  overflow: hidden;
+  margin-block-start: 0.25rem;
+  color: var(--compare-muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runOutcome {
+  display: block;
+  margin-block-start: 0.35rem;
+  color: var(--compare-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.8rem;
+  color: var(--compare-muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+.timingValue {
+  display: block;
+  color: var(--compare-ink);
+  font-family: var(--font-mono, ui-monospace), monospace;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.track {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.35rem;
+  overflow: hidden;
+  margin-block-start: 0.55rem;
+  border-radius: 2px;
+  background: var(--compare-line);
+}
+.mark {
+  display: block;
+  block-size: 100%;
+  border-radius: 2px;
+  background: var(--compare-accent);
+}
+
+.stageTable {
+  inline-size: 100%;
+  margin-block-start: 0.35rem;
+  border-block: 1px solid var(--compare-line);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.stageTable th,
+.stageTable td {
+  padding: 0.7rem 0.5rem;
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.stageTable thead th {
+  color: var(--compare-muted);
+  font-size: 0.73rem;
+  font-weight: 650;
+}
+.stageTable thead th:first-child {
+  inline-size: 38%;
+}
+.stageTable thead th:not(:first-child) {
+  inline-size: 31%;
+}
+.stageTable tbody tr + tr {
+  border-block-start: 1px solid var(--compare-line);
+}
+.stageTable tbody th {
+  color: var(--compare-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.stageTable tbody td {
+  color: var(--compare-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+.stageTable tbody td[data-current="true"] {
+  color: var(--compare-ink);
+  font-weight: 650;
+}
+.stageTable tbody td[data-coverage="partial"],
+.stageTable tbody td[data-coverage="truncated"] {
+  color: var(--obs-amber, var(--op-status-warning, #946200));
+}
+.footnote {
+  font-size: 0.74rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .timing {
+    animation: compare-reveal 240ms ease-out;
+  }
+  @keyframes compare-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .timingTable tbody td {
+    transition: none;
+  }
+}
+@media (max-width: 520px) {
+  .header {
+    flex-wrap: wrap;
+  }
+  .delta {
+    justify-items: start;
+  }
+  .timingTable th,
+  .timingTable td {
+    padding-inline: 0.35rem;
+  }
+  .timingTable thead td {
+    inline-size: 23%;
+  }
+  .timingTable thead th {
+    inline-size: 38.5%;
+  }
+  .runOutcome {
+    overflow-wrap: anywhere;
+  }
+  .scale {
+    font-size: 0.63rem;
+  }
+  .stageTable th,
+  .stageTable td {
+    padding-inline: 0.35rem;
+  }
+}
+
+.stageTable tr[data-changed="true"] { background: var(--compare-panel); }
+.stageTable tbody tr:hover { background: var(--compare-panel); }

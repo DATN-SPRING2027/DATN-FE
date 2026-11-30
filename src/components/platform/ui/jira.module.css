@@ -790,6 +790,14 @@
   grid-template-columns: 234px minmax(0, 1fr);
   min-height: calc(100dvh - 48px);
 }
+.body.traceBody .sidebar {
+  position: sticky;
+  inset-block-start: 56px;
+  align-self: start;
+  block-size: calc(100dvh - 56px);
+  overflow-y: auto;
+  scrollbar-color: var(--op-line) transparent;
+}
 .compact .main {
   padding-top: 10px;
 }
@@ -838,6 +846,13 @@
   }
   .compact .body {
     display: block;
+  }
+
+  .body.traceBody .sidebar {
+    position: relative;
+    inset-block-start: auto;
+    block-size: auto;
+    overflow: visible;
   }
 
   .compact .sidebar a {
@@ -1161,4 +1176,14 @@
 .console .toolbar input:focus-visible:not([data-pointer-focus="true"]) {
   outline: 2px solid var(--op-muted);
   outline-offset: 3px;
+}
+
+.traceSidebar, .traceSidebarContent { display: contents; }
+.traceNavigationToggle { display: none; }
+@media (max-width: 700px) {
+  .traceSidebar { display: block; }
+  .traceNavigationToggle { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; min-block-size: 44px; padding: 10px 16px; border-block-end: 1px solid var(--op-line); color: var(--op-text); background: var(--op-surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .traceNavigationToggle:focus-visible { outline: 2px solid var(--op-accent); outline-offset: -3px; }
+  .traceSidebar[data-expanded="false"] .traceSidebarContent { display: none; }
+  .traceSidebar[data-expanded="true"] .traceSidebarContent { display: block; }
 }

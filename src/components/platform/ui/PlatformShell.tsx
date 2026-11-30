@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import PlatformHeader from "./PlatformHeader";
 import jira from "./jira.module.css";
@@ -14,6 +14,7 @@ export default function PlatformShell({
   operatorEmail,
   isSigningOut,
   onSignOut,
+  contentStyle = "platform",
   children,
 }: {
   activeSection: string;
@@ -22,9 +23,13 @@ export default function PlatformShell({
   operatorEmail?: string;
   isSigningOut?: boolean;
   onSignOut: () => void;
+  contentStyle?: "platform" | "custom";
   children: ReactNode;
 }) {
   const t = useTranslations("platformConsole");
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const navigationId = useId();
+  const sidebar = <PlatformSidebar activeSection={activeSection} permissions={permissions} />;
   const isOperationsPage = [
     "services",
     "jobs",
@@ -36,6 +41,8 @@ export default function PlatformShell({
     "audit",
     "account",
   ].includes(activeSection);
+  const useOperationsContentStyle =
+    isOperationsPage && contentStyle === "platform";
   return (
     <div
       className={`${jira.console} ${activeSection === "dashboard" ? "" : jira.compact}`}
@@ -53,19 +60,29 @@ export default function PlatformShell({
         isSigningOut={isSigningOut}
         onSignOut={onSignOut}
       />
-      <div className={jira.body}>
-        <PlatformSidebar
-          activeSection={activeSection}
-          permissions={permissions}
-        />
+      <div
+        className={`${jira.body} ${contentStyle === "custom" ? jira.traceBody : ""}`}
+      >
+        {contentStyle === "custom" ? (
+          <div className={jira.traceSidebar} data-expanded={navigationOpen}>
+            <button className={jira.traceNavigationToggle} type="button" aria-expanded={navigationOpen} aria-controls={navigationId} onClick={() => setNavigationOpen((open) => !open)}>
+              {t("operatorDesign.navigation")} <span aria-hidden="true">{navigationOpen ? "−" : "+"}</span>
+            </button>
+            <div id={navigationId} className={jira.traceSidebarContent}>{sidebar}</div>
+          </div>
+        ) : sidebar}
         <main
           id="operator-content"
-          className={`${jira.main} ${isOperationsPage ? `${operations.workspace} ${jira.directory}` : ""}`}
+          className={`${jira.main} ${isOperationsPage ? jira.directory : ""} ${useOperationsContentStyle ? operations.workspace : ""}`}
           tabIndex={-1}
         >
           {isOperationsPage && (
             <div
-              className={activeSection === "account" ? "sr-only" : jira.tabs}
+              className={
+                activeSection === "account" || contentStyle === "custom"
+                  ? "sr-only"
+                  : jira.tabs
+              }
             >
               <h1 className={operations.activeTab}>
                 {t(`operations.tabs.${activeSection}`)}

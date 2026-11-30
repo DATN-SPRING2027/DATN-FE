@@ -1,0 +1,37 @@
+.rail {
+  display: flex;
+  gap: .35rem;
+  padding-inline: .55rem;
+  border-block-end: 1px solid var(--trace-line, var(--obs-line));
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.rail button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .42rem;
+  min-block-size: 2.85rem;
+  padding: .45rem .65rem;
+  border: 0;
+  color: var(--trace-muted, var(--obs-muted));
+  font-size: .82rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  scroll-margin-block-start: 4.25rem;
+}
+.rail button:not(:disabled):hover { background: var(--trace-wash, var(--obs-panel-raised)); }
+.rail button[aria-selected="true"] { color: var(--trace-accent, var(--obs-accent)); }
+.rail button:disabled { opacity: .55; cursor: default; }
+.rail button:focus-visible { outline: 2px solid var(--trace-accent, var(--obs-accent)); outline-offset: -3px; }
+.indicator {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  pointer-events: none;
+}
