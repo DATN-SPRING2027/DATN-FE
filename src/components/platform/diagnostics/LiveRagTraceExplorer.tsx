@@ -20,8 +20,8 @@ export default function LiveRagTraceExplorer({
   traceId: string;
   enabled: boolean;
 }) {
-  const t = useTranslations("platformConsole.ragTrace.live");
-  const trace = useTranslations("platformConsole.ragTrace");
+  const t = useTranslations("platformRagTrace.live");
+  const trace = useTranslations("platformRagTrace");
   const format = useFormatter();
   const [request, setRequest] = useState("");
   const [filter, setFilter] = useState("");

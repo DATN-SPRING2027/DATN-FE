@@ -13,6 +13,7 @@ import RagQualityOverview from "./diagnostics/RagQualityOverview";
 import LiveRagTraceExplorer from "./diagnostics/LiveRagTraceExplorer";
 import DiagnosticsOverview, { diagnosticsHref } from "./diagnostics/DiagnosticsOverview";
 import { isReadAccessLost } from "./PlatformOperationsUi";
+import PlatformRagTraceProvider from "./ui/PlatformRagTraceProvider";
 import {
   safeRequestIdPattern,
   usePlatformRequestTraceQuery,
@@ -23,6 +24,18 @@ import type { PlatformOperationsViewModel } from "./usePlatformOperationsViewMod
 const RagTraceExplorer = lazy(() => import("./diagnostics/RagTraceExplorer"));
 
 export default function PlatformDiagnosticsDirectory({
+  model,
+}: {
+  model: PlatformOperationsViewModel;
+}) {
+  return (
+    <PlatformRagTraceProvider>
+      <PlatformDiagnosticsContent model={model} />
+    </PlatformRagTraceProvider>
+  );
+}
+
+function PlatformDiagnosticsContent({
   model,
 }: {
   model: PlatformOperationsViewModel;

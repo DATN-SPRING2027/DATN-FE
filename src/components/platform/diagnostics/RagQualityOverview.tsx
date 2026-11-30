@@ -27,7 +27,7 @@ const questionCount = benchmark.reduce(
 );
 
 export default function RagQualityOverview() {
-  const t = useTranslations("platformConsole.ragTrace.quality");
+  const t = useTranslations("platformRagTrace.quality");
   const format = useFormatter();
   const id = useId();
   const [selectedDataset, setSelectedDataset] = useState(benchmark[0].dataset);

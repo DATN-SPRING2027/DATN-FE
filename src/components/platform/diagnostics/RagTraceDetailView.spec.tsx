@@ -67,10 +67,10 @@ describe("RagTraceDetailView", () => {
     };
     render(traceView(liveTrace));
     openDetailTab("Conversation");
-    expect(screen.getByRole("note")).toHaveTextContent(en.platformConsole.ragTrace.investigation.historyPartial);
+    expect(screen.getByRole("note")).toHaveTextContent(en.platformRagTrace.investigation.historyPartial);
     openDetailTab("Model context");
     expect(screen.getByText("Release guide excerpt from the search tool.")).toBeVisible();
-    expect(screen.getByText(en.platformConsole.ragTrace.investigation.contextSourcesUnavailable)).toBeVisible();
+    expect(screen.getByText(en.platformRagTrace.investigation.contextSourcesUnavailable)).toBeVisible();
     expect(screen.queryByText("No document excerpts reached the model.")).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe("RagTraceDetailView", () => {
     const inspector = screen.getByRole("complementary", { name: "Packaging" });
     expect(inspector).toHaveTextContent("Removed");
     expect(inspector).toHaveTextContent("Exceeded the tool evidence budget");
-    expect(inspector).toHaveTextContent(en.platformConsole.ragTrace.historicalCheckpoint);
+    expect(inspector).toHaveTextContent(en.platformRagTrace.historicalCheckpoint);
     expect(within(inspector).getByRole("heading", { name: "Packaging", level: 3 })).toHaveFocus();
     const latestCell = screen.getByRole("button", { name: "E-17, Packaging: Present" });
     expect(latestCell).toHaveAttribute("aria-pressed", "false");
@@ -215,7 +215,7 @@ describe("RagTraceDetailView", () => {
     expect(latestCell).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("complementary", { name: "Packaging" })).toHaveTextContent("Present");
     expect(screen.getByRole("complementary", { name: "Packaging" }))
-      .not.toHaveTextContent(en.platformConsole.ragTrace.historicalCheckpoint);
+      .not.toHaveTextContent(en.platformRagTrace.historicalCheckpoint);
   });
 
   it("shows findings for distinct removed evidence even when one unit is removed repeatedly", () => {

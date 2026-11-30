@@ -53,7 +53,7 @@ export default function RagTraceSpanGraph({
   formatDuration: (value: number | null) => string;
   onSelect: (spanId: string) => void;
 }) {
-  const t = useTranslations("platformConsole.ragTrace");
+  const t = useTranslations("platformRagTrace");
   const branches = useMemo(() => buildBranches(spans), [spans]);
   const path = new Set<string>();
   branches.some((branch) => markPath(branch, selectedId, path));

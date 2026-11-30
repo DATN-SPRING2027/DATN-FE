@@ -251,6 +251,7 @@ describe("English (en) and Vietnamese (vi) i18n message parity", () => {
       ...DOCS_NAMESPACES,
       ...LEGAL_NAMESPACES,
       ...PLATFORM_NAMESPACES,
+      "platformRagTrace",
       ...ADMIN_NAMESPACES,
     ]);
 

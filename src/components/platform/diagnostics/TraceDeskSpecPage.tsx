@@ -5,7 +5,7 @@ import PlatformShell from "../ui/PlatformShell";
 import RagTraceExplorer from "./RagTraceExplorer";
 
 export default function TraceDeskSpecPage() {
-  const t = useTranslations("platformConsole.ragTrace.explorer");
+  const t = useTranslations("platformRagTrace.explorer");
 
   return (
     <PlatformShell

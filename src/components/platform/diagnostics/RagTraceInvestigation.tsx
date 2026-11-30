@@ -49,8 +49,8 @@ export default function RagTraceInvestigation({
   tab?: InvestigationTab;
   onTabChange?: (tab: InvestigationTab) => void;
 }) {
-  const t = useTranslations("platformConsole.ragTrace.investigation");
-  const trace = useTranslations("platformConsole.ragTrace");
+  const t = useTranslations("platformRagTrace.investigation");
+  const trace = useTranslations("platformRagTrace");
   const format = useFormatter();
   const id = useId();
   const historyViewport = useRef<HTMLDivElement>(null);

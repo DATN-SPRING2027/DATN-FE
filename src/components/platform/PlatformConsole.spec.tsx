@@ -411,7 +411,11 @@ vi.mock(
   },
 );
 vi.mock("next-intl", () => ({
+  NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
   useLocale: () => "en",
+  useMessages: () => ({}),
   useFormatter: () => ({
     dateTime: (value: Date, options: Intl.DateTimeFormatOptions) =>
       new Intl.DateTimeFormat("en", options).format(value),

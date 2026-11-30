@@ -73,7 +73,7 @@ function TraceWorkspace({
   initialSpanId?: string;
   showSampleInvestigation: boolean;
 }) {
-  const t = useTranslations("platformConsole.ragTrace");
+  const t = useTranslations("platformRagTrace");
   const format = useFormatter();
   const labelId = useId();
   const findingsId = useId();

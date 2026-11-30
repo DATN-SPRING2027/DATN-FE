@@ -25,9 +25,9 @@ export default function RagTraceRunCompare({
   latest: RagTraceDetail;
   previous: RagTraceDetail;
 }) {
-  const t = useTranslations("platformConsole.ragTrace.explorer.compare");
-  const tStatus = useTranslations("platformConsole.ragTrace.status");
-  const tStage = useTranslations("platformConsole.ragTrace.stage");
+  const t = useTranslations("platformRagTrace.explorer.compare");
+  const tStatus = useTranslations("platformRagTrace.status");
+  const tStage = useTranslations("platformRagTrace.stage");
   const format = useFormatter();
   const titleId = useId();
   const timingTitleId = useId();

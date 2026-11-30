@@ -277,7 +277,7 @@ function isSavedView(value: unknown): value is SavedView {
 }
 
 export default function RagTraceExplorer({ navigation }: { navigation?: ReactNode }) {
-  const t = useTranslations("platformConsole.ragTrace");
+  const t = useTranslations("platformRagTrace");
   const format = useFormatter();
   const explorerId = useId();
   const [workspaceTab, setWorkspaceTab] = useState<ExplorerTab>("observations");
