@@ -1177,3 +1177,13 @@
   outline: 2px solid var(--op-muted);
   outline-offset: 3px;
 }
+
+.traceSidebar, .traceSidebarContent { display: contents; }
+.traceNavigationToggle { display: none; }
+@media (max-width: 700px) {
+  .traceSidebar { display: block; }
+  .traceNavigationToggle { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; min-block-size: 44px; padding: 10px 16px; border-block-end: 1px solid var(--op-line); color: var(--op-text); background: var(--op-surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .traceNavigationToggle:focus-visible { outline: 2px solid var(--op-accent); outline-offset: -3px; }
+  .traceSidebar[data-expanded="false"] .traceSidebarContent { display: none; }
+  .traceSidebar[data-expanded="true"] .traceSidebarContent { display: block; }
+}

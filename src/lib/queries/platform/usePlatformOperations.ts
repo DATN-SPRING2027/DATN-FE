@@ -12,7 +12,7 @@ import {
 const idPattern = /^[a-f\d]{24}$/i;
 const timestampPattern =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-const safeRequestIdPattern = /^[A-Za-z0-9._:-]{1,128}$/;
+export const safeRequestIdPattern = /^[A-Za-z0-9._:-]{1,128}$/;
 const userStatuses = new Set(["ACTIVE", "SUSPENDED", "PENDING_INVITE"]);
 const userListStatuses = new Set([...userStatuses, "ARCHIVED"]);
 const roles = new Set(["ADMIN", "MEMBER"]);

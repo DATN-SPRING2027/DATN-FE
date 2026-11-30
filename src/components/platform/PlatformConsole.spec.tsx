@@ -374,6 +374,7 @@ vi.mock(
     return {
       ...operationHooks,
       platformAuditActions: actual.platformAuditActions,
+      safeRequestIdPattern: actual.safeRequestIdPattern,
     };
   },
 );

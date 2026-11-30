@@ -1,0 +1,120 @@
+.canvas {
+  container: span-graph / inline-size;
+  padding: clamp(.65rem, 2cqi, 1.15rem);
+  border: 1px solid var(--trace-line-soft);
+  border-radius: .55rem;
+  background: var(--trace-wash);
+}
+
+.roots, .children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roots {
+  --graph-gap: clamp(1.15rem, 4cqi, 2.75rem);
+  --graph-port: 1.2rem;
+  --graph-lane: clamp(7.5rem, 28cqi, 11.5rem);
+  --graph-wire: color-mix(in srgb, var(--trace-muted) 37%, var(--trace-line));
+  display: grid;
+  gap: .75rem;
+}
+
+.branch {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+}
+.branch:has(> .children) {
+  grid-template-columns: minmax(0, var(--graph-lane)) minmax(0, 1fr);
+  gap: var(--graph-gap);
+}
+.children > .branch:not(:last-child) { padding-block-end: .55rem; }
+
+.children > .branch::before, .children > .branch::after {
+  position: absolute;
+  pointer-events: none;
+  content: "";
+}
+.children > .branch::before {
+  inset-block-start: var(--graph-port);
+  inset-inline-start: calc(var(--graph-gap) / -2);
+  inline-size: calc(var(--graph-gap) / 2);
+  border-block-start: 1px solid var(--graph-wire);
+}
+.children > .branch:first-child::before {
+  inset-inline-start: calc(-1 * var(--graph-gap));
+  inline-size: var(--graph-gap);
+}
+.children > .branch::after {
+  inset-block: 0;
+  inset-inline-start: calc(var(--graph-gap) / -2);
+  border-inline-start: 1px solid var(--graph-wire);
+}
+.children > .branch:first-child::after { inset-block-start: var(--graph-port); }
+.children > .branch:last-child::after { inset-block-end: auto; block-size: var(--graph-port); }
+.children > .branch:only-child::after { display: none; }
+.children > .branch[data-path="true"]::before { border-color: var(--trace-accent); }
+
+.node {
+  display: grid;
+  gap: .32rem;
+  min-inline-size: 0;
+  min-block-size: 3.1rem;
+  max-inline-size: var(--graph-lane);
+  padding: .58rem .65rem;
+  border: 1px solid var(--trace-line);
+  border-radius: .4rem;
+  background: var(--trace-paper);
+  color: var(--trace-ink);
+  cursor: pointer;
+  text-align: start;
+}
+.node:hover { border-color: var(--trace-accent); }
+.branch[data-path="true"] > .node { border-color: color-mix(in srgb, var(--trace-accent) 45%, var(--trace-line)); }
+.branch > .node[aria-pressed="true"] {
+  border-color: var(--trace-accent);
+  background: color-mix(in srgb, var(--trace-accent) 8%, var(--trace-paper));
+}
+.nodeName, .nodeMeta {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  min-inline-size: 0;
+}
+.nodeName strong { font-size: .825rem; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.port {
+  flex: none;
+  inline-size: .42rem;
+  block-size: .42rem;
+  align-self: center;
+  border: 1px solid var(--trace-muted);
+  border-radius: 50%;
+}
+.port[data-status="completed"] { border-color: var(--trace-success); background: var(--trace-success); }
+.port[data-status="failed"] { border-color: var(--trace-danger); background: var(--trace-danger); }
+.nodeMeta {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--trace-muted);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+.nodeMeta code { overflow-wrap: anywhere; }
+
+@container span-graph (inline-size < 28rem) {
+  .branch:has(> .children) { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  .node { max-inline-size: none; }
+  .children { padding-inline-start: .9rem; }
+  .children > .branch::before, .children > .branch:first-child::before { inset-inline-start: -.55rem; inline-size: .55rem; }
+  .children > .branch::after, .children > .branch:first-child::after { inset-inline-start: -.55rem; inset-block-start: -.4rem; }
+  .children > .branch:last-child::after { block-size: calc(var(--graph-port) + .4rem); }
+  .children > .branch:only-child::after { display: block; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .node { transition: background-color 160ms ease, border-color 160ms ease; }
+  .children > .branch::before { transition: border-color 160ms ease; }
+}

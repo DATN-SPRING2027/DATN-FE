@@ -1,8 +1,11 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import CopyIdentifier from "../ui/CopyIdentifier";
+import RagTraceInvestigation, { type InvestigationTab } from "./RagTraceInvestigation";
+import TraceTabRail from "./TraceTabRail";
+import RagTraceSpanGraph from "./RagTraceSpanGraph";
 import styles from "./RagTraceDetailView.module.css";
 import type {
   RagTraceCheckpoint,
@@ -10,9 +13,9 @@ import type {
   RagTraceEvidence,
   RagTraceStage,
 } from "./ragTrace.types";
-import { createTraceView } from "./ragTraceView";
+import { connectsEvidence, createTraceView, latestCheckpointForStage } from "./ragTraceView";
 
-type Focus = { spanId: string; stage?: RagTraceStage };
+type Focus = { spanId: string; stage?: RagTraceStage; checkpoint?: RagTraceCheckpoint };
 type TraceMode = "tree" | "timeline" | "graph" | "log";
 type InspectorMode = "preview" | "json";
 const rulerTicks = [0, 1, 2, 3, 4];
@@ -41,25 +44,34 @@ function checkpointState(
 export default function RagTraceDetailView({
   detail,
   initialSpanId,
+  showSampleInvestigation = false,
 }: {
   detail: RagTraceDetail;
   initialSpanId?: string;
+  showSampleInvestigation?: boolean;
 }) {
   return (
     <TraceWorkspace
       key={`${detail.trace.traceId}:${initialSpanId ?? "root"}`}
       detail={detail}
       initialSpanId={initialSpanId}
+      showSampleInvestigation={showSampleInvestigation}
     />
   );
 }
 
+const detailTabs = ["overview", "conversation", "retrieval", "answer", "context", "evidence", "execution"] as const;
+const investigationTabs: readonly string[] = ["conversation", "retrieval", "answer", "context"];
+type DetailTab = (typeof detailTabs)[number];
+
 function TraceWorkspace({
   detail,
   initialSpanId,
+  showSampleInvestigation,
 }: {
   detail: RagTraceDetail;
   initialSpanId?: string;
+  showSampleInvestigation: boolean;
 }) {
   const t = useTranslations("platformConsole.ragTrace");
   const format = useFormatter();
@@ -69,20 +81,63 @@ function TraceWorkspace({
   const evidenceId = useId();
   const timelineId = useId();
   const inspectorId = useId();
+  const inspectorHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shouldFocusInspector = useRef(false);
+  const shouldFocusSpan = useRef<string | null>(null);
+  const [section, setSection] = useState<DetailTab>("overview");
+  const hasInvestigation = showSampleInvestigation || detail.content !== undefined;
+  const investigationTab: InvestigationTab = investigationTabs.includes(section) ? section as InvestigationTab : "conversation";
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+  const executionLayout = useRef<HTMLDivElement>(null);
   const view = useMemo(() => createTraceView(detail), [detail]);
   const [evidenceChoice, setEvidenceChoice] = useState<string>();
   const [focus, setFocus] = useState<Focus>();
-  const [traceMode, setTraceMode] = useState<TraceMode>("tree");
+  const [traceMode, setTraceMode] = useState<TraceMode>("timeline");
   const [inspectorMode, setInspectorMode] = useState<InspectorMode>("preview");
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [timelineOffset, setTimelineOffset] = useState(0);
+  useLayoutEffect(() => {
+    if (shouldFocusInspector.current) {
+      shouldFocusInspector.current = false;
+      inspectorHeadingRef.current?.focus();
+    }
+    if (shouldFocusSpan.current) {
+      rowRefs.current.get(shouldFocusSpan.current)?.focus();
+      shouldFocusSpan.current = null;
+    }
+  }, [focus, section, traceMode]);
+  useLayoutEffect(() => {
+    const layout = executionLayout.current;
+    if (!layout || (section !== "evidence" && section !== "execution")) return;
+    let frame = 0;
+    function fitLayout() {
+      if (!layout) return;
+      const available = Math.max(200, window.innerHeight - layout.getBoundingClientRect().top - 24);
+      layout.style.setProperty("--trace-layout-height", `${available}px`);
+    }
+    function scheduleFit() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fitLayout);
+    }
+    fitLayout();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleFit);
+    if (layout.parentElement) observer?.observe(layout.parentElement);
+    window.addEventListener("resize", scheduleFit);
+    window.addEventListener("scroll", scheduleFit, true);
+    return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", scheduleFit);
+      window.removeEventListener("scroll", scheduleFit, true);
+    };
+  }, [section]);
+
   const evidenceRef =
     evidenceChoice && view.evidence.includes(evidenceChoice)
       ? evidenceChoice
       : view.initialEvidence;
   const stops = evidenceRef ? view.evidenceStops(evidenceRef) : [];
-  const activeFocus: { spanId: string | undefined; stage?: RagTraceStage } =
+  const activeFocus: { spanId: string | undefined; stage?: RagTraceStage; checkpoint?: RagTraceCheckpoint } =
     focus &&
     (view.spans.some((span) => span.spanId === focus.spanId) ||
       view.checkpoints.some(
@@ -108,10 +163,17 @@ function TraceWorkspace({
       (activeFocus.stage === undefined ||
         checkpoint.stage === activeFocus.stage),
   );
-  const selectedCheckpoint = selectedCheckpoints.at(-1);
-  const selectedItem = selectedCheckpoint?.items.find(
-    (candidate) => candidate.unitRef === evidenceRef,
+  const selectedCheckpoint = activeFocus.checkpoint && selectedCheckpoints.includes(activeFocus.checkpoint)
+    ? activeFocus.checkpoint
+    : selectedCheckpoints.at(-1);
+  const isHistoricalCheckpoint = Boolean(
+    activeFocus.checkpoint &&
+      activeFocus.stage &&
+      activeFocus.checkpoint !== latestCheckpointForStage(detail, activeFocus.stage),
   );
+  const selectedItem = selectedCheckpoint?.coverage === "not_recorded"
+    ? undefined
+    : selectedCheckpoint?.items.find((candidate) => candidate.unitRef === evidenceRef);
   const retrievalCheckpoint = view.checkpoints.findLast(
     (checkpoint) => checkpoint.stage === "retrieval_selected",
   );
@@ -133,23 +195,26 @@ function TraceWorkspace({
   const timelineWindowStart = Math.min(timelineOffset, maxTimelineOffset);
   const timelineWindowEnd = timelineWindowStart + timelineWindowDuration;
   const failedSpan = view.spans.find((span) => span.status === "failed");
-  const removedEvidence = view.evidence.flatMap((unitRef) => {
-    const stop = view
-      .evidenceStops(unitRef)
-      .find((candidate) => candidate.state === "removed");
-    return stop
-      ? [{ unitRef, stage: stop.stage, reason: stop.item?.reason }]
-      : [];
-  });
-  const missingFinalCitation = view.checkpoints.some(
-    (checkpoint) =>
-      checkpoint.stage === "final_citation" &&
-      checkpoint.coverage !== "complete",
+  const seenRemovedUnits = new Set<string>();
+  const removedEvidence = view.checkpoints.flatMap((checkpoint) =>
+    checkpoint.coverage === "not_recorded"
+      ? []
+      : checkpoint.items.flatMap((item) => {
+          if (item.disposition !== "removed" || seenRemovedUnits.has(item.unitRef)) return [];
+          seenRemovedUnits.add(item.unitRef);
+          return [{ checkpoint, item }];
+        }),
   );
+  const finalCitation = latestCheckpointForStage(detail, "final_citation");
+  const missingFinalCitation = !finalCitation || finalCitation.coverage === "not_recorded";
   const signals: Array<{
     tone: "danger" | "warning" | "neutral";
     text: string;
+    target?: { spanId: string; stage?: RagTraceStage; unitRef?: string; checkpoint?: RagTraceCheckpoint };
   }> = [];
+  if (detail.content?.modelContext.retrieval?.sourceCount === 0 && detail.content.modelContext.retrieval.searches.length > 0) {
+    signals.push({ tone: "danger", text: t("findings.noSourcesMounted") });
+  }
   if (failedSpan) {
     signals.push({
       tone: "danger",
@@ -159,18 +224,25 @@ function TraceWorkspace({
           ? t(`reason.${failedSpan.reason}`)
           : t("notRecorded"),
       }),
+      target: { spanId: failedSpan.spanId },
     });
   }
   for (const removed of removedEvidence.slice(0, 2)) {
     signals.push({
       tone: "warning",
       text: t("findings.removed", {
-        unit: removed.unitRef,
-        stage: t(`stage.${removed.stage}`),
-        reason: removed.reason
-          ? t(`reason.${removed.reason}`)
+        unit: removed.item.unitRef,
+        stage: t(`stage.${removed.checkpoint.stage}`),
+        reason: removed.item.reason
+          ? t(`reason.${removed.item.reason}`)
           : t("notRecorded"),
       }),
+      target: {
+        spanId: removed.checkpoint.spanId,
+        stage: removed.checkpoint.stage,
+        unitRef: removed.item.unitRef,
+        checkpoint: removed.checkpoint,
+      },
     });
   }
   if (missingFinalCitation) {
@@ -265,7 +337,7 @@ function TraceWorkspace({
             (candidate) => candidate.unitRef === evidenceRef,
           )
         : undefined;
-      if (!item && checkpoint.items[0]) {
+      if (checkpoint.coverage !== "not_recorded" && !item && checkpoint.items[0]) {
         setEvidenceChoice(checkpoint.items[0].unitRef);
       }
     }
@@ -295,18 +367,9 @@ function TraceWorkspace({
   return (
     <section className={styles.workspace} aria-labelledby={labelId}>
       <header className={styles.header}>
-        <div className={styles.eyebrow}>
-          <span className={styles.eyebrowMark} aria-hidden="true">
-            R
-          </span>
-          <span>{t("eyebrow")}</span>
-          <span className={styles.eyebrowRule} aria-hidden="true" />
-          <span>{t("traceDetail")}</span>
-        </div>
         <div className={styles.headline}>
           <div className={styles.headlineCopy}>
             <h2 id={labelId}>{t("title")}</h2>
-            <p>{t("subtitle")}</p>
           </div>
           <div className={styles.badges}>
             <span className={styles.outcome} data-outcome={outcome}>
@@ -320,7 +383,15 @@ function TraceWorkspace({
             </span>
           </div>
         </div>
-        <div className={styles.runMeta}>
+        <details className={styles.identifiers}>
+          <summary>
+            <span>{t("identifiers")}</span>
+            <code>{detail.trace.runId ?? detail.trace.traceId}</code>
+            <time dateTime={detail.trace.startedAt}>
+              {format.dateTime(new Date(detail.trace.startedAt), { dateStyle: "medium", timeStyle: "short" })}
+            </time>
+          </summary>
+          <div className={styles.runMeta}>
           <span className={styles.copyId}>
             <span>{t("requestId")}</span>
             <CopyIdentifier
@@ -338,659 +409,704 @@ function TraceWorkspace({
               <CopyIdentifier label={t("runId")} value={detail.trace.runId} />
             </span>
           )}
-          <time dateTime={detail.trace.startedAt}>
-            {format.dateTime(new Date(detail.trace.startedAt), {
-              dateStyle: "medium",
-              timeStyle: "medium",
-            })}
-          </time>
-        </div>
+          </div>
+        </details>
       </header>
 
-      <div className={styles.metrics} aria-label={t("overview.title")}>
-        <Metric
-          label={t("overview.totalLatency")}
-          value={duration(detail.trace.durationMs)}
-        />
-        <Metric
-          label={t("overview.firstText")}
-          value={duration(detail.trace.firstTextMs)}
-        />
-        <Metric
-          label={t("overview.steps")}
-          value={format.number(view.spans.length)}
-        />
-        <Metric
-          label={t("overview.evidence")}
-          value={format.number(view.evidence.length)}
-        />
+      <TraceTabRail
+        id={labelId}
+        label={t("workspaceTabs.detailLabel")}
+        items={detailTabs
+          .filter((value) => !investigationTabs.includes(value) || hasInvestigation)
+          .map((value) => ({ value, label: investigationTabs.includes(value)
+            ? t(`investigation.tabs.${value}`)
+            : t(`workspaceTabs.${value}`) }))}
+        active={section}
+        onSelect={setSection}
+      />
+
+      {hasInvestigation && investigationTabs.filter((value) => value !== investigationTab).map((value) => (
+        <div key={value} id={`${labelId}-panel-${value}`} role="tabpanel" aria-labelledby={`${labelId}-tab-${value}`} hidden />
+      ))}
+      {hasInvestigation && (
+        <div
+          id={`${labelId}-panel-${investigationTab}`}
+          role="tabpanel"
+          aria-labelledby={`${labelId}-tab-${investigationTab}`}
+          hidden={!investigationTabs.includes(section)}
+          tabIndex={0}
+        >
+          <RagTraceInvestigation
+            detail={detail}
+            sample={showSampleInvestigation}
+            active={investigationTabs.includes(section)}
+            tab={investigationTab}
+            onTabChange={(next) => {
+              setSection(next);
+              document.getElementById(`${labelId}-tab-${next}`)?.focus();
+            }}
+          />
+        </div>
+      )}
+
+      <div
+        id={`${labelId}-panel-overview`}
+        role="tabpanel"
+        aria-labelledby={`${labelId}-tab-overview`}
+        hidden={section !== "overview"}
+        tabIndex={0}
+      >
+
+        <div className={styles.metrics} aria-label={t("overview.title")}>
+          <Metric
+            label={t("overview.totalLatency")}
+            value={duration(detail.trace.durationMs)}
+          />
+          <Metric
+            label={t("overview.firstText")}
+            value={duration(detail.trace.firstTextMs)}
+          />
+          <Metric
+            label={t("overview.steps")}
+            value={format.number(view.spans.length)}
+          />
+          <Metric
+            label={t("overview.evidence")}
+            value={format.number(view.evidence.length)}
+          />
+        </div>
+
+        <section className={styles.findings} aria-labelledby={findingsId}>
+          <div className={styles.findingsHeading}>
+            <span className={styles.findingsGlyph} aria-hidden="true">
+              !
+            </span>
+            <h3 id={findingsId}>{t("findings.title")}</h3>
+            <span>{t("findings.derivedFromRecordedData")}</span>
+          </div>
+          <ul>
+            {signals.map((signal, index) => (
+              <li key={`${signal.tone}-${index}`} data-tone={signal.tone}>
+                {signal.target?.spanId ? (
+                  <button
+                    type="button"
+                    aria-controls={`${labelId}-panel-${signal.target.stage ? "evidence" : "execution"}`}
+                    onClick={() => {
+                      if (!signal.target) return;
+                      if (signal.target.unitRef) setEvidenceChoice(signal.target.unitRef);
+                      shouldFocusInspector.current = true;
+                      setSection(signal.target.stage ? "evidence" : "execution");
+                      setFocus({ spanId: signal.target.spanId, stage: signal.target.stage, checkpoint: signal.target.checkpoint });
+                      setInspectorMode("preview");
+                    }}
+                  >
+                    <span aria-hidden="true" />
+                    <span>{signal.text}</span>
+                    <span className={styles.findingArrow} aria-hidden="true">↗</span>
+                  </button>
+                ) : (
+                  <><span aria-hidden="true" />{signal.text}</>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+
       </div>
 
-      <section className={styles.findings} aria-labelledby={findingsId}>
-        <div className={styles.findingsHeading}>
-          <span className={styles.findingsGlyph} aria-hidden="true">
-            !
-          </span>
-          <h3 id={findingsId}>{t("findings.title")}</h3>
-          <span>{t("findings.derivedFromRecordedData")}</span>
-        </div>
-        <ul>
-          {signals.map((signal, index) => (
-            <li key={`${signal.tone}-${index}`} data-tone={signal.tone}>
-              <span aria-hidden="true" />
-              {signal.text}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.journey} aria-labelledby={journeyId}>
-        <div className={styles.sectionHeading}>
-          <div>
-            <span className={styles.sectionOverline}>
-              {t("journey.overline")}
-            </span>
-            <h3 id={journeyId}>{t("journey.title")}</h3>
-          </div>
-          <p>{t("journey.description")}</p>
-        </div>
-        <ol className={styles.journeyRail}>
-          {stages.map((stage, index) => {
-            const checkpoint = view.checkpoints.findLast(
-              (candidate) => candidate.stage === stage,
-            );
-            const active = activeFocus.stage === stage;
-            const count = new Set(checkpoint?.items.map((item) => item.unitRef))
-              .size;
-            return (
-              <li
-                key={stage}
-                data-stage={stage}
-                data-present={Boolean(checkpoint)}
-                data-active={active}
-                data-coverage={checkpoint?.coverage ?? "not_recorded"}
-              >
-                <button
-                  type="button"
-                  disabled={!checkpoint}
-                  aria-pressed={active}
-                  aria-controls={inspectorId}
-                  onClick={() => chooseStage(stage)}
-                >
-                  <span className={styles.journeyIndex}>
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <strong>{t(`stage.${stage}`)}</strong>
-                  <span className={styles.journeyMeta}>
-                    {checkpoint
-                      ? t("journey.evidenceCount", { count })
-                      : t("notRecorded")}
-                  </span>
-                  <span className={styles.journeyCoverage}>
-                    {checkpoint
-                      ? t(`coverageShort.${checkpoint.coverage}`)
-                      : t("coverageShort.not_recorded")}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <div className={styles.layout}>
-        <div className={styles.mainColumn}>
-          <section className={styles.evidence} aria-labelledby={evidenceId}>
+      {(["evidence", "execution"] as const).map((value) => section !== value && (
+        <div key={value} id={`${labelId}-panel-${value}`} role="tabpanel" aria-labelledby={`${labelId}-tab-${value}`} hidden />
+      ))}
+      {(section === "evidence" || section === "execution") && (
+        <div id={`${labelId}-panel-${section}`} role="tabpanel" aria-labelledby={`${labelId}-tab-${section}`} tabIndex={0}>
+          {section === "evidence" && <section className={styles.journey} aria-labelledby={journeyId}>
             <div className={styles.sectionHeading}>
               <div>
                 <span className={styles.sectionOverline}>
-                  {t("evidenceOverline")}
+                  {t("journey.overline")}
                 </span>
-                <h3 id={evidenceId}>{t("evidence")}</h3>
+                <h3 id={journeyId}>{t("journey.title")}</h3>
               </div>
-              <p>{t("evidenceDescription")}</p>
+              <p>{t("journey.description")}</p>
             </div>
-            {view.evidence.length > 0 ? (
-              <div className={styles.matrixScroll}>
-                <table className={styles.matrix}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("matrix.evidence")}</th>
-                      {stages.map((stage) => (
-                        <th scope="col" data-stage={stage} key={stage}>
-                          {t(`stage.${stage}`)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {view.evidence.map((unitRef) => {
-                      const unitStops = view.evidenceStops(unitRef);
-                      return (
-                        <tr
-                          key={unitRef}
-                          data-selected={unitRef === evidenceRef}
-                        >
-                          <th scope="row">
-                            <button
-                              type="button"
-                              className={styles.evidenceRef}
-                              aria-pressed={unitRef === evidenceRef}
-                              onClick={() => chooseEvidence(unitRef)}
-                            >
-                              <span
-                                className={styles.evidenceGlyph}
-                                aria-hidden="true"
-                              >
-                                E
-                              </span>
-                              <code>{unitRef}</code>
-                            </button>
-                          </th>
-                          {stages.map((stage) => {
-                            const stop = unitStops.find(
-                              (candidate) => candidate.stage === stage,
-                            );
-                            const state = stop?.state ?? "not_recorded";
-                            const item = stop?.item;
-                            const value =
-                              item?.citationNumber != null
-                                ? t("citationNumber", {
-                                    number: item.citationNumber,
-                                  })
-                                : item?.rank != null && state === "present"
-                                  ? t("rank", { number: item.rank })
-                                  : t(`evidenceState.${state}`);
-                            const pressed = Boolean(
-                              stop?.checkpoint &&
-                              activeFocus.spanId === stop.checkpoint.spanId &&
-                              activeFocus.stage === stage &&
-                              evidenceRef === unitRef,
-                            );
-                            return (
-                              <td data-stage={stage} key={stage}>
-                                <button
-                                  type="button"
-                                  className={styles.matrixCell}
-                                  data-stage={stage}
-                                  data-state={state}
-                                  disabled={!stop?.checkpoint}
-                                  aria-pressed={pressed}
-                                  aria-label={`${unitRef}, ${t(`stage.${stage}`)}: ${value}`}
-                                  onClick={() => chooseEvidence(unitRef, stage)}
-                                >
-                                  <span aria-hidden="true" />
-                                  <span>{value}</span>
-                                </button>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className={styles.empty}>{t("noEvidence")}</p>
-            )}
-            <p className={styles.matrixNote}>{t("matrix.note")}</p>
-          </section>
-
-          <nav className={styles.traceViewTabs} aria-label={t("traceViews.label")}>
-            {(["tree", "timeline", "graph", "log"] as const).map((mode) => (
-              <button
-                type="button"
-                key={mode}
-                data-active={traceMode === mode}
-                aria-pressed={traceMode === mode}
-                onClick={() => setTraceMode(mode)}
-              >
-                <span className={styles.viewGlyph} data-view={mode} aria-hidden="true" />
-                {t(`traceViews.${mode}`)}
-                {mode === "tree" && <span className={styles.tabCount}>{view.spans.length}</span>}
-              </button>
-            ))}
-          </nav>
-
-          {traceMode === "timeline" && <section className={styles.timeline} aria-labelledby={timelineId}>
-            <div className={styles.sectionHeading}>
-              <div>
-                <span className={styles.sectionOverline}>
-                  {t("timelineOverline")}
-                </span>
-                <h3 id={timelineId}>{t("timeline")}</h3>
-              </div>
-              {shouldShowRuler && (
-                <div className={styles.timelineToolbar}>
-                  <p>{t("elapsed")}</p>
-                  <div className={styles.timelineControls} role="group" aria-label={t("timelineControls.controls")}>
-                    <button type="button" aria-label={t("timelineControls.panEarlier")} disabled={timelineWindowStart <= 0} onClick={() => panTimeline(-1)}>←</button>
-                    <button type="button" aria-label={t("timelineControls.zoomOut")} disabled={timelineZoom <= 1} onClick={() => zoomTimeline(-1)}>−</button>
-                    <span>{format.number(timelineZoom)}×</span>
-                    <button type="button" aria-label={t("timelineControls.zoomIn")} disabled={timelineZoom >= 8} onClick={() => zoomTimeline(1)}>+</button>
-                    <button type="button" aria-label={t("timelineControls.panLater")} disabled={timelineWindowStart >= maxTimelineOffset} onClick={() => panTimeline(1)}>→</button>
-                    <button type="button" onClick={fitTimeline}>{t("timelineControls.fit")}</button>
+            <ol className={styles.journeyRail}>
+              {stages.map((stage, index) => {
+                const checkpoint = view.checkpoints.findLast(
+                  (candidate) => candidate.stage === stage,
+                );
+                const active = activeFocus.stage === stage &&
+                  (!activeFocus.checkpoint || activeFocus.checkpoint === checkpoint);
+                const count = new Set(checkpoint?.items.filter((item) => item.disposition === "present").map((item) => item.unitRef))
+                  .size;
+                return (
+                  <li
+                    key={stage}
+                    data-stage={stage}
+                    data-present={Boolean(checkpoint)}
+                    data-active={active}
+                    data-coverage={checkpoint?.coverage ?? "not_recorded"}
+                  >
                     <button
                       type="button"
-                      disabled={!selectedSpan || selectedSpan.startOffsetMs === null}
-                      onClick={zoomToSelectedSpan}
+                      disabled={!checkpoint}
+                      aria-pressed={active}
+                      aria-label={`${t(`stage.${stage}`)} ${checkpoint && checkpoint.coverage !== "not_recorded" ? t("journey.evidenceCount", { count }) : t("notRecorded")} ${t(`coverageShort.${checkpoint?.coverage ?? "not_recorded"}`)}`}
+                      aria-controls={inspectorId}
+                      onClick={() => chooseStage(stage)}
                     >
-                      {t("timelineControls.toSelection")}
+                      <span className={styles.journeyIndex}>
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <strong>{t(`stage.${stage}`)}</strong>
+                      <span className={styles.journeyMeta}>
+                        {checkpoint && checkpoint.coverage !== "not_recorded"
+                          ? t("journey.evidenceCount", { count })
+                          : t("notRecorded")}
+                      </span>
+                      <span className={styles.journeyCoverage}>
+                        {checkpoint
+                          ? t(`coverageShort.${checkpoint.coverage}`)
+                          : t("coverageShort.not_recorded")}
+                      </span>
                     </button>
-                  </div>
-                </div>
-              )}
-            </div>
-            {view.spans.length > 0 ? (
-              <div className={styles.timelineGrid}>
-                {shouldShowRuler && (
-                  <div className={styles.ruler} aria-hidden="true">
-                    <span className={styles.rulerTicks}>
-                          {rulerTicks.map((tick) => (
-                        <span key={tick}>
-                              {rulerDuration(
-                                timelineWindowStart +
-                                  (timelineWindowDuration * tick) / 4,
-                              )}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
-                )}
-                <ol className={styles.rows} aria-label={t("timeline")}>
-                  {view.spans.map((span) => {
-                    const start = span.startOffsetMs;
-                    const length = span.durationMs;
-                    const scaled =
-                      shouldShowRuler && start !== null && length !== null;
-                    const overlapsTimeline =
-                      scaled &&
-                      start <= timelineWindowEnd &&
-                      start + length >= timelineWindowStart;
-                    const clippedStart =
-                      scaled && overlapsTimeline
-                        ? Math.max(start, timelineWindowStart)
-                        : 0;
-                    const clippedEnd =
-                      scaled && overlapsTimeline
-                        ? Math.min(start + length, timelineWindowEnd)
-                        : 0;
-                    const selected = activeFocus.spanId === span.spanId;
-                    const spanCheckpoint = view.checkpoints.find(
-                      (checkpoint) => checkpoint.spanId === span.spanId,
-                    );
-                    return (
-                      <li key={span.spanId}>
-                        <button
-                          type="button"
-                          ref={(button) => {
-                            if (button)
-                              rowRefs.current.set(span.spanId, button);
-                            else rowRefs.current.delete(span.spanId);
-                          }}
-                          className={styles.row}
-                          data-kind={span.kind}
-                          data-status={span.status}
-                          data-timed={shouldShowRuler}
-                          aria-label={t("timelineRow", {
-                            step: t(`span.${span.kind}`),
-                            status: t(`status.${span.status}`),
-                            duration: duration(length),
-                          })}
-                          aria-controls={inspectorId}
-                          aria-pressed={selected}
-                          onClick={() => setFocus({ spanId: span.spanId })}
-                        >
-                          <span
-                            className={styles.step}
-                            style={{
-                              paddingInlineStart:
-                                Math.min(view.depth(span), 4) * 14,
-                            }}
-                          >
-                            <span
-                              className={styles.stepNode}
-                              aria-hidden="true"
-                            />
-                            <span className={styles.stepCopy}>
-                              <strong>{t(`span.${span.kind}`)}</strong>
-                              <small>{t(`status.${span.status}`)}</small>
-                            </span>
-                          </span>
-                          {shouldShowRuler && scaled && overlapsTimeline ? (
-                            <span className={styles.track}>
-                              <span
-                                className={styles.bar}
-                                role="img"
-                                data-zero={length === 0}
-                                style={{
-                                  insetInlineStart: `${((clippedStart - timelineWindowStart) / timelineWindowDuration) * 100}%`,
-                                  inlineSize: `${((clippedEnd - clippedStart) / timelineWindowDuration) * 100}%`,
-                                }}
-                                aria-label={t("timingRange", {
-                                  start: duration(start),
-                                  end: duration(start + length),
-                                })}
-                              />
-                            </span>
-                          ) : shouldShowRuler && !scaled ? (
-                            <span className={styles.missing}>
-                              {t("notRecorded")}
-                            </span>
-                          ) : shouldShowRuler ? (
-                            <span className={styles.missing}>{t("timelineControls.outsideWindow")}</span>
-                          ) : null}
-                          <span className={styles.rowMeta}>
-                            {spanCheckpoint && (
-                              <small>
-                                {t("timelineMeta.checkpoints", {
-                                  count: spanCheckpoint.items.length,
-                                })}
-                              </small>
-                            )}
-                            <strong>{duration(length)}</strong>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            ) : (
-              <p className={styles.empty}>{t("noSpans")}</p>
-            )}
+                  </li>
+                );
+              })}
+            </ol>
           </section>}
 
-          {traceMode === "tree" && (
-            <section className={styles.traceView} aria-labelledby={timelineId}>
-              <div className={styles.traceViewHeading}>
-                <div>
-                  <span className={styles.sectionOverline}>{t("traceViews.tree")}</span>
-                  <h3 id={timelineId}>{t("journey.title")}</h3>
+          <div ref={executionLayout} className={styles.layout}>
+            <div className={styles.mainColumn}>
+              {section === "evidence" && <section className={styles.evidence} aria-labelledby={evidenceId}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <span className={styles.sectionOverline}>
+                      {t("evidenceOverline")}
+                    </span>
+                    <h3 id={evidenceId}>{t("evidence")}</h3>
+                  </div>
+                  <p>{t("evidenceDescription")}</p>
                 </div>
-                <span>{t("timelineMeta.checkpoints", { count: view.checkpoints.length })}</span>
-              </div>
-              {view.spans.length > 0 ? (
-                <ol className={styles.treeRows} aria-label={t("traceViews.tree")}>
-                  {view.spans.map((span) => {
-                    const selected = activeFocus.spanId === span.spanId;
-                    const checkpointCount = view.checkpoints.filter(
-                      (checkpoint) => checkpoint.spanId === span.spanId,
-                    ).length;
-                    return (
-                      <li key={span.spanId} data-depth={view.depth(span)}>
+                {view.evidence.length > 0 ? (
+                  <div className={styles.matrixScroll}>
+                    <table className={styles.matrix} role="table" aria-labelledby={evidenceId}>
+                      <thead role="rowgroup">
+                        <tr role="row">
+                          <th scope="col" role="columnheader">{t("matrix.evidence")}</th>
+                          {stages.map((stage) => (
+                            <th scope="col" role="columnheader" data-stage={stage} key={stage}>
+                              {t(`stage.${stage}`)}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody role="rowgroup">
+                        {view.evidence.map((unitRef) => {
+                          const unitStops = view.evidenceStops(unitRef);
+                          return (
+                            <tr
+                              role="row"
+                              key={unitRef}
+                              data-selected={unitRef === evidenceRef}
+                            >
+                              <th scope="row" role="rowheader">
+                                <button
+                                  type="button"
+                                  className={styles.evidenceRef}
+                                  aria-pressed={unitRef === evidenceRef}
+                                  onClick={() => chooseEvidence(unitRef)}
+                                >
+                                  <code>{unitRef}</code>
+                                </button>
+                              </th>
+                              {stages.map((stage, index) => {
+                                const stop = unitStops.find(
+                                  (candidate) => candidate.stage === stage,
+                                );
+                                const next = unitStops.find((candidate) => candidate.stage === stages[index + 1]);
+                                const linked = stop && next ? connectsEvidence(stop, next) : false;
+                                const state = stop?.state ?? "not_recorded";
+                                const item = stop?.item;
+                                const value =
+                                  item?.citationNumber != null
+                                    ? t("citationNumber", {
+                                        number: item.citationNumber,
+                                      })
+                                    : item?.rank != null && state === "present"
+                                      ? t("rank", { number: item.rank })
+                                      : t(`evidenceState.${state}`);
+                                const pressed = Boolean(
+                                  stop?.checkpoint &&
+                                  activeFocus.spanId === stop.checkpoint.spanId &&
+                                  activeFocus.stage === stage &&
+                                  (!activeFocus.checkpoint || activeFocus.checkpoint === stop.checkpoint) &&
+                                  evidenceRef === unitRef,
+                                );
+                                return (
+                                  <td role="cell" data-stage={stage} data-linked={linked} key={stage}>
+                                    <button
+                                      type="button"
+                                      className={styles.matrixCell}
+                                      data-stage={stage}
+                                      data-state={state}
+                                      disabled={!stop?.checkpoint}
+                                      aria-pressed={pressed}
+                                      aria-label={`${unitRef}, ${t(`stage.${stage}`)}: ${value}`}
+                                      onClick={() => chooseEvidence(unitRef, stage)}
+                                    >
+                                      <span aria-hidden="true" />
+                                      <span className={styles.matrixStageLabel} aria-hidden="true">{t(`stage.${stage}`)}</span>
+                                      <span>{value}</span>
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className={styles.empty}>{t("noEvidence")}</p>
+                )}
+                {view.evidence.length > 0 && <p className={styles.matrixNote}>{t("matrix.note")}</p>}
+              </section>}
+
+              {section === "execution" && <>
+              <nav className={styles.traceViewTabs} aria-label={t("traceViews.label")}>
+                {(["tree", "timeline", "graph", "log"] as const).map((mode) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    data-active={traceMode === mode}
+                    aria-pressed={traceMode === mode}
+                    onClick={() => setTraceMode(mode)}
+                  >
+                    <span className={styles.viewGlyph} data-view={mode} aria-hidden="true" />
+                    {t(`traceViews.${mode}`)}
+                    {mode === "tree" && <span className={styles.tabCount}>{view.spans.length}</span>}
+                  </button>
+                ))}
+              </nav>
+
+              {traceMode === "timeline" && <section className={styles.timeline} aria-labelledby={timelineId}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <span className={styles.sectionOverline}>
+                      {t("timelineOverline")}
+                    </span>
+                    <h3 id={timelineId}>{t("timeline")}</h3>
+                  </div>
+                  {shouldShowRuler && (
+                    <div className={styles.timelineToolbar}>
+                      <p>{t("elapsed")}</p>
+                      <div className={styles.timelineControls} role="group" aria-label={t("timelineControls.controls")}>
+                        <button type="button" aria-label={t("timelineControls.panEarlier")} disabled={timelineWindowStart <= 0} onClick={() => panTimeline(-1)}>←</button>
+                        <button type="button" aria-label={t("timelineControls.zoomOut")} disabled={timelineZoom <= 1} onClick={() => zoomTimeline(-1)}>−</button>
+                        <span>{format.number(timelineZoom)}×</span>
+                        <button type="button" aria-label={t("timelineControls.zoomIn")} disabled={timelineZoom >= 8} onClick={() => zoomTimeline(1)}>+</button>
+                        <button type="button" aria-label={t("timelineControls.panLater")} disabled={timelineWindowStart >= maxTimelineOffset} onClick={() => panTimeline(1)}>→</button>
+                        <button type="button" onClick={fitTimeline}>{t("timelineControls.fit")}</button>
                         <button
                           type="button"
-                          ref={(button) => {
-                            if (button) rowRefs.current.set(span.spanId, button);
-                            else rowRefs.current.delete(span.spanId);
-                          }}
-                          className={styles.treeRow}
-                          data-kind={span.kind}
-                          data-selected={selected}
-                          aria-label={t("timelineRow", {
-                            step: t(`span.${span.kind}`),
-                            status: t(`status.${span.status}`),
-                            duration: duration(span.durationMs),
-                          })}
-                          aria-controls={inspectorId}
-                          aria-pressed={selected}
-                          onClick={() => setFocus({ spanId: span.spanId })}
+                          disabled={!selectedSpan || selectedSpan.startOffsetMs === null}
+                          onClick={zoomToSelectedSpan}
                         >
-                          <span className={styles.treeIndent} style={{ inlineSize: Math.min(view.depth(span), 4) * 1.2 + 0.45 + "rem" }} aria-hidden="true">
-                            {view.depth(span) > 0 && <span />}
-                          </span>
-                          <span className={styles.treeNode} data-kind={span.kind} aria-hidden="true" />
-                          <span className={styles.treeCopy}>
-                            <strong>{t(`span.${span.kind}`)}</strong>
-                            <small>{span.spanId}{span.parentSpanId ? ` · ${t("parentSpan")}: ${span.parentSpanId}` : " · root"}</small>
-                          </span>
-                          <span className={styles.treeStatus} data-status={span.status}>{t(`status.${span.status}`)}</span>
-                          {checkpointCount > 0 && <span className={styles.treeCheckpoint}>{t("timelineMeta.checkpoints", { count: checkpointCount })}</span>}
-                          <strong className={styles.treeDuration}>{duration(span.durationMs)}</strong>
-                          <span className={styles.treeChevron} aria-hidden="true">›</span>
+                          {t("timelineControls.toSelection")}
                         </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : <p className={styles.empty}>{t("noSpans")}</p>}
-            </section>
-          )}
-
-          {traceMode === "graph" && (
-            <section className={styles.traceView} aria-labelledby={timelineId}>
-              <div className={styles.traceViewHeading}>
-                <div>
-                  <span className={styles.sectionOverline}>{t("traceViews.graph")}</span>
-                  <h3 id={timelineId}>{t("journey.title")}</h3>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <span>{t("traceViews.graphDescription")}</span>
-              </div>
-              {view.spans.length > 0 ? (
-                <ol className={styles.graphRows} aria-label={t("traceViews.graphDescription")}>
-                  {view.spans.map((span) => {
-                    const selected = activeFocus.spanId === span.spanId;
-                    return (
-                      <li key={span.spanId} data-depth={view.depth(span)}>
-                        <span className={styles.graphWire} aria-hidden="true" />
-                        <button
-                          type="button"
-                          className={styles.graphNode}
-                          data-selected={selected}
-                          data-kind={span.kind}
-                          aria-label={t("timelineRow", {
-                            step: t(`span.${span.kind}`),
-                            status: t(`status.${span.status}`),
-                            duration: duration(span.durationMs),
-                          })}
-                          aria-controls={inspectorId}
-                          aria-pressed={selected}
-                          onClick={() => setFocus({ spanId: span.spanId })}
-                        >
-                          <span className={styles.graphNodeTop}>
-                            <strong>{t(`span.${span.kind}`)}</strong>
-                            <span data-status={span.status}>{t(`status.${span.status}`)}</span>
-                          </span>
-                          <code>{span.spanId}</code>
-                          <span className={styles.graphNodeBottom}>
-                            <small>{span.parentSpanId ? `${t("parentSpan")}: ${span.parentSpanId}` : t("traceViews.rootObservation")}</small>
-                            <b>{duration(span.durationMs)}</b>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : <p className={styles.empty}>{t("noSpans")}</p>}
-            </section>
-          )}
+                {view.spans.length > 0 ? (
+                  <div className={styles.timelineGrid}>
+                    {shouldShowRuler && (
+                      <div className={styles.ruler} aria-hidden="true">
+                        <span className={styles.rulerTicks}>
+                              {rulerTicks.map((tick) => (
+                            <span key={tick}>
+                                  {rulerDuration(
+                                    timelineWindowStart +
+                                      (timelineWindowDuration * tick) / 4,
+                                  )}
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+                    <ol className={styles.rows} aria-label={t("timeline")}>
+                      {view.spans.map((span) => {
+                        const start = span.startOffsetMs;
+                        const length = span.durationMs;
+                        const scaled =
+                          shouldShowRuler && start !== null && length !== null;
+                        const overlapsTimeline =
+                          scaled &&
+                          start <= timelineWindowEnd &&
+                          start + length >= timelineWindowStart;
+                        const clippedStart =
+                          scaled && overlapsTimeline
+                            ? Math.max(start, timelineWindowStart)
+                            : 0;
+                        const clippedEnd =
+                          scaled && overlapsTimeline
+                            ? Math.min(start + length, timelineWindowEnd)
+                            : 0;
+                        const selected = activeFocus.spanId === span.spanId;
+                        const checkpointCount = view.checkpoints.filter(
+                          (checkpoint) => checkpoint.spanId === span.spanId,
+                        ).length;
+                        return (
+                          <li key={span.spanId}>
+                            <button
+                              type="button"
+                              ref={(button) => {
+                                if (button)
+                                  rowRefs.current.set(span.spanId, button);
+                                else rowRefs.current.delete(span.spanId);
+                              }}
+                              className={styles.row}
+                              data-kind={span.kind}
+                              data-status={span.status}
+                              data-timed={shouldShowRuler}
+                              aria-label={`${t("timelineRow", {
+                                step: t(`span.${span.kind}`),
+                                status: t(`status.${span.status}`),
+                                duration: duration(length),
+                               })} · ${start !== null && length !== null
+                                 ? t("timingRange", { start: duration(start), end: duration(start + length) })
+                                 : t("noSpanTiming")}`}
+                              aria-controls={inspectorId}
+                              aria-pressed={selected}
+                              onClick={() => setFocus({ spanId: span.spanId })}
+                            >
+                              <span
+                                className={styles.step}
+                                style={{
+                                  paddingInlineStart:
+                                    Math.min(view.depth(span), 4) * 14,
+                                }}
+                              >
+                                <span
+                                  className={styles.stepNode}
+                                  aria-hidden="true"
+                                />
+                                <span className={styles.stepCopy}>
+                                  <strong>{t(`span.${span.kind}`)}</strong>
+                                  <small>{t(`status.${span.status}`)}</small>
+                                </span>
+                              </span>
+                              {shouldShowRuler && scaled && overlapsTimeline ? (
+                                <span className={styles.track}>
+                                  <span
+                                    className={styles.bar}
+                                    role="img"
+                                    data-zero={length === 0}
+                                    style={{
+                                      insetInlineStart: `${((clippedStart - timelineWindowStart) / timelineWindowDuration) * 100}%`,
+                                      inlineSize: `${((clippedEnd - clippedStart) / timelineWindowDuration) * 100}%`,
+                                    }}
+                                    aria-label={t("timingRange", {
+                                      start: duration(start),
+                                      end: duration(start + length),
+                                    })}
+                                  />
+                                </span>
+                              ) : shouldShowRuler && !scaled ? (
+                                <span className={styles.missing}>
+                                  {t("notRecorded")}
+                                </span>
+                              ) : shouldShowRuler ? (
+                                <span className={styles.missing}>{t("timelineControls.outsideWindow")}</span>
+                              ) : null}
+                              <span className={styles.rowMeta}>
+                                {checkpointCount > 0 && (
+                                  <small>
+                                    {t("timelineMeta.checkpoints", {
+                                      count: checkpointCount,
+                                    })}
+                                  </small>
+                                )}
+                                <strong>{duration(length)}</strong>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                ) : (
+                  <p className={styles.empty}>{t("noSpans")}</p>
+                )}
+              </section>}
 
-          {traceMode === "log" && (
-            <section className={styles.traceView} aria-labelledby={timelineId}>
-              <div className={styles.traceViewHeading}>
-                <div>
-                  <span className={styles.sectionOverline}>{t("traceViews.log")}</span>
-                  <h3 id={timelineId}>{t("traceViews.logDescription")}</h3>
-                </div>
-                <span>{view.spans.length} · {t("overview.steps").toLowerCase()}</span>
-              </div>
-              {logSpans.length > 0 ? (
-                <ol className={styles.logRows} aria-label={t("traceViews.logDescription")}>
-                  {logSpans.map((span) => {
-                    const selected = activeFocus.spanId === span.spanId;
-                    const checkpointCount = view.checkpoints.filter((checkpoint) => checkpoint.spanId === span.spanId).length;
-                    return (
-                      <li key={span.spanId}>
-                        <button
-                          type="button"
-                          data-selected={selected}
-                          aria-pressed={selected}
-                          aria-controls={inspectorId}
-                          aria-label={t("timelineRow", {
-                            step: t(`span.${span.kind}`),
-                            status: t(`status.${span.status}`),
-                            duration: duration(span.durationMs),
-                          })}
-                          onClick={() => setFocus({ spanId: span.spanId })}
-                        >
-                          <code>{span.startOffsetMs === null ? t("notRecorded") : `+${duration(span.startOffsetMs)}`}</code>
-                          <span className={styles.logMark} data-status={span.status} aria-hidden="true" />
-                          <strong>{t(`span.${span.kind}`)}</strong>
-                          <span className={styles.logId}>{span.spanId}</span>
-                          <span className={styles.logState} data-status={span.status}>{t(`status.${span.status}`)}</span>
-                          {checkpointCount > 0 && <small>{t("timelineMeta.checkpoints", { count: checkpointCount })}</small>}
-                          <b>{duration(span.durationMs)}</b>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : <p className={styles.empty}>{t("noSpans")}</p>}
-            </section>
-          )}
-        </div>
+              {traceMode === "tree" && (
+                <section className={styles.traceView} aria-labelledby={timelineId}>
+                  <div className={styles.traceViewHeading}>
+                    <div>
+                      <span className={styles.sectionOverline}>{t("traceViews.tree")}</span>
+                      <h3 id={timelineId}>{t("journey.title")}</h3>
+                    </div>
+                    <span>{t("timelineMeta.checkpoints", { count: view.checkpoints.length })}</span>
+                  </div>
+                  {view.spans.length > 0 ? (
+                    <ol className={styles.treeRows} aria-label={t("traceViews.tree")}>
+                      {view.spans.map((span) => {
+                        const selected = activeFocus.spanId === span.spanId;
+                        const checkpointCount = view.checkpoints.filter(
+                          (checkpoint) => checkpoint.spanId === span.spanId,
+                        ).length;
+                        return (
+                          <li key={span.spanId} data-depth={view.depth(span)}>
+                            <button
+                              type="button"
+                              ref={(button) => {
+                                if (button) rowRefs.current.set(span.spanId, button);
+                                else rowRefs.current.delete(span.spanId);
+                              }}
+                              className={styles.treeRow}
+                              data-kind={span.kind}
+                              data-selected={selected}
+                              aria-label={t("timelineRow", {
+                                step: t(`span.${span.kind}`),
+                                status: t(`status.${span.status}`),
+                                duration: duration(span.durationMs),
+                              })}
+                              aria-controls={inspectorId}
+                              aria-pressed={selected}
+                              onClick={() => setFocus({ spanId: span.spanId })}
+                            >
+                              <span className={styles.treeIndent} style={{ inlineSize: Math.min(view.depth(span), 4) * 1.2 + 0.45 + "rem" }} aria-hidden="true">
+                                {view.depth(span) > 0 && <span />}
+                              </span>
+                              <span className={styles.treeNode} data-kind={span.kind} aria-hidden="true" />
+                              <span className={styles.treeCopy}>
+                                <strong>{t(`span.${span.kind}`)}</strong>
+                                <small>{span.spanId}{span.parentSpanId ? ` · ${t("parentSpan")}: ${span.parentSpanId}` : " · root"}</small>
+                              </span>
+                              <span className={styles.treeStatus} data-status={span.status}>{t(`status.${span.status}`)}</span>
+                              {checkpointCount > 0 && <span className={styles.treeCheckpoint}>{t("timelineMeta.checkpoints", { count: checkpointCount })}</span>}
+                              <strong className={styles.treeDuration}>{duration(span.durationMs)}</strong>
+                              <span className={styles.treeChevron} aria-hidden="true">›</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : <p className={styles.empty}>{t("noSpans")}</p>}
+                </section>
+              )}
 
-        <aside className={styles.inspector} aria-labelledby={inspectorId}>
-          <div className={styles.inspectorTop}>
-            <span className={styles.sectionOverline}>
-              {t("inspectorKicker")}
-            </span>
-            <h3 id={inspectorId}>{inspectorTitle}</h3>
-            {selectedSpan && (
-              <code className={styles.inspectorId}>{selectedSpan.spanId}</code>
-            )}
-          </div>
-          <nav className={styles.inspectorTabs} aria-label={t("traceViews.inspectorTabs")}>
-            {(["preview", "json"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                data-active={inspectorMode === mode}
-                aria-pressed={inspectorMode === mode}
-                onClick={() => setInspectorMode(mode)}
-              >
-                {t(`traceViews.${mode}`)}
-              </button>
-            ))}
-          </nav>
-          {inspectorMode === "preview" ? (
-            <>
-          {evidenceRef && (
-            <div className={styles.focusEvidence}>
-              <span>{t("evidenceRef")}</span>
-              <code>{evidenceRef}</code>
+              {traceMode === "graph" && (
+                <section className={styles.traceView} aria-labelledby={timelineId}>
+                  <div className={styles.traceViewHeading}>
+                    <h3 id={timelineId}>{t("traceViews.graphTitle")}</h3>
+                  </div>
+                  {view.spans.length > 0 ? (
+                    <RagTraceSpanGraph
+                      spans={view.spans}
+                      selectedId={activeFocus.spanId}
+                      inspectorId={inspectorId}
+                      formatDuration={duration}
+                      onSelect={(spanId) => setFocus({ spanId })}
+                    />
+                  ) : <p className={styles.empty}>{t("noSpans")}</p>}
+                </section>
+              )}
+
+              {traceMode === "log" && (
+                <section className={styles.traceView} aria-labelledby={timelineId}>
+                  <div className={styles.traceViewHeading}>
+                    <div>
+                      <span className={styles.sectionOverline}>{t("traceViews.log")}</span>
+                      <h3 id={timelineId}>{t("traceViews.logDescription")}</h3>
+                    </div>
+                    <span>{view.spans.length} · {t("overview.steps").toLowerCase()}</span>
+                  </div>
+                  {logSpans.length > 0 ? (
+                    <ol className={styles.logRows} aria-label={t("traceViews.logDescription")}>
+                      {logSpans.map((span) => {
+                        const selected = activeFocus.spanId === span.spanId;
+                        const checkpointCount = view.checkpoints.filter((checkpoint) => checkpoint.spanId === span.spanId).length;
+                        return (
+                          <li key={span.spanId}>
+                            <button
+                              type="button"
+                              data-selected={selected}
+                              aria-pressed={selected}
+                              aria-controls={inspectorId}
+                              aria-label={t("timelineRow", {
+                                step: t(`span.${span.kind}`),
+                                status: t(`status.${span.status}`),
+                                duration: duration(span.durationMs),
+                              })}
+                              onClick={() => setFocus({ spanId: span.spanId })}
+                            >
+                              <code>{span.startOffsetMs === null ? t("notRecorded") : `+${duration(span.startOffsetMs)}`}</code>
+                              <span className={styles.logMark} data-status={span.status} aria-hidden="true" />
+                              <strong>{t(`span.${span.kind}`)}</strong>
+                              <span className={styles.logId}>{span.spanId}</span>
+                              <span className={styles.logState} data-status={span.status}>{t(`status.${span.status}`)}</span>
+                              {checkpointCount > 0 && <small>{t("timelineMeta.checkpoints", { count: checkpointCount })}</small>}
+                              <b>{duration(span.durationMs)}</b>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : <p className={styles.empty}>{t("noSpans")}</p>}
+                </section>
+              )}
+              </>}
             </div>
-          )}
-          {selectedCheckpoint && (
-            <section className={styles.inspectorSection}>
-              <h4>{t(`stage.${selectedCheckpoint.stage}`)}</h4>
-              <div
-                className={styles.inspectorState}
-                data-state={checkpointState(selectedCheckpoint, selectedItem)}
-              >
-                <span aria-hidden="true" />
-                {t(
-                  `evidenceState.${checkpointState(selectedCheckpoint, selectedItem)}`,
+
+            <aside className={styles.inspector} aria-labelledby={inspectorId}>
+              <div className={styles.inspectorTop}>
+                <span className={styles.sectionOverline}>
+                  {t("inspectorKicker")}
+                </span>
+                <h3 id={inspectorId} ref={inspectorHeadingRef} tabIndex={-1}>{inspectorTitle}</h3>
+                {isHistoricalCheckpoint && (
+                  <p className={styles.historicalNotice}>{t("historicalCheckpoint")}</p>
+                )}
+                {selectedSpan && (
+                  <code className={styles.inspectorId}>{selectedSpan.spanId}</code>
                 )}
               </div>
-              {selectedItem?.reason && (
-                <p className={styles.reason}>
-                  {t(`reason.${selectedItem.reason}`)}
-                </p>
-              )}
-              {selectedCheckpoint.coverage !== "complete" && (
-                <p className={styles.coverageNote}>
-                  {t(`coverage.${selectedCheckpoint.coverage}`)}
-                </p>
-              )}
-              {selectedItem && (
-                <dl className={styles.facts}>
-                  {selectedItem.rank != null && (
-                    <div>
-                      <dt>{t("rankLabel")}</dt>
-                      <dd>{format.number(selectedItem.rank)}</dd>
-                    </div>
-                  )}
-                  {selectedItem.citationNumber != null && (
-                    <div>
-                      <dt>{t("citationLabel")}</dt>
-                      <dd>[{format.number(selectedItem.citationNumber)}]</dd>
-                    </div>
-                  )}
-                  {selectedItem.versionRef && (
-                    <div>
-                      <dt>{t("versionRef")}</dt>
-                      <dd>
-                        <code>{selectedItem.versionRef}</code>
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-            </section>
-          )}
-          {selectedSpan ? (
-            <section className={styles.inspectorSection}>
-              <h4>{t("spanDetails")}</h4>
-              <dl className={styles.facts}>
-                <div>
-                  <dt>{t("stepStatus")}</dt>
-                  <dd>{t(`status.${selectedSpan.status}`)}</dd>
+              <nav className={styles.inspectorTabs} aria-label={t("traceViews.inspectorTabs")}>
+                {(["preview", "json"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-active={inspectorMode === mode}
+                    aria-pressed={inspectorMode === mode}
+                    onClick={() => setInspectorMode(mode)}
+                  >
+                    {t(`traceViews.${mode}`)}
+                  </button>
+                ))}
+              </nav>
+              {inspectorMode === "preview" ? (
+                <>
+              {evidenceRef && (
+                <div className={styles.focusEvidence}>
+                  <span>{t("evidenceRef")}</span>
+                  <code>{evidenceRef}</code>
                 </div>
-                <div>
-                  <dt>{t("start")}</dt>
-                  <dd>{duration(selectedSpan.startOffsetMs)}</dd>
-                </div>
-                <div>
-                  <dt>{t("duration")}</dt>
-                  <dd>{duration(selectedSpan.durationMs)}</dd>
-                </div>
-                {selectedSpan.parentSpanId && (
-                  <div>
-                    <dt>{t("parentSpan")}</dt>
-                    <dd>
-                      <code>{selectedSpan.parentSpanId}</code>
-                    </dd>
+              )}
+              {selectedCheckpoint && (
+                <section className={styles.inspectorSection}>
+                  <h4>{t(`stage.${selectedCheckpoint.stage}`)}</h4>
+                  <div
+                    className={styles.inspectorState}
+                    data-state={checkpointState(selectedCheckpoint, selectedItem)}
+                  >
+                    <span aria-hidden="true" />
+                    {t(
+                      `evidenceState.${checkpointState(selectedCheckpoint, selectedItem)}`,
+                    )}
                   </div>
-                )}
-                {selectedSpan.reason && (
-                  <div>
-                    <dt>{t("reasonLabel")}</dt>
-                    <dd>{t(`reason.${selectedSpan.reason}`)}</dd>
-                  </div>
-                )}
-              </dl>
-            </section>
-          ) : (
-            <p className={styles.empty}>{t("noSpanTiming")}</p>
-          )}
-          <p className={styles.privacyNote}>{t("privacyNote")}</p>
-          {retrievalSpan && retrievalSpan.spanId !== activeFocus.spanId && (
-            <button
-              type="button"
-              className={styles.jump}
-              onClick={() => {
-                setFocus({
-                  spanId: retrievalSpan.spanId,
-                  stage: "retrieval_selected",
-                });
-                rowRefs.current.get(retrievalSpan.spanId)?.focus();
-              }}
-            >
-              {t("jumpToRetrieval")}
-            </button>
-          )}
-            </>
-          ) : (
-            <section className={styles.jsonInspector} aria-label={t("traceViews.json")}>
-              <p>{t("traceViews.jsonUnavailable")}</p>
-              <pre>{JSON.stringify(inspectorJson, null, 2)}</pre>
-            </section>
-          )}
-        </aside>
-      </div>
+                  {selectedItem?.reason && (
+                    <p className={styles.reason}>
+                      {t(`reason.${selectedItem.reason}`)}
+                    </p>
+                  )}
+                  {selectedCheckpoint.coverage !== "complete" && (
+                    <p className={styles.coverageNote}>
+                      {t(`coverage.${selectedCheckpoint.coverage}`)}
+                    </p>
+                  )}
+                  {selectedItem && (
+                    <dl className={styles.facts}>
+                      {selectedItem.rank != null && (
+                        <div>
+                          <dt>{t("rankLabel")}</dt>
+                          <dd>{format.number(selectedItem.rank)}</dd>
+                        </div>
+                      )}
+                      {selectedItem.citationNumber != null && (
+                        <div>
+                          <dt>{t("citationLabel")}</dt>
+                          <dd>[{format.number(selectedItem.citationNumber)}]</dd>
+                        </div>
+                      )}
+                      {selectedItem.versionRef && (
+                        <div>
+                          <dt>{t("versionRef")}</dt>
+                          <dd>
+                            <code>{selectedItem.versionRef}</code>
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+                </section>
+              )}
+              {selectedSpan ? (
+                <section className={styles.inspectorSection}>
+                  <h4>{t("spanDetails")}</h4>
+                  <dl className={styles.facts}>
+                    <div>
+                      <dt>{t("stepStatus")}</dt>
+                      <dd>{t(`status.${selectedSpan.status}`)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("start")}</dt>
+                      <dd>{duration(selectedSpan.startOffsetMs)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("duration")}</dt>
+                      <dd>{duration(selectedSpan.durationMs)}</dd>
+                    </div>
+                    {selectedSpan.parentSpanId && (
+                      <div>
+                        <dt>{t("parentSpan")}</dt>
+                        <dd>
+                          <code>{selectedSpan.parentSpanId}</code>
+                        </dd>
+                      </div>
+                    )}
+                    {selectedSpan.reason && (
+                      <div>
+                        <dt>{t("reasonLabel")}</dt>
+                        <dd>{t(`reason.${selectedSpan.reason}`)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              ) : (
+                <p className={styles.empty}>{t("noSpanTiming")}</p>
+              )}
+              <p className={styles.privacyNote}>{t("privacyNote")}</p>
+              {retrievalSpan && retrievalSpan.spanId !== activeFocus.spanId && (
+                <button
+                  type="button"
+                  className={styles.jump}
+                  onClick={() => {
+                    setFocus({
+                      spanId: retrievalSpan.spanId,
+                      stage: "retrieval_selected",
+                    });
+                    shouldFocusSpan.current = retrievalSpan.spanId;
+                    if (traceMode !== "tree") setTraceMode("timeline");
+                    setSection("execution");
+                  }}
+                >
+                  {t("jumpToRetrieval")}
+                </button>
+              )}
+                </>
+              ) : (
+                <section className={styles.jsonInspector} aria-label={t("traceViews.json")}>
+                  <p>{t("traceViews.jsonUnavailable")}</p>
+                  <pre>{JSON.stringify(inspectorJson, null, 2)}</pre>
+                </section>
+              )}
+            </aside>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

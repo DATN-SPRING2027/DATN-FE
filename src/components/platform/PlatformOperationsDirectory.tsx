@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import PlatformUsersDirectory from "./PlatformUsersDirectory";
 import PlatformProjectsDirectory from "./PlatformProjectsDirectory";
 import PlatformServicesDirectory from "./PlatformServicesDirectory";
@@ -33,7 +34,11 @@ export default function PlatformOperationsDirectory(
     case "incidents":
       return <PlatformIncidentsDirectory model={model} />;
     case "diagnostics":
-      return <PlatformDiagnosticsDirectory model={model} />;
+      return (
+        <Suspense>
+          <PlatformDiagnosticsDirectory model={model} />
+        </Suspense>
+      );
     case "security":
       return <PlatformSecurityDirectory model={model} />;
   }

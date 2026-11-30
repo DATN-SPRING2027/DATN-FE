@@ -105,6 +105,7 @@ type PipelinePhase =
   | "ready"
   | "paused"
   | "revoked"
+  | "unavailable"
   | "failed";
 
 type PipelineStageKey =
@@ -114,6 +115,8 @@ type PipelineStageKey =
   | "pipelineArchived"
   | "pipelineDraft"
   | "pipelineNotStarted"
+  | "pipelineUnverified"
+  | "pipelineMissing"
   | "pipelineQueued"
   | "pipelineReceiving"
   | "pipelineParsing"
@@ -252,6 +255,21 @@ export function resolvePipelineDisplay(
     typeof (sync.error as Record<string, unknown>).stage === "string"
       ? String((sync.error as Record<string, unknown>).stage).toUpperCase()
       : "";
+
+  const missingIndex =
+    rawStatus === "NOT_SYNCED" && sync?.searchStatus === "NOT_FOUND";
+  if (rawStatus === "UNVERIFIED" || missingIndex) {
+    return {
+      phase: "unavailable",
+      stageKey: missingIndex ? "pipelineMissing" : "pipelineUnverified",
+      percent: null,
+      stepIndex: 0,
+      isActive: false,
+      chunkCount: 0,
+      isDeduplicated: false,
+      errorMessage,
+    };
+  }
 
   if (
     rawStatus === "FAILED" ||
@@ -1797,7 +1815,8 @@ export default function ProjectDocumentsWorkspace({
     const targetName =
       activeFile?.name ?? current?.title ?? selected?.title ?? "";
     const isCloudR2 =
-      (current?.storageReference ?? selected?.storageReference)?.provider !== "LOCAL";
+      (current?.storageReference ?? selected?.storageReference)?.provider !==
+      "LOCAL";
     try {
       const outcome = await deleteDocumentMutation.mutateAsync(undefined);
       if (outcome.r2DeletedKeys > 0) {
@@ -2599,7 +2618,7 @@ export default function ProjectDocumentsWorkspace({
                             <div
                               role="progressbar"
                               aria-label={`${displayFileName}: ${t(pipeline.stageKey)}`}
-                              aria-valuenow={pipeline.percent ?? 0}
+                              aria-valuenow={pipeline.percent ?? undefined}
                               aria-valuemin={0}
                               aria-valuemax={100}
                               className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
@@ -2640,7 +2659,8 @@ export default function ProjectDocumentsWorkspace({
                                 </p>
                               )}
 
-                            {pipeline.phase === "failed" &&
+                            {(pipeline.phase === "failed" ||
+                              pipeline.phase === "unavailable") &&
                               pipeline.errorMessage && (
                                 <p
                                   className="mt-1 line-clamp-1 text-[11px] text-rose-600 dark:text-rose-400"
@@ -2663,6 +2683,18 @@ export default function ProjectDocumentsWorkspace({
                         {/* 5. Surgical Contextual Row Actions */}
                         <td className="py-3.5 pr-5 pl-3 text-end align-middle whitespace-nowrap">
                           <div className="inline-flex items-center justify-end gap-1">
+                            {pipeline.phase === "unavailable" && (
+                              <button
+                                type="button"
+                                disabled={list.isFetching}
+                                onClick={() => void list.refetch()}
+                                aria-label={`${common("retry")}: ${displayFileName}`}
+                                title={common("retry")}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                              >
+                                <UploadRetryIcon className="h-4 w-4" />
+                              </button>
+                            )}
                             {document.permissions.canReview && (
                               <button
                                 type="button"
@@ -3985,6 +4017,20 @@ export default function ProjectDocumentsWorkspace({
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
+                                  {pipeline.phase === "unavailable" && (
+                                    <button
+                                      type="button"
+                                      disabled={knowledgeStatusQuery.isFetching}
+                                      onClick={() =>
+                                        void knowledgeStatusQuery.refetch()
+                                      }
+                                      aria-label={common("retry")}
+                                      title={common("retry")}
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+                                    >
+                                      <UploadRetryIcon className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
                                   {pipeline.percent !== null && (
                                     <span className="font-mono text-xs font-semibold text-gray-900 tabular-nums dark:text-white">
                                       {pipeline.percent}%
@@ -4208,11 +4254,16 @@ export default function ProjectDocumentsWorkspace({
                               </div>
 
                               {(pipeline.phase === "failed" ||
+                                pipeline.phase === "unavailable" ||
                                 Boolean(pipelineControlError)) && (
                                 <p className="rounded-lg border border-rose-200/80 bg-rose-50/60 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                                   {pipelineControlError ||
                                     pipeline.errorMessage ||
-                                    t("pipelineFailedHint")}
+                                    t(
+                                      pipeline.phase === "unavailable"
+                                        ? pipeline.stageKey
+                                        : "pipelineFailedHint",
+                                    )}
                                 </p>
                               )}
 
@@ -5311,8 +5362,7 @@ export default function ProjectDocumentsWorkspace({
                 targetStorageRef.sharedObjectCount > 0 &&
                 targetStorageRef.deletableObjectCount > 0,
               );
-              const isCloudR2 =
-                targetStorageRef?.provider !== "LOCAL";
+              const isCloudR2 = targetStorageRef?.provider !== "LOCAL";
 
               return (
                 <div
@@ -5497,7 +5547,9 @@ export default function ProjectDocumentsWorkspace({
                                 {t("tier1Title")}
                               </span>
                               <span className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                                {t(isCloudR2 ? "tier1Badge" : "tier1BadgeLocal")}
+                                {t(
+                                  isCloudR2 ? "tier1Badge" : "tier1BadgeLocal",
+                                )}
                               </span>
                             </div>
                             <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
@@ -5532,7 +5584,9 @@ export default function ProjectDocumentsWorkspace({
                                 {t("tier2Title")}
                               </span>
                               <span className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                                {t(isCloudR2 ? "tier2Badge" : "tier2BadgeLocal")}
+                                {t(
+                                  isCloudR2 ? "tier2Badge" : "tier2BadgeLocal",
+                                )}
                               </span>
                             </div>
                             <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
@@ -5564,7 +5618,9 @@ export default function ProjectDocumentsWorkspace({
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
                                 <TrashBinIcon className="h-3.5 w-3.5" />
-                                {t(isCloudR2 ? "tier3Title" : "tier3TitleLocal")}
+                                {t(
+                                  isCloudR2 ? "tier3Title" : "tier3TitleLocal",
+                                )}
                               </span>
                               {hasStoredObjects && (
                                 <span

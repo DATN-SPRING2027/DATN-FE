@@ -2,14 +2,13 @@
 
 import {
   useMemo,
-  useRef,
+  useId,
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
-  Activity,
-  ArrowDownRight,
   ArrowUpRight,
   BarChart3,
   BookmarkPlus,
@@ -25,6 +24,8 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 import RagTraceDetailView from "./RagTraceDetailView";
 import RagTraceRunCompare from "./RagTraceRunCompare";
+import TracingWorkspace from "./TracingWorkspace";
+import TraceTabRail from "./TraceTabRail";
 import styles from "./RagTraceExplorer.module.css";
 import { answeredTrace, trimmedTrace } from "./ragTrace.testFixtures";
 import type { RagTraceDetail, RagTraceSpan } from "./ragTrace.types";
@@ -43,6 +44,11 @@ function identifyRun(
 ): RagTraceDetail {
   return {
     ...base,
+    spans: base.spans.map((span) =>
+      span.kind === "request" && span.parentSpanId === null
+        ? { ...span, durationMs: identity.durationMs }
+        : span,
+    ),
     trace: {
       ...base.trace,
       ...identity,
@@ -72,10 +78,12 @@ type RootRow = {
   trace: RagTraceDetail;
   span?: RagTraceSpan;
 };
+type ExplorerTab = "observations" | "detail" | "compare";
 type Scope = "traces" | "observations";
 type QuickView = "all" | "no_answer" | "capture_gap" | "slow";
 type StatusFacet = "all" | "answered" | "no_answer" | "capture_gap";
 type Display = "table" | "chart";
+type ChartMode = "latency" | "waterfall";
 type TimeRange = "fixture" | "5m" | "1h";
 type SortKey = "started" | "duration" | "name" | "status";
 type SortDirection = "asc" | "desc";
@@ -87,6 +95,7 @@ type SavedView = {
   quickView: QuickView;
   facet: StatusFacet;
   display: Display;
+  chartMode?: ChartMode;
   timeRange: TimeRange;
   sortKey: SortKey;
   sortDirection: SortDirection;
@@ -145,6 +154,13 @@ function rowStatus(row: RootRow) {
 
 function duration(row: RootRow) {
   return row.span?.durationMs ?? (row.span ? null : row.trace.trace.durationMs);
+}
+
+function startedAt(row: RootRow): number | null {
+  const start = Date.parse(row.trace.trace.startedAt);
+  if (!Number.isFinite(start)) return null;
+  if (!row.span) return start;
+  return row.span.startOffsetMs === null ? null : start + row.span.startOffsetMs;
 }
 
 function rowSearchText(row: RootRow) {
@@ -235,9 +251,10 @@ function matchesTimeRange(
   newestTimestamp: number,
 ) {
   if (timeRange === "fixture") return true;
-  const startedAt = new Date(row.trace.trace.startedAt).getTime();
+  const start = startedAt(row);
+  if (start === null) return false;
   const limitMs = timeRange === "5m" ? 5 * 60 * 1000 : 60 * 60 * 1000;
-  return newestTimestamp - startedAt <= limitMs;
+  return start <= newestTimestamp && newestTimestamp - start <= limitMs;
 }
 
 function isSavedView(value: unknown): value is SavedView {
@@ -252,22 +269,25 @@ function isSavedView(value: unknown): value is SavedView {
     ["all", "no_answer", "capture_gap", "slow"].includes(candidate.quickView ?? "") &&
     ["all", "answered", "no_answer", "capture_gap"].includes(candidate.facet ?? "") &&
     ["table", "chart"].includes(candidate.display ?? "") &&
+    (candidate.chartMode === undefined || ["latency", "waterfall"].includes(candidate.chartMode)) &&
     ["fixture", "5m", "1h"].includes(candidate.timeRange ?? "") &&
     ["started", "duration", "name", "status"].includes(candidate.sortKey ?? "") &&
     ["asc", "desc"].includes(candidate.sortDirection ?? "")
   );
 }
 
-export default function RagTraceExplorer() {
+export default function RagTraceExplorer({ navigation }: { navigation?: ReactNode }) {
   const t = useTranslations("platformConsole.ragTrace");
   const format = useFormatter();
-  const detailRef = useRef<HTMLDivElement>(null);
+  const explorerId = useId();
+  const [workspaceTab, setWorkspaceTab] = useState<ExplorerTab>("observations");
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [scope, setScope] = useState<Scope>("traces");
   const [quickView, setQuickView] = useState<QuickView>("all");
   const [facet, setFacet] = useState<StatusFacet>("all");
-  const [display, setDisplay] = useState<Display>("table");
+  const [display, setDisplay] = useState<Display>("chart");
+  const [chartMode, setChartMode] = useState<ChartMode>("latency");
   const [timeRange, setTimeRange] = useState<TimeRange>("fixture");
   const [sortKey, setSortKey] = useState<SortKey>("started");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -276,7 +296,8 @@ export default function RagTraceExplorer() {
     sampleRuns[0].trace.traceId,
   );
   const [selectedSpanId, setSelectedSpanId] = useState<string>();
-  const [compareRuns, setCompareRuns] = useState(false);
+  const [baselineId, setBaselineId] = useState(sampleRuns[1].trace.traceId);
+  const [candidateId, setCandidateId] = useState(sampleRuns[0].trace.traceId);
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [savedViewName, setSavedViewName] = useState("");
   const savedViewsSnapshot = useSyncExternalStore(
@@ -300,9 +321,13 @@ export default function RagTraceExplorer() {
         .map((trace) => ({ key: trace.trace.traceId, trace })),
     [],
   );
-  const newestSampleTimestamp = new Date(
-    rootRows[0]?.trace.trace.startedAt ?? 0,
-  ).getTime();
+  const newestSampleTimestamp = Math.max(
+    0,
+    ...rootRows.flatMap((root) => [
+      startedAt(root) ?? 0,
+      ...root.trace.spans.map((span) => startedAt({ ...root, span }) ?? 0),
+    ]),
+  );
 
   const rows = useMemo(() => {
     const source =
@@ -323,7 +348,7 @@ export default function RagTraceExplorer() {
         matchesTimeRange(row, timeRange, newestSampleTimestamp),
     );
     const sortValue = (row: RootRow) => {
-      if (sortKey === "started") return new Date(row.trace.trace.startedAt).getTime();
+      if (sortKey === "started") return startedAt(row);
       if (sortKey === "duration") return duration(row);
       if (sortKey === "name") return row.span?.kind ?? "request";
       return rowStatus(row);
@@ -331,6 +356,7 @@ export default function RagTraceExplorer() {
     return filtered.sort((left, right) => {
       const leftValue = sortValue(left);
       const rightValue = sortValue(right);
+      if (leftValue == null && rightValue == null) return 0;
       if (leftValue === null || leftValue === undefined) return 1;
       if (rightValue === null || rightValue === undefined) return -1;
       const compared =
@@ -446,6 +472,7 @@ export default function RagTraceExplorer() {
         quickView,
         facet,
         display,
+        chartMode,
         timeRange,
         sortKey,
         sortDirection,
@@ -462,13 +489,15 @@ export default function RagTraceExplorer() {
     setQuickView(view.quickView);
     setFacet(view.facet);
     setDisplay(view.display);
+    setChartMode(view.chartMode ?? "latency");
     setTimeRange(view.timeRange);
     setSortKey(view.sortKey);
     setSortDirection(view.sortDirection);
   }
 
-  function openFullTrace() {
-    detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function openWorkspaceTab(next: ExplorerTab) {
+    setWorkspaceTab(next);
+    document.getElementById(`${explorerId}-tab-${next}`)?.focus();
   }
 
   function elapsed(value: number | null | undefined) {
@@ -477,7 +506,7 @@ export default function RagTraceExplorer() {
       style: "unit",
       unit: value >= 1000 ? "second" : "millisecond",
       unitDisplay: "short",
-      maximumFractionDigits: value >= 1000 ? 2 : 0,
+      maximumFractionDigits: value >= 1000 ? 2 : 3,
     });
   }
 
@@ -490,434 +519,517 @@ export default function RagTraceExplorer() {
       new Date(left.trace.trace.startedAt).getTime(),
   );
   const compareAvailable = scope === "traces" && comparisonRows.length > 1;
+  const baseline = comparisonRows.find((row) => row.key === baselineId) ?? comparisonRows[1];
+  const candidate = comparisonRows.find((row) => row.key === candidateId && row.key !== baseline?.key) ?? comparisonRows.find((row) => row.key !== baseline?.key);
+  const measuredDurations = rows.map(duration).filter((value): value is number => value !== null);
+  const maxDuration = measuredDurations.length ? Math.max(...measuredDurations) : null;
+  const timingFor = (row: RootRow) => {
+    const start = row.span ? row.span.startOffsetMs : 0;
+    const length = duration(row);
+    return start !== null && start >= 0 && length !== null && length >= 0
+      ? { start, length }
+      : null;
+  };
+  const recordedTimings = rows.map(timingFor).filter((timing) => timing !== null);
+  const timelineEnd = Math.max(1, ...recordedTimings.map(({ start, length }) => start + length));
 
   return (
-    <main className={styles.explorer} aria-labelledby="rag-observations-title">
-      <header className={styles.masthead}>
-        <div className={styles.titleBlock}>
-          <div className={styles.eyebrow}>
-            <Activity size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t("observations.kicker")}</span>
-            <span className={styles.eyebrowDivider} aria-hidden="true" />
-            <span>{t("observations.project")}</span>
+    <TracingWorkspace
+      category={t("observations.kicker")}
+      title={t("observations.title")}
+      description={t("observations.subtitle")}
+      source={t("observations.sample")}
+      sourceDetail={t("observations.sampleRange")}
+      compact={workspaceTab !== "observations"}
+      navigation={navigation}
+    >
+
+      <TraceTabRail
+        id={explorerId}
+        label={t("workspaceTabs.explorerLabel")}
+        items={[
+          { value: "observations", label: t("workspaceTabs.observationList") },
+          { value: "detail", label: t("workspaceTabs.traceDetail"), disabled: !selectedTrace },
+          { value: "compare", label: t("workspaceTabs.comparison"), disabled: !compareAvailable },
+        ]}
+        active={workspaceTab}
+        onSelect={setWorkspaceTab}
+      />
+
+      <div id={`${explorerId}-panel-observations`} role="tabpanel" aria-labelledby={`${explorerId}-tab-observations`} hidden={workspaceTab !== "observations"} tabIndex={0} className={styles.workspacePanel}>
+        <section className={styles.queryPanel} aria-label={t("observations.queryTitle")}>
+          <form className={styles.queryForm} onSubmit={submitQuery}>
+            <Search size={17} strokeWidth={1.8} aria-hidden="true" />
+            <label className={styles.srOnly} htmlFor="rag-observations-query">
+              {t("observations.queryLabel")}
+            </label>
+            <input
+              id="rag-observations-query"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("observations.queryPlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <kbd>↵</kbd>
+            <button type="submit">{t("observations.runQuery")}</button>
+          </form>
+          <div className={styles.queryHint}>
+            <span>{t("observations.queryHint")}</span>
+            <span className={styles.queryExamples}>
+              <code>status:no_answer</code>
+              <code>name:retrieval</code>
+              <code>latency:&gt;500</code>
+            </span>
           </div>
-          <h1 id="rag-observations-title">{t("observations.title")}</h1>
-          <p>{t("observations.subtitle")}</p>
-        </div>
-        <div className={styles.previewSeal}>
-          <span className={styles.previewDot} aria-hidden="true" />
-          <div>
-            <strong>{t("observations.sample")}</strong>
-            <span>{t("observations.sampleRange")}</span>
-          </div>
-        </div>
-      </header>
+        </section>
 
-      <section className={styles.queryPanel} aria-label={t("observations.queryTitle")}>
-        <form className={styles.queryForm} onSubmit={submitQuery}>
-          <Search size={17} strokeWidth={1.8} aria-hidden="true" />
-          <label className={styles.srOnly} htmlFor="rag-observations-query">
-            {t("observations.queryLabel")}
-          </label>
-          <input
-            id="rag-observations-query"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("observations.queryPlaceholder")}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <kbd>↵</kbd>
-          <button type="submit">{t("observations.runQuery")}</button>
-        </form>
-        <div className={styles.queryHint}>
-          <span>{t("observations.queryHint")}</span>
-          <span className={styles.queryExamples}>
-            <code>status:no_answer</code>
-            <code>name:retrieval</code>
-            <code>latency:&gt;500</code>
-          </span>
-        </div>
-      </section>
-
-      {submittedQuery.trim() && (
-        <div className={styles.queryChips} aria-label={t("observations.appliedFilters")}>
-          <span>{t("observations.appliedFilters")}</span>
-          {submittedQuery.split(/\s+/).filter(Boolean).map((term, index, terms) => (
-            <button
-              type="button"
-              key={`${term}-${index}`}
-              aria-label={t("observations.removeFilter", { filter: term })}
-              onClick={() => {
-                const remaining = terms.filter((_, termIndex) => termIndex !== index).join(" ");
-                setQuery(remaining);
-                setSubmittedQuery(remaining);
-              }}
-            >
-              <code>{term}</code><X size={11} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <section className={styles.explorerBody} aria-label={t("observations.explorerLabel")}>
-        <div className={styles.toolbar}>
-          <nav className={styles.quickViews} aria-label={t("observations.savedViews")}>
-            {quickViews.map((view) => (
+        {submittedQuery.trim() && (
+          <div className={styles.queryChips} aria-label={t("observations.appliedFilters")}>
+            <span>{t("observations.appliedFilters")}</span>
+            {submittedQuery.split(/\s+/).filter(Boolean).map((term, index, terms) => (
               <button
-                key={view}
                 type="button"
-                data-active={quickView === view}
-                aria-pressed={quickView === view}
-                onClick={() => setQuickView(view)}
+                key={`${term}-${index}`}
+                aria-label={t("observations.removeFilter", { filter: term })}
+                onClick={() => {
+                  const remaining = terms.filter((_, termIndex) => termIndex !== index).join(" ");
+                  setQuery(remaining);
+                  setSubmittedQuery(remaining);
+                }}
               >
-                {t(`observations.quickViews.${view}`)}
-                {view === "all" && <span>{facetCounts.all}</span>}
+                <code>{term}</code><X size={11} aria-hidden="true" />
               </button>
             ))}
-            {savedViews.length > 0 && <span className={styles.savedViewDivider} aria-hidden="true" />}
-            {savedViews.map((view) => (
-              <span className={styles.savedViewChip} key={view.id}>
-                <button type="button" onClick={() => applySavedView(view)}>
-                  {view.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("observations.removeSavedView", { name: view.name })}
-                  onClick={() => persistSavedViews(savedViews.filter((saved) => saved.id !== view.id))}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-            <button
-              className={styles.saveViewButton}
-              type="button"
-              aria-expanded={showSaveForm}
-              aria-controls="rag-trace-save-view"
-              onClick={() => setShowSaveForm((open) => !open)}
-            >
-              <BookmarkPlus size={13} aria-hidden="true" />
-              {t("observations.saveView")}
-            </button>
-          </nav>
-          <div className={styles.scopeSwitch} role="group" aria-label={t("observations.scope")}>
-            <button
-              type="button"
-              data-active={scope === "traces"}
-              aria-pressed={scope === "traces"}
-              onClick={() => {
-                setScope("traces");
-                setSelectedSpanId(undefined);
-              }}
-            >
-              <Columns3 size={14} aria-hidden="true" />
-              {t("observations.rootOnly")}
-            </button>
-            <button
-              type="button"
-              data-active={scope === "observations"}
-              aria-pressed={scope === "observations"}
-              onClick={() => setScope("observations")}
-            >
-              <Workflow size={14} aria-hidden="true" />
-              {t("observations.allSteps")}
-            </button>
           </div>
-        </div>
-
-        {showSaveForm && (
-          <form className={styles.savedViewForm} id="rag-trace-save-view" onSubmit={saveCurrentView}>
-            <label htmlFor="rag-trace-view-name">{t("observations.viewName")}</label>
-            <input
-              id="rag-trace-view-name"
-              value={savedViewName}
-              onChange={(event) => setSavedViewName(event.target.value)}
-              maxLength={40}
-              autoFocus
-              required
-            />
-            <button type="submit" disabled={!savedViewName.trim()}>{t("observations.save")}</button>
-            <button type="button" onClick={() => setShowSaveForm(false)}>{t("observations.cancel")}</button>
-            <small>{t("observations.savedLocally")}</small>
-          </form>
         )}
 
-        <div className={styles.facetsAndDisplay}>
-          <div className={styles.facets} aria-label={t("observations.statusFacets")}>
-            <span className={styles.facetLabel}>
-              <Filter size={13} aria-hidden="true" /> {t("observations.status")}
-            </span>
-            {statusFacets.map((item) => (
-              <button
-                key={item}
-                type="button"
-                data-active={facet === item}
-                aria-pressed={facet === item}
-                onClick={() => setFacet(item)}
-              >
-                {t(`observations.facets.${item}`)}
-                <span>{facetCounts[item]}</span>
-              </button>
-            ))}
-          </div>
-          <div className={styles.displaySwitch} role="group" aria-label={t("observations.display")}>
-            <button
-              type="button"
-              data-active={display === "table"}
-              aria-pressed={display === "table"}
-              onClick={() => setDisplay("table")}
-              aria-label={t("observations.table")}
-            >
-              <Columns3 size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              data-active={display === "chart"}
-              aria-pressed={display === "chart"}
-              onClick={() => setDisplay("chart")}
-              aria-label={t("observations.chart")}
-            >
-              <BarChart3 size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.resultCaption}>
-          <div>
-            <span className={styles.resultGlyph} aria-hidden="true">
-              <Database size={14} />
-            </span>
-            <strong>{format.number(rows.length)}</strong>
-            <span>{t("observations.resultCount", { count: rows.length })}</span>
-            <span className={styles.resultSeparator} aria-hidden="true" />
-            <span>{t("observations.fixtureOnly")}</span>
-          </div>
-          <label className={styles.timeControl}>
-            <Clock3 size={13} aria-hidden="true" />
-            <span>{t("observations.timeRange.label")}</span>
-            <select
-              aria-label={t("observations.timeRange.label")}
-              value={timeRange}
-              onChange={(event) => setTimeRange(event.target.value as TimeRange)}
-            >
-              <option value="fixture">{t("observations.timeRange.fixture")}</option>
-              <option value="1h">{t("observations.timeRange.1h")}</option>
-              <option value="5m">{t("observations.timeRange.5m")}</option>
-            </select>
-          </label>
-          {display === "table" && (
-            <label className={styles.columnToggle}>
-              <input
-                type="checkbox"
-                checked={showTraceColumn}
-                onChange={(event) => setShowTraceColumn(event.target.checked)}
-              />
-              <span>{t("observations.columns.trace")}</span>
-            </label>
-          )}
-        </div>
-
-        {rows.length > 0 ? (
-          <div className={styles.resultsLayout}>
-            <div className={styles.resultsPanel}>
-              {display === "table" ? (
-                <div className={styles.tableScroll}>
-                  <table
-                    className={styles.observationTable}
-                    aria-label={t("observations.table")}
-                  >
-                    <thead>
-                      <tr>
-                        <th scope="col" aria-sort={sortKey === "name" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
-                          <button className={styles.sortHeader} type="button" onClick={() => chooseSort("name")}>
-                            {t("observations.columns.name")}<span aria-hidden="true">{sortKey === "name" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
-                          </button>
-                        </th>
-                        <th scope="col" aria-sort={sortKey === "started" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
-                          <button className={styles.sortHeader} type="button" onClick={() => chooseSort("started")}>
-                            {t("observations.columns.started")}<span aria-hidden="true">{sortKey === "started" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
-                          </button>
-                        </th>
-                        <th scope="col" aria-sort={sortKey === "duration" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
-                          <button className={styles.sortHeader} type="button" onClick={() => chooseSort("duration")}>
-                            {t("observations.columns.latency")}<span aria-hidden="true">{sortKey === "duration" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
-                          </button>
-                        </th>
-                        <th scope="col" aria-sort={sortKey === "status" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
-                          <button className={styles.sortHeader} type="button" onClick={() => chooseSort("status")}>
-                            {t("observations.columns.status")}<span aria-hidden="true">{sortKey === "status" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
-                          </button>
-                        </th>
-                        {showTraceColumn && <th scope="col">{t("observations.columns.trace")}</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row) => {
-                        const selected = row.key === selectedObservation?.key;
-                        const status = rowStatus(row);
-                        return (
-                          <tr key={row.key} data-selected={selected}>
-                            <td>
-                              <button
-                                type="button"
-                                className={styles.rowSelect}
-                                aria-pressed={selected}
-                                onClick={() => chooseRow(row)}
-                              >
-                                <span className={styles.kindIcon} data-kind={row.span?.kind ?? "request"} aria-hidden="true">
-                                  {row.span ? <Workflow size={14} /> : <Activity size={14} />}
-                                </span>
-                                <span className={styles.rowName}>
-                                  <strong>{row.span ? t(`span.${row.span.kind}`) : t("observations.rootName")}</strong>
-                                  <small>{row.span?.spanId ?? row.trace.trace.requestId}</small>
-                                </span>
-                                {row.span && <span className={styles.childMarker}><ArrowDownRight size={12} aria-hidden="true" /></span>}
-                              </button>
-                            </td>
-                            <td>
-                              <span className={styles.startTime}>
-                                {format.dateTime(new Date(row.trace.trace.startedAt), {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                  second: "2-digit",
-                                })}
-                              </span>
-                              <small className={styles.startDate}>
-                                {format.dateTime(new Date(row.trace.trace.startedAt), { month: "short", day: "2-digit" })}
-                              </small>
-                            </td>
-                            <td className={styles.latencyCell}>{elapsed(duration(row))}</td>
-                            <td>
-                              <span className={styles.status} data-status={status}>
-                                <span aria-hidden="true" />
-                                {t(`status.${status}`)}
-                              </span>
-                            </td>
-                            {showTraceColumn && <td>
-                              <code className={styles.traceCode}>{row.trace.trace.traceId}</code>
-                            </td>}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className={styles.chart} role="img" aria-label={t("observations.chartDescription", { count: rows.length })}>
-                  <div className={styles.chartScale} aria-hidden="true">
-                    <span>{t("observations.latencyAxis")}</span>
-                    <span>{elapsed(Math.max(...rows.map((row) => duration(row) ?? 0)))}</span>
-                  </div>
-                  <ol>
-                    {rows.map((row) => {
-                      const ms = duration(row) ?? 0;
-                      const max = Math.max(...rows.map((candidate) => duration(candidate) ?? 0), 1);
-                      return (
-                        <li key={row.key}>
-                          <button type="button" onClick={() => chooseRow(row)}>
-                            <span className={styles.chartLabel}>
-                              <strong>{row.span ? t(`span.${row.span.kind}`) : row.trace.trace.runId}</strong>
-                              <small>{row.trace.trace.traceId}</small>
-                            </span>
-                            <span className={styles.chartTrack}>
-                              <span className={styles.chartBar} style={{ inlineSize: `${Math.max(2, (ms / max) * 100)}%` }} />
-                            </span>
-                            <span className={styles.chartValue}>{elapsed(ms)}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <p>{t("observations.chartFooter")}</p>
-                </div>
-              )}
-              {compareAvailable && (
-                <div className={styles.tableFooter}>
-                  <span>{t("observations.sortedNewest")}</span>
+        <section className={styles.explorerBody} aria-label={t("observations.explorerLabel")}>
+          <div className={styles.toolbar}>
+            <nav className={styles.quickViews} aria-label={t("observations.savedViews")}>
+              {quickViews.map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  data-active={quickView === view}
+                  aria-pressed={quickView === view}
+                  onClick={() => setQuickView(view)}
+                >
+                  {t(`observations.quickViews.${view}`)}
+                  {view === "all" && <span>{facetCounts.all}</span>}
+                </button>
+              ))}
+              {savedViews.length > 0 && <span className={styles.savedViewDivider} aria-hidden="true" />}
+              {savedViews.map((view) => (
+                <span className={styles.savedViewChip} key={view.id}>
+                  <button type="button" onClick={() => applySavedView(view)}>
+                    {view.name}
+                  </button>
                   <button
                     type="button"
-                    aria-expanded={compareRuns}
-                    aria-controls="rag-run-comparison"
-                    onClick={() => setCompareRuns((open) => !open)}
+                    aria-label={t("observations.removeSavedView", { name: view.name })}
+                    onClick={() => persistSavedViews(savedViews.filter((saved) => saved.id !== view.id))}
                   >
-                    <ArrowUpRight size={13} aria-hidden="true" />
-                    {compareRuns ? t("explorer.compare.hide") : t("explorer.compare.toggle")}
+                    <X size={12} aria-hidden="true" />
                   </button>
-                </div>
-              )}
+                </span>
+              ))}
+              <button
+                className={styles.saveViewButton}
+                type="button"
+                aria-expanded={showSaveForm}
+                aria-controls="rag-trace-save-view"
+                onClick={() => setShowSaveForm((open) => !open)}
+              >
+                <BookmarkPlus size={13} aria-hidden="true" />
+                {t("observations.saveView")}
+              </button>
+            </nav>
+            <div className={styles.scopeSwitch} role="group" aria-label={t("observations.scope")}>
+              <button
+                type="button"
+                data-active={scope === "traces"}
+                aria-pressed={scope === "traces"}
+                onClick={() => {
+                  setScope("traces");
+                  setSelectedSpanId(undefined);
+                }}
+              >
+                <Columns3 size={14} aria-hidden="true" />
+                {t("observations.rootOnly")}
+              </button>
+              <button
+                type="button"
+                data-active={scope === "observations"}
+                aria-pressed={scope === "observations"}
+                onClick={() => setScope("observations")}
+              >
+                <Workflow size={14} aria-hidden="true" />
+                {t("observations.allSteps")}
+              </button>
             </div>
+          </div>
 
-            <aside className={styles.peek} aria-label={t("observations.selectedObservation")}>
-              {selectedTrace && selectedObservation ? (
-                <>
-                  <div className={styles.peekTopline}>
-                    <span>{t("observations.peekLabel")}</span>
-                    <span className={styles.peekStatus} data-status={rowStatus(selectedObservation)}>
-                      {t(`status.${rowStatus(selectedObservation)}`)}
-                    </span>
+          {showSaveForm && (
+            <form className={styles.savedViewForm} id="rag-trace-save-view" onSubmit={saveCurrentView}>
+              <label htmlFor="rag-trace-view-name">{t("observations.viewName")}</label>
+              <input
+                id="rag-trace-view-name"
+                value={savedViewName}
+                onChange={(event) => setSavedViewName(event.target.value)}
+                maxLength={40}
+                autoFocus
+                required
+              />
+              <button type="submit" disabled={!savedViewName.trim()}>{t("observations.save")}</button>
+              <button type="button" onClick={() => setShowSaveForm(false)}>{t("observations.cancel")}</button>
+              <small>{t("observations.savedLocally")}</small>
+            </form>
+          )}
+
+          <div className={styles.facetsAndDisplay}>
+            <div className={styles.facets} aria-label={t("observations.statusFacets")}>
+              <span className={styles.facetLabel}>
+                <Filter size={13} aria-hidden="true" /> {t("observations.status")}
+              </span>
+              {statusFacets.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  data-active={facet === item}
+                  aria-pressed={facet === item}
+                  onClick={() => setFacet(item)}
+                >
+                  {t(`observations.facets.${item}`)}
+                  <span>{facetCounts[item]}</span>
+                </button>
+              ))}
+            </div>
+            <div className={styles.displaySwitch} role="group" aria-label={t("observations.display")}>
+              <button
+                type="button"
+                data-active={display === "table"}
+                aria-pressed={display === "table"}
+                onClick={() => setDisplay("table")}
+                aria-label={t("observations.table")}
+              >
+                <Columns3 size={15} aria-hidden="true" />
+                <span>{t("observations.table")}</span>
+              </button>
+              <button
+                type="button"
+                data-active={display === "chart"}
+                aria-pressed={display === "chart"}
+                onClick={() => setDisplay("chart")}
+                aria-label={t("observations.chart")}
+              >
+                <BarChart3 size={15} aria-hidden="true" />
+                <span>{t("observations.chart")}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.resultCaption}>
+            <div>
+              <span className={styles.resultGlyph} aria-hidden="true">
+                <Database size={14} />
+              </span>
+              <strong>{format.number(rows.length)}</strong>
+              <span>{t(scope === "traces" ? "observations.traceCount" : "observations.resultCount", { count: rows.length })}</span>
+              <span className={styles.resultSeparator} aria-hidden="true" />
+              <span>{t("observations.fixtureOnly")}</span>
+            </div>
+            <label className={styles.timeControl}>
+              <Clock3 size={13} aria-hidden="true" />
+              <span>{t("observations.timeRange.label")}</span>
+              <select
+                aria-label={t("observations.timeRange.label")}
+                value={timeRange}
+                onChange={(event) => setTimeRange(event.target.value as TimeRange)}
+              >
+                <option value="fixture">{t("observations.timeRange.fixture")}</option>
+                <option value="1h">{t("observations.timeRange.1h")}</option>
+                <option value="5m">{t("observations.timeRange.5m")}</option>
+              </select>
+            </label>
+            {display === "table" && (
+              <label className={styles.columnToggle}>
+                <input
+                  type="checkbox"
+                  checked={showTraceColumn}
+                  onChange={(event) => setShowTraceColumn(event.target.checked)}
+                />
+                <span>{t("observations.columns.trace")}</span>
+              </label>
+            )}
+          </div>
+
+          {rows.length > 0 ? (
+            <div className={styles.resultsLayout}>
+              <div className={styles.resultsPanel}>
+                {display === "table" ? (
+                  <div className={styles.tableScroll}>
+                    <table
+                      className={styles.observationTable}
+                      role="table"
+                      data-show-trace={showTraceColumn}
+                      aria-label={t("observations.table")}
+                    >
+                      <thead role="rowgroup">
+                        <tr role="row">
+                          <th role="columnheader" scope="col" aria-sort={sortKey === "name" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                            <button className={styles.sortHeader} type="button" onClick={() => chooseSort("name")}>
+                              {t("observations.columns.name")}<span aria-hidden="true">{sortKey === "name" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
+                            </button>
+                          </th>
+                          <th role="columnheader" scope="col" aria-sort={sortKey === "started" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                            <button className={styles.sortHeader} type="button" onClick={() => chooseSort("started")}>
+                              {t("observations.columns.started")}<span aria-hidden="true">{sortKey === "started" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
+                            </button>
+                          </th>
+                          <th role="columnheader" scope="col" aria-sort={sortKey === "duration" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                            <button className={styles.sortHeader} type="button" onClick={() => chooseSort("duration")}>
+                              {t("observations.columns.latency")}<span aria-hidden="true">{sortKey === "duration" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
+                            </button>
+                          </th>
+                          <th role="columnheader" scope="col" aria-sort={sortKey === "status" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                            <button className={styles.sortHeader} type="button" onClick={() => chooseSort("status")}>
+                              {t("observations.columns.status")}<span aria-hidden="true">{sortKey === "status" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</span>
+                            </button>
+                          </th>
+                          {showTraceColumn && <th role="columnheader" scope="col">{t("observations.columns.trace")}</th>}
+                        </tr>
+                      </thead>
+                      <tbody role="rowgroup">
+                        {rows.map((row) => {
+                          const selected = row.key === selectedObservation?.key;
+                          const status = rowStatus(row);
+                          const started = startedAt(row);
+                          const latency = duration(row);
+                          return (
+                            <tr role="row" key={row.key} data-selected={selected}>
+                              <td role="cell">
+                                <button
+                                  type="button"
+                                  className={styles.rowSelect}
+                                  aria-pressed={selected}
+                                  onClick={() => chooseRow(row)}
+                                >
+                                  <span className={styles.rowMarker} aria-hidden="true" />
+                                  <span className={styles.rowName}>
+                                    <strong>{row.span ? t(`span.${row.span.kind}`) : t("observations.rootName")}</strong>
+                                    <small>{row.span?.spanId ?? row.trace.trace.requestId}</small>
+                                  </span>
+                                </button>
+                              </td>
+                              <td role="cell">
+                                <span className={styles.startTime}>
+                                  {started === null ? t("observations.unknownStart") : format.dateTime(new Date(started), {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    second: "2-digit",
+                                    ...(row.span ? { fractionalSecondDigits: 3 as const } : {}),
+                                  })}
+                                </span>
+                                <small className={styles.startDate}>
+                                  {started === null ? null : format.dateTime(new Date(started), { month: "short", day: "2-digit" })}
+                                </small>
+                              </td>
+                              <td role="cell" className={styles.latencyCell}>
+                                {elapsed(latency)}
+                                {latency !== null && maxDuration !== null && maxDuration > 0 && (
+                                  <span className={styles.latencyMark} aria-hidden="true">
+                                    <span style={{ inlineSize: `${(latency / maxDuration) * 100}%` }} />
+                                  </span>
+                                )}
+                              </td>
+                              <td role="cell">
+                                <span className={styles.status} data-status={status}>
+                                  <span aria-hidden="true" />
+                                  {t(`status.${status}`)}
+                                </span>
+                              </td>
+                              {showTraceColumn && <td role="cell">
+                                <code className={styles.traceCode}>{row.trace.trace.traceId}</code>
+                              </td>}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                  <h2>{selectedObservation.span ? t(`span.${selectedObservation.span.kind}`) : t("observations.rootName")}</h2>
-                  <code className={styles.peekId}>{selectedObservation.span?.spanId ?? selectedTrace.trace.traceId}</code>
-                  <div className={styles.peekStats}>
-                    <div><span>{t("observations.columns.latency")}</span><strong>{elapsed(selectedDuration)}</strong></div>
-                    <div><span>{t("observations.outcome")}</span><strong>{t(`status.${rootStatus(selectedTrace)}`)}</strong></div>
-                    <div><span>{t("observations.evidenceUnits")}</span><strong>{format.number(new Set(selectedTrace.checkpoints.flatMap((checkpoint) => checkpoint.items.map((item) => item.unitRef))).size)}</strong></div>
-                  </div>
-                  <div className={styles.peekTrace}>
-                    <span>{t("observations.traceId")}</span>
-                    <code>{selectedTrace.trace.traceId}</code>
-                  </div>
-                  <div className={styles.peekCapture} data-capture={selectedTrace.trace.captureState}>
-                    <span className={styles.captureMark} aria-hidden="true" />
-                    <div>
-                      <strong>{t(`captureState.${selectedTrace.trace.captureState}`)}</strong>
-                      <p>{t("observations.captureNote")}</p>
+                ) : (
+                  <div className={styles.chart} role="region" aria-label={chartMode === "latency" ? t("observations.chartDescription", { count: rows.length }) : t("observations.waterfallDescription")}>
+                    <div className={styles.chartModes} role="group" aria-label={t("observations.chartModes")}>
+                      <button type="button" aria-pressed={chartMode === "latency"} onClick={() => setChartMode("latency")}>{t("observations.latencyChart")}</button>
+                      <button type="button" aria-pressed={chartMode === "waterfall"} onClick={() => setChartMode("waterfall")}>{t("observations.waterfallChart")}</button>
                     </div>
+                    <div className={styles.chartSummary}>
+                      {t("observations.measuredSummary", { measured: chartMode === "latency" ? measuredDurations.length : recordedTimings.length, total: rows.length })}
+                    </div>
+                    {chartMode === "latency" ? <>
+                    <div className={styles.chartScale} aria-hidden="true">
+                      <span>{t("observations.latencyAxis")}</span>
+                      <span className={styles.chartTicks}>
+                        {maxDuration !== null && <><span>{elapsed(0)}</span>{maxDuration > 0 && <><span>{elapsed(maxDuration / 2)}</span><span>{elapsed(maxDuration)}</span></>}</>}
+                      </span>
+                      <span />
+                    </div>
+                    <ol>
+                      {rows.map((row) => {
+                        const ms = duration(row);
+                        const max = maxDuration && maxDuration > 0 ? maxDuration : 1;
+                        return (
+                          <li key={row.key}>
+                            <button type="button" className={styles.durationRow} aria-pressed={row.key === selectedObservation?.key} onClick={() => chooseRow(row)} title={ms === null ? t("observations.unrecordedDuration") : elapsed(ms)}>
+                              <span className={styles.chartLabel}>
+                                <strong>{row.span ? t(`span.${row.span.kind}`) : row.trace.trace.runId}</strong>
+                                <small>{row.trace.trace.traceId}</small>
+                              </span>
+                              <span className={styles.chartTrack}>
+                                {ms !== null && <span className={styles.chartBar} style={{ inlineSize: `${(ms / max) * 100}%` }} />}
+                              </span>
+                              <span className={styles.chartValue}>{ms === null ? t("observations.unrecordedDuration") : elapsed(ms)}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <p>{t("observations.chartFooter")}</p>
+                    </> : <div className={styles.chartTimeline}>
+                      <p>{t("observations.waterfallHelp")}</p>
+                      <div className={styles.timelineScale} aria-hidden="true">
+                        <span>{t("observations.waterfallAxis")}</span>
+                        <span className={styles.timelineTicks}>
+                          <span>{elapsed(0)}</span><span>{elapsed(timelineEnd / 2)}</span><span>{elapsed(timelineEnd)}</span>
+                        </span>
+                        <span />
+                      </div>
+                      {recordedTimings.length === 0 && <p>{t("observations.waterfallNoData")}</p>}
+                      <ol className={styles.timelineRows}>
+                        {rows.map((row) => {
+                          const timing = timingFor(row);
+                          const range = timing ? `${elapsed(timing.start)} → ${elapsed(timing.start + timing.length)}` : t("observations.waterfallMissing");
+                          return <li key={row.key}>
+                            <button type="button" className={styles.timelineRow} aria-pressed={row.key === selectedObservation?.key} onClick={() => chooseRow(row)} title={range}>
+                              <span className={styles.timelineLabel}>
+                                <strong>{row.span ? t(`span.${row.span.kind}`) : t("observations.rootName")}</strong>
+                                <small>{row.trace.trace.runId ?? row.trace.trace.traceId}</small>
+                              </span>
+                              <span className={styles.timelineTrack} aria-hidden="true">
+                                {timing && <span className={styles.timelineBar} style={{ insetInlineStart: `${timing.start / timelineEnd * 100}%`, inlineSize: `${timing.length / timelineEnd * 100}%` }} />}
+                              </span>
+                              <span className={timing ? styles.timelineValue : styles.timelineMissing}>{range}</span>
+                            </button>
+                          </li>;
+                        })}
+                      </ol>
+                    </div>}
                   </div>
-                  <button className={styles.openTrace} type="button" onClick={openFullTrace}>
-                    <Braces size={15} aria-hidden="true" />
-                    {t("observations.openTrace")}
-                    <ArrowUpRight size={13} aria-hidden="true" />
-                  </button>
-                </>
-              ) : (
-                <div className={styles.emptyPeek}>
-                  <span><Database size={17} aria-hidden="true" /></span>
-                  <strong>{t("observations.noSelection")}</strong>
-                  <p>{t("observations.selectRow")}</p>
-                </div>
-              )}
-            </aside>
-          </div>
-        ) : (
-          <div className={styles.emptyResults} role="status">
-            <span><Search size={18} aria-hidden="true" /></span>
-            <strong>{t("explorer.noMatchesTitle")}</strong>
-            <p>{t("observations.emptyResults")}</p>
-            <button type="button" onClick={() => { setQuery(""); setSubmittedQuery(""); setFacet("all"); setQuickView("all"); }}>
-              {t("observations.clearFilters")}
-            </button>
-          </div>
-        )}
+                )}
+                {compareAvailable && (
+                  <div className={styles.tableFooter}>
+                    <span>{sortKey === "started" && sortDirection === "desc" ? t("observations.sortedNewest") : ""}</span>
+                    <button
+                      type="button"
+                      aria-controls={`${explorerId}-panel-compare`}
+                      onClick={() => openWorkspaceTab("compare")}
+                    >
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                      {t("explorer.compare.toggle")}
+                    </button>
+                  </div>
+                )}
+              </div>
 
-        {compareRuns && compareAvailable && comparisonRows.length > 1 && (
+              <aside className={styles.peek} aria-label={t("observations.selectedObservation")}>
+                {selectedTrace && selectedObservation ? (
+                  <>
+                    <div className={styles.peekTopline}>
+                      <span>{t("observations.peekLabel")}</span>
+                      <span className={styles.peekStatus} data-status={rowStatus(selectedObservation)}>
+                        {t(`status.${rowStatus(selectedObservation)}`)}
+                      </span>
+                    </div>
+                    <h2>{selectedObservation.span ? t(`span.${selectedObservation.span.kind}`) : t("observations.rootName")}</h2>
+                    <code className={styles.peekId}>{selectedObservation.span?.spanId ?? selectedTrace.trace.traceId}</code>
+                    <dl className={styles.peekStats}>
+                      <div><dt>{t("observations.columns.latency")}</dt><dd>{elapsed(selectedDuration)}</dd></div>
+                      <div><dt>{t("observations.outcome")}</dt><dd>{t(`status.${rootStatus(selectedTrace)}`)}</dd></div>
+                      <div><dt>{t("observations.evidenceUnits")}</dt><dd>{format.number(new Set(selectedTrace.checkpoints.filter((checkpoint) => checkpoint.coverage !== "not_recorded").flatMap((checkpoint) => checkpoint.items.map((item) => item.unitRef))).size)}</dd></div>
+                      {selectedObservation.span && (
+                        <div className={styles.peekTrace}>
+                          <dt>{t("observations.traceId")}</dt>
+                          <dd><code>{selectedTrace.trace.traceId}</code></dd>
+                        </div>
+                      )}
+                    </dl>
+                    <div className={styles.peekCapture} data-capture={selectedTrace.trace.captureState}>
+                      <span className={styles.captureMark} aria-hidden="true" />
+                      <strong>{t(`captureState.${selectedTrace.trace.captureState}`)}</strong>
+                    </div>
+                    <button className={styles.openTrace} type="button" onClick={() => openWorkspaceTab("detail")}>
+                      <Braces size={15} aria-hidden="true" />
+                      {t("observations.openTrace")}
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <div className={styles.emptyPeek}>
+                    <span><Database size={17} aria-hidden="true" /></span>
+                    <strong>{t("observations.noSelection")}</strong>
+                    <p>{t("observations.selectRow")}</p>
+                  </div>
+                )}
+              </aside>
+            </div>
+          ) : (
+            <div className={styles.emptyResults} role="status">
+              <span><Search size={18} aria-hidden="true" /></span>
+              <strong>{t("explorer.noMatchesTitle")}</strong>
+              <p>{t("observations.emptyResults")}</p>
+              <button type="button" onClick={() => { setQuery(""); setSubmittedQuery(""); setFacet("all"); setQuickView("all"); setTimeRange("fixture"); }}>
+                {t("observations.clearFilters")}
+              </button>
+            </div>
+          )}
+
+        </section>
+
+        <footer className={styles.provenance}>
+          <span className={styles.provenanceIcon}><Database size={13} aria-hidden="true" /></span>
+          <p>{t("observations.provenance")}</p>
+        </footer>
+      </div>
+
+      <div id={`${explorerId}-panel-detail`} role="tabpanel" aria-labelledby={`${explorerId}-tab-detail`} hidden={workspaceTab !== "detail"} tabIndex={0}>
+        {workspaceTab === "detail" && selectedTrace && (
+          <RagTraceDetailView detail={selectedTrace} initialSpanId={selectedObservation?.span?.spanId} showSampleInvestigation />
+        )}
+      </div>
+
+      <div id={`${explorerId}-panel-compare`} role="tabpanel" aria-labelledby={`${explorerId}-tab-compare`} hidden={workspaceTab !== "compare"} tabIndex={0} className={styles.workspacePanel}>
+        {workspaceTab === "compare" && compareAvailable && baseline && candidate && (
           <div className={styles.comparison} id="rag-run-comparison">
-            <RagTraceRunCompare latest={comparisonRows[0].trace} previous={comparisonRows[1].trace} />
+            <div className={styles.compareControls}>
+              <label>
+                {t("explorer.compare.selectBaseline")}
+                <select value={baseline.key} onChange={(event) => { if (event.target.value === candidate.key) setCandidateId(baseline.key); setBaselineId(event.target.value); }}>
+                  {comparisonRows.map((row) => <option key={row.key} value={row.key}>{row.trace.trace.runId ?? row.key}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={() => { setBaselineId(candidate.key); setCandidateId(baseline.key); }}>{t("explorer.compare.swapRuns")}</button>
+              <label>
+                {t("explorer.compare.selectCandidate")}
+                <select value={candidate.key} onChange={(event) => { if (event.target.value === baseline.key) setBaselineId(candidate.key); setCandidateId(event.target.value); }}>
+                  {comparisonRows.map((row) => <option key={row.key} value={row.key}>{row.trace.trace.runId ?? row.key}</option>)}
+                </select>
+              </label>
+            </div>
+            <RagTraceRunCompare latest={candidate.trace} previous={baseline.trace} />
           </div>
         )}
-      </section>
-
-      <footer className={styles.provenance}>
-        <span className={styles.provenanceIcon}><Database size={13} aria-hidden="true" /></span>
-        <p>{t("observations.provenance")}</p>
-      </footer>
-
-      {rows.length > 0 && selectedTrace && (
-        <div ref={detailRef} className={styles.traceDetail}>
-          <RagTraceDetailView detail={selectedTrace} initialSpanId={selectedObservation?.span?.spanId} />
-        </div>
-      )}
-    </main>
+      </div>
+    </TracingWorkspace>
   );
 }

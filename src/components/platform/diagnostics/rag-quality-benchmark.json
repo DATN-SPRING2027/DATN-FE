@@ -1,0 +1,65 @@
+[
+  {
+    "dataset": "retrievalci_v0",
+    "runId": "20261029T124344Z-27a384",
+    "questions": 50,
+    "recall": 0.9861,
+    "ranking": 0.9945,
+    "citationPrecision": 0.9783,
+    "citationRecall": 0.8009
+  },
+  {
+    "dataset": "vn_mteb",
+    "runId": "20261029T125830Z-e6edea",
+    "questions": 50,
+    "recall": 0.83,
+    "ranking": 0.8639,
+    "citationPrecision": 0.9583,
+    "citationRecall": 0.78
+  },
+  {
+    "dataset": "wixqa_enterprise",
+    "runId": "20261106T161603Z-753826",
+    "questions": 20,
+    "recall": 0.9583,
+    "ranking": 0.9505,
+    "citationPrecision": 0.9167,
+    "citationRecall": 0.6917
+  },
+  {
+    "dataset": "org1_northstar",
+    "runId": "20261107T122419Z-63d6e1",
+    "questions": 56,
+    "recall": 0.9821,
+    "ranking": 0.9756,
+    "citationPrecision": 0.9804,
+    "citationRecall": 0.8929
+  },
+  {
+    "dataset": "org2_nova",
+    "runId": "20261107T123959Z-bc9fa9",
+    "questions": 50,
+    "recall": 0.96,
+    "ranking": 0.96,
+    "citationPrecision": 0.9556,
+    "citationRecall": 0.86
+  },
+  {
+    "dataset": "org3_cloudops",
+    "runId": "20261107T125240Z-3ea281",
+    "questions": 50,
+    "recall": 0.98,
+    "ranking": 0.98,
+    "citationPrecision": 0.9783,
+    "citationRecall": 0.9
+  },
+  {
+    "dataset": "org4_mediflow",
+    "runId": "20261107T130850Z-4e3b9b",
+    "questions": 50,
+    "recall": 1.0,
+    "ranking": 0.9926,
+    "citationPrecision": 0.9778,
+    "citationRecall": 0.88
+  }
+]

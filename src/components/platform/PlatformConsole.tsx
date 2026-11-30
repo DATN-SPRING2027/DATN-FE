@@ -357,6 +357,7 @@ export default function PlatformConsole() {
   return (
     <PlatformShell
       activeSection={activeSection}
+      contentStyle={activeSection === "diagnostics" ? "custom" : "platform"}
       permissions={session.data.permissions}
       operatorName={session.data.name}
       operatorEmail={session.data.email}

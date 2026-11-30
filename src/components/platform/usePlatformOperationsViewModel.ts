@@ -28,7 +28,6 @@ import {
   usePlatformProjectsQuery,
   usePlatformQueuesQuery,
   usePlatformRemoveProjectMemberMutation,
-  usePlatformRequestTraceQuery,
   usePlatformRevokeSessionMutation,
   usePlatformServicesQuery,
   usePlatformUserQuery,
@@ -111,6 +110,7 @@ export function usePlatformOperationsViewModel({
     "platform.projects.project.manage",
   );
   const canReadServices = has(permissions, "platform.services.service.read");
+  const canReadDiagnostics = has(permissions, "platform.diagnostics.trace.read");
   const canReadJobs = has(permissions, "platform.jobs.job.read");
   const canManageJobs = has(permissions, "platform.jobs.job.manage");
   const canReadAi = has(permissions, "platform.ai.operations.read");
@@ -285,8 +285,6 @@ export function usePlatformOperationsViewModel({
     }
   }
   const [selectedSessionId, setSelectedSessionId] = useState("");
-  const [requestId, setRequestId] = useState("");
-  const [traceId, setTraceId] = useState("");
   const [note, setNote] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const userDetailDialogRef = useRef<HTMLDialogElement>(null);
@@ -396,7 +394,9 @@ export function usePlatformOperationsViewModel({
   const changeProjectMemberRole = usePlatformChangeProjectMemberRoleMutation();
   const removeProjectMember = usePlatformRemoveProjectMemberMutation();
   const services = usePlatformServicesQuery(
-    section === "services" && canReadServices,
+    canReadServices &&
+      (section === "services" ||
+        (section === "diagnostics" && canReadDiagnostics)),
   );
   const queues = usePlatformQueuesQuery(section === "jobs" && canReadJobs);
   const jobs = usePlatformJobsQuery(
@@ -424,12 +424,6 @@ export function usePlatformOperationsViewModel({
   );
   const createIncident = usePlatformCreateIncidentMutation();
   const incidentAction = usePlatformIncidentActionMutation();
-  const trace = usePlatformRequestTraceQuery(
-    traceId,
-    section === "diagnostics" &&
-      Boolean(traceId) &&
-      has(permissions, "platform.diagnostics.trace.read"),
-  );
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
@@ -469,11 +463,6 @@ export function usePlatformOperationsViewModel({
       return false;
     }
   }
-  const canReadDiagnostics = has(
-    permissions,
-    "platform.diagnostics.trace.read",
-  );
-
   return {
     section,
     operatorId,
@@ -530,10 +519,6 @@ export function usePlatformOperationsViewModel({
     setSelectedId,
     selectedSessionId,
     setSelectedSessionId,
-    requestId,
-    setRequestId,
-    traceId,
-    setTraceId,
     note,
     setNote,
     formMessage,
@@ -570,7 +555,6 @@ export function usePlatformOperationsViewModel({
     selectedIncident,
     createIncident,
     incidentAction,
-    trace,
     handleSubmit,
     runOperation,
   };

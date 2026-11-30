@@ -77,7 +77,41 @@ export interface RagTraceSummary {
 
 export interface RagTraceDetail {
   readonly schemaVersion: 1;
+  readonly content?: RagTraceContent;
   readonly trace: RagTraceSummary;
   readonly spans: readonly RagTraceSpan[];
   readonly checkpoints: readonly RagTraceCheckpoint[];
+}
+
+export interface RagTraceContent {
+  readonly conversationCoverage?: "complete" | "partial" | "not_recorded";
+  readonly question: string | null;
+  readonly answer: string | null;
+  readonly messages: readonly {
+    messageId: string;
+    role: "user" | "assistant" | "system" | "tool";
+    content: string;
+    createdAt?: string;
+    traced: boolean;
+  }[];
+  readonly modelContext: {
+    coverage: RagTraceCoverage;
+    generation?: {
+      answerStatus: "answered" | "no_answer";
+      groundingRequired: boolean;
+      gate: "accepted" | "no_claim_citations";
+      reason: string | null;
+      draftCharacters: number;
+      citationMarkerCount: number;
+      traceableCitationCount: number;
+      mappedCitationCount: number;
+    };
+    retrieval?: {
+      sourceCount: number | null;
+      searches: readonly { query: string; resultCount: number; reason: string | null }[];
+    };
+    messages: readonly { role: string; content: string }[];
+    sources: readonly { unitRef: string; title: string; excerpt: string }[];
+  };
+  readonly sources: readonly { unitRef: string; title: string; excerpt: string; score?: number }[];
 }

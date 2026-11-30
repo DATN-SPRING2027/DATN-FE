@@ -25,6 +25,27 @@ const stages: readonly RagTraceStage[] = [
   "final_citation",
 ];
 
+/** Pick the latest stage observation by recorded span sequence, not API array order. */
+export function latestCheckpointForStage(
+  detail: RagTraceDetail,
+  stage: RagTraceStage,
+): RagTraceCheckpoint | undefined {
+  const sequenceBySpan = new Map(
+    detail.spans.map((span) => [span.spanId, span.sequence]),
+  );
+  let latest: RagTraceCheckpoint | undefined;
+  let latestSequence = Number.NEGATIVE_INFINITY;
+  for (const checkpoint of detail.checkpoints) {
+    if (checkpoint.stage !== stage) continue;
+    const sequence = sequenceBySpan.get(checkpoint.spanId) ?? Number.NEGATIVE_INFINITY;
+    if (!latest || sequence >= latestSequence) {
+      latest = checkpoint;
+      latestSequence = sequence;
+    }
+  }
+  return latest;
+}
+
 export function createTraceView(detail: RagTraceDetail) {
   const spans = [...detail.spans].sort((a, b) => a.sequence - b.sequence);
   const spanById = new Map(spans.map((span) => [span.spanId, span]));
@@ -36,6 +57,7 @@ export function createTraceView(detail: RagTraceDetail) {
   const evidence = new Set<string>();
   let firstRemoved: { spanId: string; unitRef: string } | undefined;
   for (const checkpoint of checkpoints) {
+    if (checkpoint.coverage === "not_recorded") continue;
     for (const item of checkpoint.items) {
       evidence.add(item.unitRef);
       if (item.disposition === "removed" && !firstRemoved) {
@@ -67,18 +89,11 @@ export function createTraceView(detail: RagTraceDetail) {
 
   function evidenceStops(unitRef: string): EvidenceStop[] {
     return stages.flatMap((stage) => {
-      const atStage = checkpoints.filter(
-        (checkpoint) => checkpoint.stage === stage,
-      );
-      if (stage === "retrieval_candidates" && atStage.length === 0) return [];
-      const observed = atStage
-        .map((checkpoint) => ({
-          checkpoint,
-          item: checkpoint.items.find((item) => item.unitRef === unitRef),
-        }))
-        .findLast(({ item }) => item !== undefined);
-      const checkpoint = observed?.checkpoint ?? atStage.at(-1);
-      const item = observed?.item;
+      const checkpoint = latestCheckpointForStage(detail, stage);
+      if (stage === "retrieval_candidates" && !checkpoint) return [];
+      const item = checkpoint?.coverage === "not_recorded"
+        ? undefined
+        : checkpoint?.items.find((candidate) => candidate.unitRef === unitRef);
       const state: EvidenceState =
         item?.disposition ??
         (!checkpoint || checkpoint.coverage === "not_recorded"
