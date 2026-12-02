@@ -1250,4 +1250,106 @@ describe("HandoverListWorkspace", () => {
       screen.queryByText(/no knowledge handovers yet/i),
     ).not.toBeInTheDocument();
   });
+
+  it("renders Split-Pane vertical stepper, live preview, Step 2 category filters, Back navigation, and Task-Notes-only hint in Step 3", async () => {
+    vi.mocked(previewDepartingMember).mockResolvedValueOnce({
+      projectId: PROJECT_ID,
+      departingUserId: "69e923c77859fd1c702d4a01",
+      relatedProjects: [],
+      tasks: [
+        {
+          id: "task-1",
+          key: "FE-42",
+          title: "Migrate OAuth session guard",
+          status: "IN_PROGRESS",
+          priority: "HIGH",
+          version: 1,
+          updatedAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
+      sources: [
+        {
+          kind: "TASK_NOTE",
+          id: "note-1",
+          version: "1",
+          title: "OAuth rotation checklist note",
+          summary: "",
+        },
+        {
+          kind: "PROJECT_DOCUMENT",
+          id: "doc-1",
+          version: "2",
+          title: "Gateway Auth Architecture",
+          summary: "",
+        },
+      ],
+    });
+
+    renderWorkspace();
+    fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
+
+    const dialog = screen.getByRole("dialog", {
+      name: /create knowledge handover/i,
+    });
+    const verticalNav = within(dialog).getByRole("navigation", {
+      name: /handover creation steps/i,
+    });
+    expect(
+      within(verticalNav).getByRole("button", { name: /people & date/i }),
+    ).toHaveAttribute("aria-current", "step");
+
+    // Select departing member -> auto-fills title and loads preview
+    fireEvent.click(
+      within(dialog).getByRole("combobox", { name: /departing member \(a\)/i }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByRole("option", {
+        name: /an nguyen/i,
+      }),
+    );
+
+    const continueBtn = within(dialog).getByRole("button", {
+      name: /continue/i,
+    });
+    await waitFor(() => expect(continueBtn).toBeEnabled());
+    fireEvent.click(continueBtn);
+
+    // Step 2: Vertical stepper updates current step & category filter pills work
+    expect(
+      within(verticalNav).getByRole("button", { name: /review scope/i }),
+    ).toHaveAttribute("aria-current", "step");
+    expect(
+      within(dialog).getByText("Migrate OAuth session guard"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Gateway Auth Architecture"),
+    ).toBeInTheDocument();
+
+    // Filter to Documents -> uncheck official doc so only Task Notes remain selected
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /documents \(1\)/i }),
+    );
+    expect(
+      within(dialog).queryByText("Migrate OAuth session guard"),
+    ).not.toBeInTheDocument();
+    const docCheckbox = within(dialog).getByLabelText(
+      /gateway auth architecture/i,
+    );
+    fireEvent.click(docCheckbox);
+
+    // Continue to Step 3 -> Task-Notes-only warning appears upfront
+    fireEvent.click(within(dialog).getByRole("button", { name: /continue/i }));
+    expect(
+      within(verticalNav).getByRole("button", { name: /assign & publish/i }),
+    ).toHaveAttribute("aria-current", "step");
+    expect(
+      within(dialog).getByText(/only task notes are selected/i),
+    ).toBeInTheDocument();
+
+    // Back button returns smoothly to Step 2 with state preserved
+    fireEvent.click(within(dialog).getByRole("button", { name: /^back$/i }));
+    expect(
+      within(verticalNav).getByRole("button", { name: /review scope/i }),
+    ).toHaveAttribute("aria-current", "step");
+  });
 });

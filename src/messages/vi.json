@@ -6880,7 +6880,21 @@
       "summaryCoordinator": "Điều phối (D)",
       "backCta": "Quay lại",
       "continueCta": "Tiếp tục",
-      "createAndPublishCta": "Tạo & Xuất bản bàn giao"
+      "createAndPublishCta": "Tạo & Xuất bản bàn giao",
+      "sidebarEyebrow": "Thiết lập từng bước",
+      "step1Desc": "Người bàn giao, tiêu đề & hạn",
+      "step2Desc": "Công việc còn dở & nguồn tri thức",
+      "step3Desc": "Người tiếp nhận, điều phối & xác nhận",
+      "livePreviewEyebrow": "Xem trước gói",
+      "livePreviewPendingA": "Chưa chọn người bàn giao",
+      "livePreviewPendingB": "Phân công sau",
+      "scopeFilterAll": "Tất cả ({count})",
+      "scopeFilterTasks": "Công việc ({count})",
+      "scopeFilterNotes": "Ghi chú ({count})",
+      "scopeFilterDocs": "Tài liệu ({count})",
+      "scopeFilterReports": "Báo cáo ({count})",
+      "scopeFilterEmpty": "Không có mục nào trong phân loại này.",
+      "taskNotesOnlyHint": "Hiện chỉ chọn Ghi chú công việc. Hỏi đáp AI có trích dẫn chỉ dùng tài liệu dự án và báo cáo công việc chính thống."
     },
     "stepper": {
       "progressNavAria": "Tiến trình các bước bàn giao",

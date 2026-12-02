@@ -6880,7 +6880,21 @@
       "summaryCoordinator": "Coordinator (D)",
       "backCta": "Back",
       "continueCta": "Continue",
-      "createAndPublishCta": "Create & Publish Handover"
+      "createAndPublishCta": "Create & Publish Handover",
+      "sidebarEyebrow": "Guided setup",
+      "step1Desc": "Departing member, title & due date",
+      "step2Desc": "Unfinished tasks & knowledge sources",
+      "step3Desc": "Successor, coordinator & review",
+      "livePreviewEyebrow": "Package preview",
+      "livePreviewPendingA": "Select departing member",
+      "livePreviewPendingB": "Assign later",
+      "scopeFilterAll": "All ({count})",
+      "scopeFilterTasks": "Tasks ({count})",
+      "scopeFilterNotes": "Task Notes ({count})",
+      "scopeFilterDocs": "Documents ({count})",
+      "scopeFilterReports": "Reports ({count})",
+      "scopeFilterEmpty": "No items in this category.",
+      "taskNotesOnlyHint": "Only Task Notes are selected. Cited AI Q&A answers exclusively from official project documents and work reports."
     },
     "stepper": {
       "progressNavAria": "Handover progress steps",

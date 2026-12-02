@@ -35,8 +35,8 @@ import {
   ChevronLeftIcon,
   DocsIcon,
   HandShakeIcon,
-  LockIcon,
   TaskIcon,
+  UserCircleIcon,
 } from "@/icons";
 import HandoverDialogShell from "./HandoverDialogShell";
 import HandoverDatePicker, { utcDateOffsetIso } from "./HandoverDatePicker";
@@ -261,6 +261,9 @@ export default function CreateHandoverModal({
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [selectedSourceKeys, setSelectedSourceKeys] = useState<string[]>([]);
+  const [scopeFilter, setScopeFilter] = useState<
+    "ALL" | "TASKS" | "TASK_NOTE" | "PROJECT_DOCUMENT" | "WORK_REPORT"
+  >("ALL");
 
   useEffect(() => {
     const cleanDeparting = departingUserId.trim();
@@ -363,6 +366,7 @@ export default function CreateHandoverModal({
     setValidationError(null);
     setAutoAddError(null);
     setInvalidField(null);
+    setScopeFilter("ALL");
     if (!pendingBundle) {
       setBundleError(null);
       setWizardStep(1);
@@ -379,6 +383,7 @@ export default function CreateHandoverModal({
     setIsPreviewLoading(Boolean(nextId));
     setSelectedTaskIds([]);
     setSelectedSourceKeys([]);
+    setScopeFilter("ALL");
     setDepartingUserId(nextId);
     if (nextId && successorUserId === nextId) {
       setSuccessorUserId("");
@@ -684,16 +689,235 @@ export default function CreateHandoverModal({
     [coordinatorOptions, effectiveCoordinator],
   );
 
+  const selectedSourcesOnlyTaskNotes = useMemo(() => {
+    if (!previewData || selectedSourceKeys.length === 0) return false;
+    const selectedSet = new Set(selectedSourceKeys);
+    const chosen = previewData.sources.filter((src) =>
+      selectedSet.has(`${src.kind}:${src.id}:${String(src.version)}`),
+    );
+    return (
+      chosen.length > 0 && chosen.every((src) => src.kind === "TASK_NOTE")
+    );
+  }, [previewData, selectedSourceKeys]);
+
+  const filteredPreviewSources = useMemo(() => {
+    const sources = previewData?.sources ?? [];
+    if (scopeFilter === "ALL" || scopeFilter === "TASKS") return sources;
+    return sources.filter((src) => src.kind === scopeFilter);
+  }, [previewData, scopeFilter]);
+
+  const showTasksInStep2 = scopeFilter === "ALL" || scopeFilter === "TASKS";
+  const showSourcesInStep2 = scopeFilter !== "TASKS";
+
   const wizardSteps = [
-    { step: 1 as const, label: tw("step1Label") },
-    { step: 2 as const, label: tw("step2Label") },
-    { step: 3 as const, label: tw("step3Label") },
+    {
+      step: 1 as const,
+      label: tw("step1Label"),
+      subtitle: selectedDepartingMember?.fullName ?? tw("step1Desc"),
+      icon: UserCircleIcon,
+    },
+    {
+      step: 2 as const,
+      label: tw("step2Label"),
+      subtitle: previewData
+        ? tw("summaryScopeValue", {
+            tasks: String(selectedTaskIds.length),
+            sources: String(selectedSourceKeys.length),
+          })
+        : tw("step2Desc"),
+      icon: DocsIcon,
+    },
+    {
+      step: 3 as const,
+      label: tw("step3Label"),
+      subtitle: selectedSuccessorOption?.fullName ?? tw("step3Desc"),
+      icon: CheckCircleIcon,
+    },
   ];
 
+  const currentStepHeader =
+    wizardStep === 1
+      ? { heading: tw("step1Heading"), hint: tw("step1Hint") }
+      : wizardStep === 2
+        ? { heading: tw("step2Heading"), hint: tw("step2Hint") }
+        : { heading: tw("step3Heading"), hint: tw("step3Hint") };
+
+  const sidebarContent = (
+    <>
+      <div className="md:space-y-6">
+        {/* Modal Identity (Desktop rail header) */}
+        <div className="hidden items-start gap-3 md:flex">
+          <div
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-theme-xs dark:bg-brand-500"
+          >
+            <HandShakeIcon className="size-4.5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wider text-brand-600 uppercase dark:text-brand-400">
+              {tw("sidebarEyebrow")}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold leading-snug text-gray-900 dark:text-white">
+              {t("title")}
+            </p>
+          </div>
+        </div>
+
+        {/* Single Responsive Stepper: horizontal 3-pill strip on mobile (< md), Vertical Stepper Rail on md+ */}
+        <nav aria-label={tw("stepsNavAria")}>
+          <ol className="grid grid-cols-3 gap-1.5 md:block md:space-y-0">
+            {wizardSteps.map((item, idx) => {
+              const StepIcon = item.icon;
+              const isCurrent = wizardStep === item.step;
+              const isComplete = wizardStep > item.step;
+              const isLast = idx === wizardSteps.length - 1;
+              return (
+                <li
+                  key={item.step}
+                  className="relative flex min-w-0 md:items-stretch md:gap-3"
+                >
+                  {/* Desktop Icon Tile + Vertical Connector */}
+                  <div
+                    aria-hidden="true"
+                    className="hidden flex-col items-center md:flex"
+                  >
+                    <span
+                      onClick={() => handleStepSelect(item.step)}
+                      className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-all ${
+                        isComplete
+                          ? "border-success-200 bg-success-50 text-success-600 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-400"
+                          : isCurrent
+                            ? "border-brand-500 bg-white text-brand-600 shadow-theme-xs ring-4 ring-brand-500/10 dark:border-brand-400 dark:bg-gray-950 dark:text-brand-400 dark:ring-brand-500/15"
+                            : "border-gray-200 bg-white/80 text-gray-400 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-500"
+                      }`}
+                    >
+                      {isComplete ? (
+                        <CheckLineIcon className="size-4" />
+                      ) : (
+                        <StepIcon className="size-4" />
+                      )}
+                    </span>
+                    {!isLast && (
+                      <span
+                        className={`my-1.5 min-h-7 w-0.5 flex-1 rounded-full transition-colors ${
+                          isComplete
+                            ? "bg-success-400/80 dark:bg-success-500/50"
+                            : "bg-gray-200 dark:bg-gray-800"
+                        }`}
+                      />
+                    )}
+                  </div>
+
+                  {/* Single Accessible Step Button (pill on mobile, vertical item on desktop) */}
+                  <button
+                    type="button"
+                    aria-current={isCurrent ? "step" : undefined}
+                    disabled={isSubmitting || Boolean(pendingBundle)}
+                    onClick={() => handleStepSelect(item.step)}
+                    className={`group flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center transition-all focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 md:flex-col md:items-start md:justify-start md:gap-0 md:bg-transparent md:px-2 md:pt-0.5 md:text-start md:shadow-none md:ring-0 ${
+                      isLast ? "md:pb-1" : "md:pb-6"
+                    } ${
+                      isCurrent
+                        ? "bg-white text-brand-700 shadow-theme-xs ring-1 ring-brand-200/90 md:text-gray-900 dark:bg-gray-950 dark:text-brand-300 dark:ring-brand-500/40 md:dark:bg-transparent md:dark:text-white"
+                        : isComplete
+                          ? "text-success-700 md:text-gray-800 md:hover:text-brand-600 dark:text-success-300 md:dark:text-gray-200 md:dark:hover:text-brand-400"
+                          : "text-gray-500 md:hover:text-gray-700 dark:text-gray-400 md:dark:hover:text-gray-200"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums md:hidden ${
+                        isComplete
+                          ? "bg-success-600 text-white"
+                          : isCurrent
+                            ? "bg-brand-600 text-white"
+                            : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                      }`}
+                    >
+                      {isComplete ? (
+                        <CheckLineIcon className="size-2.5" />
+                      ) : (
+                        item.step
+                      )}
+                    </span>
+                    <span className="truncate text-[11px] font-semibold md:text-sm">
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 hidden line-clamp-1 w-full text-xs font-normal text-gray-500 tabular-nums md:block dark:text-gray-400">
+                      {item.subtitle}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      </div>
+
+      {/* Live Package Preview Card (Desktop rail footer) */}
+      <div className="mt-6 hidden rounded-xl border border-gray-200/90 bg-white p-3.5 shadow-theme-xs md:block dark:border-gray-800 dark:bg-gray-950/75">
+        <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500">
+          {tw("livePreviewEyebrow")}
+        </p>
+        <dl className="mt-2.5 space-y-2.5 text-xs">
+          <div>
+            <dt className="text-[11px] text-gray-500 dark:text-gray-400">
+              {tw("summaryFlow")}
+            </dt>
+            <dd className="mt-0.5 flex flex-wrap items-center gap-1 font-medium text-gray-900 dark:text-white">
+              <span className="truncate">
+                {selectedDepartingMember?.fullName ?? tw("livePreviewPendingA")}
+              </span>
+              <ArrowRightIcon
+                className="size-3 shrink-0 text-gray-400 rtl:rotate-180"
+                aria-hidden="true"
+              />
+              <span
+                className={
+                  selectedSuccessorOption
+                    ? "truncate text-gray-900 dark:text-white"
+                    : "truncate font-normal text-gray-400 dark:text-gray-500"
+                }
+              >
+                {selectedSuccessorOption?.fullName ?? tw("livePreviewPendingB")}
+              </span>
+            </dd>
+          </div>
+          <div className="grid grid-cols-1 gap-2 border-t border-gray-100 pt-2 dark:border-gray-800">
+            <div>
+              <dt className="text-[11px] text-gray-500 dark:text-gray-400">
+                {tw("summaryScope")}
+              </dt>
+              <dd className="mt-0.5 font-medium text-gray-800 tabular-nums dark:text-gray-200">
+                {tw("summaryScopeValue", {
+                  tasks: String(selectedTaskIds.length),
+                  sources: String(selectedSourceKeys.length),
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-gray-500 dark:text-gray-400">
+                {tw("summaryTargetDate")}
+              </dt>
+              <dd className="mt-0.5 font-medium text-gray-800 tabular-nums dark:text-gray-200">
+                {targetDate
+                  ? formatUtcDate(`${targetDate}T00:00:00.000Z`, localeCode)
+                  : "—"}
+              </dd>
+            </div>
+          </div>
+        </dl>
+      </div>
+    </>
+  );
+
   const footerContent = (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {activeAlertMessage && (
-        <div className="flex items-start gap-2 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs font-medium text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+        >
           <AlertIcon
             className="mt-0.5 size-4 shrink-0 text-error-600 dark:text-error-400"
             aria-hidden="true"
@@ -702,6 +926,7 @@ export default function CreateHandoverModal({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Back (Steps 2-3) or Cancel (Step 1) */}
         <div className="flex items-center gap-2">
           {wizardStep > 1 && !pendingBundle ? (
             <Button
@@ -721,31 +946,54 @@ export default function CreateHandoverModal({
               {tw("backCta")}
             </Button>
           ) : (
-            <span className="hidden items-center gap-1.5 text-xs text-gray-500 sm:inline-flex dark:text-gray-400">
-              <LockIcon
-                className="size-3.5 shrink-0 text-gray-400"
-                aria-hidden="true"
-              />
-              <span>
-                {tw("stepCounter", {
-                  current: String(wizardStep),
-                  total: "3",
-                })}
-              </span>
-            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleClose}
+              disabled={isSubmitting}
+            >
+              {t("cancel")}
+            </Button>
           )}
         </div>
 
-        <div className="ms-auto flex flex-wrap items-center gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleClose}
-            disabled={isSubmitting}
-          >
-            {t("cancel")}
-          </Button>
+        {/* Center: Segmented Progress Pills (Untitled UI inspired) */}
+        <div
+          aria-hidden="true"
+          className="hidden items-center gap-1.5 sm:flex"
+        >
+          {wizardSteps.map((item) => {
+            const isCurrent = wizardStep === item.step;
+            const isComplete = wizardStep > item.step;
+            return (
+              <span
+                key={item.step}
+                className={`h-1.5 rounded-full transition-all ${
+                  isCurrent
+                    ? "w-8 bg-brand-600 dark:bg-brand-400"
+                    : isComplete
+                      ? "w-5 bg-success-500 dark:bg-success-400"
+                      : "w-5 bg-gray-200 dark:bg-gray-700"
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        {/* Right: Optional Cancel (on Steps 2-3) + Primary Next / Create CTA */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {(wizardStep > 1 || Boolean(pendingBundle)) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleClose}
+              disabled={isSubmitting}
+            >
+              {t("cancel")}
+            </Button>
+          )}
           {wizardStep < 3 && !pendingBundle ? (
             <Button
               type="button"
@@ -792,9 +1040,15 @@ export default function CreateHandoverModal({
       onClose={handleClose}
       title={t("title")}
       description={t("subtitle")}
+      headerEyebrow={tw("stepCounter", {
+        current: String(wizardStep),
+        total: "3",
+      })}
+      headerTitle={currentStepHeader.heading}
+      headerDescription={currentStepHeader.hint}
       closeLabel={t("closeDialog")}
-      icon={<HandShakeIcon className="size-5" />}
-      size="lg"
+      sidebar={sidebarContent}
+      size="2xl"
       disableClose={isSubmitting}
       focusField
       footer={footerContent}
@@ -802,84 +1056,16 @@ export default function CreateHandoverModal({
       <form
         id="handover-create-form"
         onSubmit={handleSubmit}
-        className="space-y-4"
+        className="space-y-5"
         noValidate
       >
-        {/* 3-Step Interactive Progress Header */}
-        <nav
-          aria-label={tw("stepsNavAria")}
-          className="grid grid-cols-3 gap-2 rounded-xl border border-gray-200/80 bg-gray-50/70 p-1.5 dark:border-gray-800 dark:bg-gray-800/40"
-        >
-          {wizardSteps.map((item) => {
-            const isCurrent = wizardStep === item.step;
-            const isComplete = wizardStep > item.step;
-            return (
-              <button
-                key={item.step}
-                type="button"
-                aria-current={isCurrent ? "step" : undefined}
-                disabled={isSubmitting || Boolean(pendingBundle)}
-                onClick={() => handleStepSelect(item.step)}
-                className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start transition-all focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isCurrent
-                    ? "bg-white text-brand-700 shadow-theme-xs ring-1 ring-brand-200/90 dark:bg-gray-900 dark:text-brand-300 dark:ring-brand-500/40"
-                    : isComplete
-                      ? "text-gray-800 hover:bg-white/70 dark:text-gray-200 dark:hover:bg-gray-800"
-                      : "text-gray-500 hover:bg-white/60 dark:text-gray-400 dark:hover:bg-gray-800/70"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
-                    isComplete
-                      ? "bg-success-600 text-white"
-                      : isCurrent
-                        ? "bg-brand-600 text-white"
-                        : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-                  }`}
-                >
-                  {isComplete ? (
-                    <CheckLineIcon className="size-3.5" />
-                  ) : (
-                    item.step
-                  )}
-                </span>
-                <span className="truncate text-xs font-semibold sm:text-sm">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {activeAlertMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
-          >
-            <AlertIcon
-              className="mt-0.5 size-4.5 shrink-0 text-error-600 dark:text-error-400"
-              aria-hidden="true"
-            />
-            <span>{activeAlertMessage}</span>
-          </div>
-        )}
-
         <fieldset
           disabled={isSubmitting || Boolean(pendingBundle)}
-          className="min-w-0 space-y-4"
+          className="min-w-0 space-y-5"
         >
           {/* STEP 1: Departing Member, Title & Target Date */}
           {wizardStep === 1 && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-                  {tw("step1Heading")}
-                </h3>
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {tw("step1Hint")}
-                </p>
-              </div>
+            <div className="space-y-5">
 
               {/* Departing Member (A) */}
               <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
@@ -1100,38 +1286,78 @@ export default function CreateHandoverModal({
           {/* STEP 2: Review Auto-Aggregated Tasks & Knowledge Scope */}
           {wizardStep === 2 && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-                    {tw("step2Heading")}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {tw("step2Hint")}
-                  </p>
-                </div>
-                {previewData && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
-                    <Badge color="primary" size="sm">
-                      {t5("statTasks", {
-                        count: String(previewData.tasks.length),
+              {/* Quick Category Filter Pills */}
+              {previewData &&
+                (previewData.tasks.length > 0 ||
+                  previewData.sources.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        {
+                          id: "ALL" as const,
+                          label: tw("scopeFilterAll", {
+                            count: String(
+                              previewData.tasks.length +
+                                previewData.sources.length,
+                            ),
+                          }),
+                          show: true,
+                        },
+                        {
+                          id: "TASKS" as const,
+                          label: tw("scopeFilterTasks", {
+                            count: String(previewData.tasks.length),
+                          }),
+                          show: previewData.tasks.length > 0,
+                        },
+                        {
+                          id: "TASK_NOTE" as const,
+                          label: tw("scopeFilterNotes", {
+                            count: String(noteSourcesCount),
+                          }),
+                          show: noteSourcesCount > 0,
+                        },
+                        {
+                          id: "PROJECT_DOCUMENT" as const,
+                          label: tw("scopeFilterDocs", {
+                            count: String(docSourcesCount),
+                          }),
+                          show: docSourcesCount > 0,
+                        },
+                        {
+                          id: "WORK_REPORT" as const,
+                          label: tw("scopeFilterReports", {
+                            count: String(reportSourcesCount),
+                          }),
+                          show: reportSourcesCount > 0,
+                        },
+                      ] as const
+                    )
+                      .filter((pill) => pill.show)
+                      .map((pill) => {
+                        const isActive = scopeFilter === pill.id;
+                        return (
+                          <button
+                            key={pill.id}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => setScopeFilter(pill.id)}
+                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none ${
+                              isActive
+                                ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+                                : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-700"
+                            }`}
+                          >
+                            {pill.label}
+                          </button>
+                        );
                       })}
-                    </Badge>
-                    <Badge color="info" size="sm">
-                      {t5("statNotes", { count: String(noteSourcesCount) })}
-                    </Badge>
-                    <Badge color="success" size="sm">
-                      {t5("statDocs", { count: String(docSourcesCount) })}
-                    </Badge>
-                    <Badge color="warning" size="sm">
-                      {t5("statReports", { count: String(reportSourcesCount) })}
-                    </Badge>
                   </div>
                 )}
-              </div>
 
               {/* Related Projects Strip (if multi-project) */}
               {previewData && previewData.relatedProjects.length > 0 && (
-                <div className="rounded-xl border border-gray-200/80 bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-800/30">
+                <div className="rounded-xl border border-gray-200/80 bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-900/40">
                   <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
                     {t5("relatedProjectsHeading", {
                       count: String(previewData.relatedProjects.length),
@@ -1175,15 +1401,15 @@ export default function CreateHandoverModal({
               {!previewData ||
               (previewData.tasks.length === 0 &&
                 previewData.sources.length === 0) ? (
-                <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-6 text-center text-xs leading-5 text-gray-500 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-400">
+                <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-8 text-center text-xs leading-5 text-gray-500 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-400">
                   {t5("emptyScopeNotice")}
                 </p>
               ) : (
                 <div className="space-y-3.5">
                   {/* Tasks Group */}
-                  {previewData.tasks.length > 0 && (
-                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/70">
-                      <div className="mb-2 flex items-center justify-between gap-2">
+                  {showTasksInStep2 && previewData.tasks.length > 0 && (
+                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/60">
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-gray-800 tabular-nums dark:text-gray-200">
                           {tw("tasksGroupTitle", {
                             selected: String(selectedTaskIds.length),
@@ -1206,14 +1432,14 @@ export default function CreateHandoverModal({
                             : tw("selectAll")}
                         </button>
                       </div>
-                      <div className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
+                      <div className="max-h-48 space-y-1.5 overflow-y-auto pe-1">
                         {previewData.tasks.map((task) => {
                           const tid = task.id ?? task.taskId ?? "";
                           const checked = selectedTaskIds.includes(tid);
                           return (
                             <label
                               key={tid || task.key}
-                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
                             >
                               <div className="flex min-w-0 items-center gap-2">
                                 <input
@@ -1250,9 +1476,9 @@ export default function CreateHandoverModal({
                   )}
 
                   {/* Knowledge Sources Group */}
-                  {previewData.sources.length > 0 && (
-                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/70">
-                      <div className="mb-2 flex items-center justify-between gap-2">
+                  {showSourcesInStep2 && previewData.sources.length > 0 && (
+                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/60">
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-gray-800 tabular-nums dark:text-gray-200">
                           {tw("sourcesGroupTitle", {
                             selected: String(selectedSourceKeys.length),
@@ -1275,46 +1501,52 @@ export default function CreateHandoverModal({
                             : tw("selectAll")}
                         </button>
                       </div>
-                      <div className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
-                        {previewData.sources.map((src) => {
-                          const key = `${src.kind}:${src.id}:${String(src.version)}`;
-                          const checked = selectedSourceKeys.includes(key);
-                          return (
-                            <label
-                              key={key}
-                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={(e) =>
-                                    setSelectedSourceKeys((prev) =>
-                                      e.target.checked
-                                        ? [...prev, key]
-                                        : prev.filter((k) => k !== key),
-                                    )
-                                  }
-                                  className="size-3.5 rounded border-gray-300 text-brand-600"
-                                />
-                                <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
-                                <span className="truncate font-medium text-gray-900 dark:text-white">
-                                  {src.title}
+                      {filteredPreviewSources.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-gray-500 dark:text-gray-400">
+                          {tw("scopeFilterEmpty")}
+                        </p>
+                      ) : (
+                        <div className="max-h-48 space-y-1.5 overflow-y-auto pe-1">
+                          {filteredPreviewSources.map((src) => {
+                            const key = `${src.kind}:${src.id}:${String(src.version)}`;
+                            const checked = selectedSourceKeys.includes(key);
+                            return (
+                              <label
+                                key={key}
+                                className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setSelectedSourceKeys((prev) =>
+                                        e.target.checked
+                                          ? [...prev, key]
+                                          : prev.filter((k) => k !== key),
+                                      )
+                                    }
+                                    className="size-3.5 rounded border-gray-300 text-brand-600"
+                                  />
+                                  <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                                  <span className="truncate font-medium text-gray-900 dark:text-white">
+                                    {src.title}
+                                  </span>
+                                </div>
+                                <span className="shrink-0 whitespace-nowrap">
+                                  <Badge color="info" size="sm">
+                                    {formatHandoverSourceKind(
+                                      src.kind,
+                                      localeCode,
+                                    )}{" "}
+                                    · v{src.version}
+                                  </Badge>
                                 </span>
-                              </div>
-                              <span className="shrink-0 whitespace-nowrap">
-                                <Badge color="info" size="sm">
-                                  {formatHandoverSourceKind(
-                                    src.kind,
-                                    localeCode,
-                                  )}{" "}
-                                  · v{src.version}
-                                </Badge>
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1325,16 +1557,7 @@ export default function CreateHandoverModal({
           {/* STEP 3: Assign Successor (B), Coordinator (D) & Review Summary */}
           {wizardStep === 3 && (
             <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-                  {tw("step3Heading")}
-                </h3>
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {tw("step3Hint")}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-3.5">
                 {/* Successor Recipient (B) */}
                 <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1473,11 +1696,11 @@ export default function CreateHandoverModal({
                   {tw("summaryTitle")}
                 </p>
                 <dl className="mt-2.5 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 sm:col-span-2 dark:bg-gray-900/60">
                     <dt className="text-gray-500 dark:text-gray-400">
                       {tw("summaryFlow")}
                     </dt>
-                    <dd className="truncate font-semibold text-gray-900 dark:text-white">
+                    <dd className="font-semibold text-gray-900 dark:text-white">
                       {selectedDepartingMember?.fullName ?? "—"} →{" "}
                       {selectedSuccessorOption?.fullName ?? t("noSuccessorYet")}
                     </dd>
@@ -1501,16 +1724,26 @@ export default function CreateHandoverModal({
                       {formatUtcDate(`${targetDate}T00:00:00.000Z`, localeCode)}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 sm:col-span-2 dark:bg-gray-900/60">
                     <dt className="text-gray-500 dark:text-gray-400">
                       {tw("summaryCoordinator")}
                     </dt>
-                    <dd className="truncate font-semibold text-gray-900 dark:text-white">
+                    <dd className="font-semibold text-gray-900 dark:text-white">
                       {selectedCoordinatorOption?.fullName ?? "—"}
                     </dd>
                   </div>
                 </dl>
               </div>
+
+              {selectedSourcesOnlyTaskNotes && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-warning-200/90 bg-warning-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+                  <AlertIcon
+                    className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
+                    aria-hidden="true"
+                  />
+                  <span>{tw("taskNotesOnlyHint")}</span>
+                </div>
+              )}
             </div>
           )}
         </fieldset>
