@@ -52,10 +52,16 @@ export async function forwardBackendRequest(
   const isAiChatRequest =
     path[0] === "ai-chat" || (path[0] === "platform" && path[1] === "ai");
   const isMcpRequest = path[0] === "mcp";
+  const isHandoverAiRequest =
+    path[0] === "handover" &&
+    (path.includes("assist") ||
+      path.includes("questions") ||
+      path.includes("generations") ||
+      path.includes("source-proposals"));
   const isLongRunningRequest =
     isAiChatRequest ||
     isMcpRequest ||
-    (path[0] === "handover" && path.includes("assist")) ||
+    isHandoverAiRequest ||
     path.includes("file") ||
     path.includes("content") ||
     path.includes("uploads");

@@ -465,4 +465,51 @@ describe("BFF AI Chat SSE streaming", () => {
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+
+  it.each(["questions", "generations", "source-proposals"] as const)(
+    "grants 120s timeout to handover AI route /%s while standard handover GET uses 30s",
+    async (segment) => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+      const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const aiPath = [
+        "handover",
+        "projects",
+        "69e923c77859fd1c702d4c21",
+        "handovers",
+        "69e923c77859fd1c702d4d01",
+        segment,
+      ];
+      await forwardBackendRequest(
+        new NextRequest(
+          `http://localhost:3000/api/backend/${aiPath.join("/")}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({}),
+          },
+        ),
+        aiPath,
+      );
+      expect(timeoutSpy).toHaveBeenCalledWith(120_000);
+
+      timeoutSpy.mockClear();
+      const listPath = [
+        "handover",
+        "projects",
+        "69e923c77859fd1c702d4c21",
+        "handovers",
+      ];
+      await forwardBackendRequest(
+        new NextRequest(
+          `http://localhost:3000/api/backend/${listPath.join("/")}`,
+          { method: "GET" },
+        ),
+        listPath,
+      );
+      expect(timeoutSpy).toHaveBeenCalledWith(30_000);
+      timeoutSpy.mockRestore();
+    },
+  );
 });

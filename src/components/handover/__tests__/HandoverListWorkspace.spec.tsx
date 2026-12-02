@@ -1088,4 +1088,32 @@ describe("HandoverListWorkspace", () => {
     expect(optionLabels.some((label) => /an nguyen/i.test(label))).toBe(false);
     expect(optionLabels.some((label) => /binh tran/i.test(label))).toBe(false);
   });
+
+  it("shows no-matches empty state with clear-filters button when an active status filter returns zero server items", () => {
+    mockedHandovers.mockReturnValue({
+      data: { data: [], nextCursor: null },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderWorkspace();
+
+    // Without active filters -> standard empty state
+    expect(screen.getByText(/no knowledge handovers yet/i)).toBeInTheDocument();
+
+    // Apply COMPLETED filter -> server returns [] -> must render "No handovers match your filters"
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: "COMPLETED" },
+    });
+
+    expect(
+      screen.getByText(/no handovers match your filters/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/no knowledge handovers yet/i),
+    ).not.toBeInTheDocument();
+  });
 });

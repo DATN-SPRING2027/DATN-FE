@@ -1616,4 +1616,101 @@ describe("HandoverDetailWorkspace", () => {
       }
     },
   );
+
+  it("hides Quick Transfer before successor acceptance (no TRANSFER capability) and enables it once TRANSFER is granted", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCurrentUserQuery>);
+
+    const makeDetail = (capabilities: HandoverDetailDto["capabilities"]): HandoverResource => ({
+      detail: {
+        handover: makeSummary(),
+        capabilities,
+        requiredPendingCount: 0,
+        canComplete: false,
+        taskTransfer: { selectedCount: 2, verifiedCount: 0 },
+        publishedRevision: {
+          id: "rev-001",
+          handoverId: HANDOVER_ID,
+          number: 1,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [
+            {
+              itemId: "item-1",
+              access: "AVAILABLE",
+              contentVersion: 1,
+              title: "Bundled summary",
+              body: "Summary body",
+              isRequired: true,
+              evidenceRequired: false,
+              requirement: "Confirm receipt",
+              sources: [
+                { kind: "TASK_NOTE", id: "69e923c77859fd1c702d4f01", version: "1" },
+              ],
+              citations: [],
+              contentReview: "CONTENT_APPROVED",
+              acknowledgement: capabilities.includes("TRANSFER") ? "UNDERSTOOD" : "PENDING",
+              evidenceReview: "NOT_REQUIRED",
+              optionalExceptionAccepted: false,
+              sourceState: "CURRENT",
+            },
+          ],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:5"`,
+    });
+
+    // 1. Before successor accepts: Leader has MANAGE/REVIEW but NOT TRANSFER -> Quick Transfer CTA must NOT render
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetail(["READ", "MANAGE", "REVIEW", "FOLLOW_UP"]),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { unmount } = renderDetail();
+    expect(
+      screen.queryByRole("button", { name: /confirm transfer of/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/waiting for binh successor to accept package before transferring 2 task/i),
+    ).toBeInTheDocument();
+
+    // Opening Cited Q&A on a TASK_NOTE-only package shows clear official-sources guidance
+    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    expect(
+      screen.getByText(/currently includes only task notes/i),
+    ).toBeInTheDocument();
+    unmount();
+
+    // 2. After successor accepts: BE grants TRANSFER -> Quick Transfer CTA renders AND badge shows Successor Confirmed
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetail(["READ", "MANAGE", "REVIEW", "FOLLOW_UP", "TRANSFER"]),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+    expect(
+      screen.getByRole("button", {
+        name: /confirm transfer of 2 unfinished task\(s\) to binh successor/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/confirmed by successor/i)).toBeInTheDocument();
+  });
 });

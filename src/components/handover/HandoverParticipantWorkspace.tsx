@@ -270,7 +270,14 @@ export default function HandoverParticipantWorkspace({
         </div>
         {isSuccessor && published && (
           <div className="min-w-0">
-            <HandoverQaPanel projectId={projectId} handover={handover} />
+            <HandoverQaPanel
+              projectId={projectId}
+              handover={handover}
+              hasOnlyTaskNoteSources={
+                view.sources.length > 0 &&
+                view.sources.every((source) => source.kind === "TASK_NOTE")
+              }
+            />
           </div>
         )}
       </div>

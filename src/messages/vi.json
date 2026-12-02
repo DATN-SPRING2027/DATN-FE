@@ -6684,7 +6684,8 @@
       "askCta": "Đặt câu hỏi có dẫn nguồn",
       "asking": "Đang tra cứu nguồn trích dẫn…",
       "statusAnswered": "Câu trả lời có trích dẫn",
-      "statusInsufficient": "Không đủ minh chứng trong nguồn được phép đọc"
+      "statusInsufficient": "Không đủ minh chứng trong nguồn được phép đọc",
+      "taskNotesOnlyNotice": "Gói bàn giao hiện chỉ có Ghi chú công việc (Task Note). Hỏi đáp AI chỉ trích dẫn từ nguồn chính thức (Tài liệu đã duyệt, Báo cáo công việc đã duyệt hoặc Tri thức đã xác minh) — hãy xem ghi chú trực tiếp ở danh sách phạm vi hoặc bổ sung nguồn chính thức để bật trả lời AI."
     },
     "followUps": {
       "title": "Theo dõi sau bàn giao",
@@ -6840,6 +6841,7 @@
       "toggleItemDetailsShow": "Xem danh sách nguồn & nội dung chi tiết ({count} trích dẫn)",
       "toggleItemDetailsHide": "Thu gọn nội dung & nguồn trích dẫn",
       "waitingForSuccessorBadge": "Chờ {successor} xác nhận tiếp nhận",
+      "waitingAcceptBeforeTransferBadge": "Chờ {successor} xác nhận gói bàn giao để mở chuyển {count} công việc",
       "qaGroundedSummary": "Đã trích xuất {count} nguồn tài liệu phù hợp từ gói bàn giao.",
       "qaInsufficientSummary": "Chưa tìm thấy đoạn trích dẫn đủ căn cứ trong các nguồn tài liệu bạn có quyền xem.",
       "qaExpandExcerpt": "Xem chi tiết đoạn trích",

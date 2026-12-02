@@ -388,8 +388,7 @@ export default function HandoverDetailWorkspace({
   const canManage =
     capabilities.includes("MANAGE") && handover?.status === "OPEN";
   const canTransfer =
-    (capabilities.includes("TRANSFER") || capabilities.includes("MANAGE")) &&
-    handover?.status === "OPEN";
+    capabilities.includes("TRANSFER") && handover?.status === "OPEN";
   const canReceive =
     capabilities.includes("RECEIVE") && handover?.status === "OPEN";
   const participantView = detailResource?.detail.participantView;
@@ -916,14 +915,35 @@ export default function HandoverDetailWorkspace({
             (s) => s.kind === "WORK_REPORT",
           );
 
+          const packageAcceptedBySuccessor =
+            handover.status === "COMPLETED" ||
+            Boolean(participantView?.packageAccepted) ||
+            capabilities.includes("TRANSFER");
+
           const allReadableItemsUnderstood =
             Boolean(publishedRevision) &&
+            packageAcceptedBySuccessor &&
             publishedRevision!.items.every(
               (item) =>
                 item.access === "UNAVAILABLE" ||
                 item.acknowledgement === "UNDERSTOOD",
-            ) &&
-            detailResource.detail.canComplete;
+            );
+
+          const publishedSources = (() => {
+            const collected: Array<{ kind: string }> = [];
+            for (const item of publishedRevision?.items ?? []) {
+              if (item.access === "AVAILABLE") {
+                collected.push(...item.sources);
+              }
+            }
+            if (collected.length > 0) return collected;
+            if (participantView?.sources.length) return participantView.sources;
+            return previewSources;
+          })();
+          const hasOnlyTaskNoteSources =
+            Boolean(publishedRevision) &&
+            publishedSources.length > 0 &&
+            publishedSources.every((src) => src.kind === "TASK_NOTE");
 
           return (
             <>
@@ -1405,6 +1425,13 @@ export default function HandoverDetailWorkspace({
                           transferCount === 0 ? (
                           <Badge color="light" size="sm">
                             {t5("noPinnedTasks")}
+                          </Badge>
+                        ) : !packageAcceptedBySuccessor ? (
+                          <Badge color="warning" size="sm">
+                            {t5("waitingAcceptBeforeTransferBadge", {
+                              count: String(transferCount),
+                              successor: successorName,
+                            })}
                           </Badge>
                         ) : (
                           <Badge color="warning" size="sm">
@@ -1914,6 +1941,7 @@ export default function HandoverDetailWorkspace({
                                 projectId={projectId}
                                 handover={handover}
                                 sourceTitles={sourceTitleMap}
+                                hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
                               />
                             </div>
                           </div>
@@ -1950,6 +1978,7 @@ export default function HandoverDetailWorkspace({
                   projectId={projectId}
                   handover={handover}
                   sourceTitles={sourceTitleMap}
+                  hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
                 />
               )}
 

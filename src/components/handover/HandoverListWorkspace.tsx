@@ -762,7 +762,7 @@ export default function HandoverListWorkspace({
           </div>
 
           {/* Empty State / Filter Zero Matches / List */}
-          {allItems.length === 0 ? (
+          {allItems.length === 0 && !hasActiveFilters ? (
             <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
                 <HandShakeIcon className="h-6 w-6" aria-hidden="true" />
@@ -795,6 +795,24 @@ export default function HandoverListWorkspace({
               <p className="mx-auto mt-1 max-w-md text-sm text-gray-600 dark:text-gray-400">
                 {t("list.noMatchesBody")}
               </p>
+              {hasActiveFilters && (
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearch("");
+                      setDebouncedSearch("");
+                      setStatusFilter("ALL");
+                      setDepartingFilter("");
+                      setCursors([]);
+                    }}
+                  >
+                    {t("filters.clearFilters")}
+                  </Button>
+                </div>
+              )}
             </section>
           ) : (
             <>

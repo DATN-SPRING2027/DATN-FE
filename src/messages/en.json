@@ -6684,7 +6684,8 @@
       "askCta": "Ask Grounded Question",
       "asking": "Searching cited sources…",
       "statusAnswered": "Grounded Answer",
-      "statusInsufficient": "Insufficient Evidence in Readable Sources"
+      "statusInsufficient": "Insufficient Evidence in Readable Sources",
+      "taskNotesOnlyNotice": "This handover package currently includes only Task Notes. Grounded AI Q&A cites official sources only (Approved Documents, Approved Work Reports, or Verified Knowledge Objects) — review Task Notes directly in the scope list or add an official source to enable AI answers."
     },
     "followUps": {
       "title": "Post-Handover Follow-ups",
@@ -6840,6 +6841,7 @@
       "toggleItemDetailsShow": "Show full content & source list ({count} citations)",
       "toggleItemDetailsHide": "Collapse full content & source list",
       "waitingForSuccessorBadge": "Waiting for {successor} to confirm",
+      "waitingAcceptBeforeTransferBadge": "Waiting for {successor} to accept package before transferring {count} task(s)",
       "qaGroundedSummary": "Extracted {count} relevant source(s) from this handover package.",
       "qaInsufficientSummary": "Insufficient grounded evidence in your readable handover sources.",
       "qaExpandExcerpt": "Show full excerpt",
