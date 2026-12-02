@@ -6346,6 +6346,11 @@
       "openAction": "Mở không gian",
       "emptyTitle": "Chưa có gói bàn giao tri thức nào",
       "emptyBody": "Khởi tạo gói bàn giao có cấu trúc khi thành viên luân chuyển hoặc rời dự án để tri thức nghiệp vụ trọng yếu, tài liệu vận hành và các công việc đang chạy được xác minh trước khi chuyển giao.",
+      "emptyDepartingTitle": "Chưa có gói bàn giao nào của bạn",
+      "emptyDepartingBody": "Hiện chưa có gói bàn giao tri thức nào trong dự án mà bạn là người bàn giao.",
+      "emptySuccessorTitle": "Chưa có gói bàn giao nào được giao cho bạn",
+      "emptySuccessorBody": "Hiện chưa có gói bàn giao tri thức nào trong dự án chỉ định bạn làm người tiếp nhận.",
+      "viewAllHandovers": "Xem tất cả bàn giao",
       "noMatchesTitle": "Không có gói bàn giao nào khớp với bộ lọc",
       "noMatchesBody": "Hãy xóa từ khóa tìm kiếm hoặc đổi bộ lọc trạng thái để kiểm tra các bản ghi bàn giao khác.",
       "loadingTitle": "Đang tải danh sách bàn giao tri thức…"

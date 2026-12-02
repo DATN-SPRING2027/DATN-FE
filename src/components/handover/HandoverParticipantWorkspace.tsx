@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type {
   HandoverParticipantView,
+  HandoverQaSourceScopeDto,
   HandoverSummaryDto,
 } from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
@@ -86,6 +87,7 @@ export default function HandoverParticipantWorkspace({
   projectId,
   handover,
   view,
+  qaSourceScope,
   published,
   canManage,
   busy,
@@ -96,6 +98,7 @@ export default function HandoverParticipantWorkspace({
   projectId: string;
   handover: HandoverSummaryDto;
   view: HandoverParticipantView;
+  qaSourceScope?: HandoverQaSourceScopeDto;
   published: boolean;
   canManage: boolean;
   busy: boolean;
@@ -108,6 +111,11 @@ export default function HandoverParticipantWorkspace({
   const localeCode = common("localeCode");
   const [noteTask, setNoteTask] = useState<ParticipantTask | null>(null);
   const isSuccessor = view.role === "SUCCESSOR";
+  const hasOnlyTaskNoteSources = qaSourceScope
+    ? qaSourceScope.officialReadableCount === 0 &&
+      qaSourceScope.taskNoteReadableCount > 0
+    : view.sources.length > 0 &&
+      view.sources.every((source) => source.kind === "TASK_NOTE");
   const tasks = [...view.tasks].sort((a, b) => {
     if (a.dueDate === null && b.dueDate !== null) return 1;
     if (b.dueDate === null && a.dueDate !== null) return -1;
@@ -273,10 +281,7 @@ export default function HandoverParticipantWorkspace({
             <HandoverQaPanel
               projectId={projectId}
               handover={handover}
-              hasOnlyTaskNoteSources={
-                view.sources.length > 0 &&
-                view.sources.every((source) => source.kind === "TASK_NOTE")
-              }
+              hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             />
           </div>
         )}

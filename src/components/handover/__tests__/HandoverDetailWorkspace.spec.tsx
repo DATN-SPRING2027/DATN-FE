@@ -1713,4 +1713,145 @@ describe("HandoverDetailWorkspace", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/confirmed by successor/i)).toBeInTheDocument();
   });
+
+  it("bases the Task-Notes-only Q&A banner on the viewer's qaSourceScope and never falsely warns Leader when WORK_REPORT is readable", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCurrentUserQuery>);
+
+    const makeDetailWithScope = (
+      qaSourceScope?: HandoverDetailDto["qaSourceScope"],
+    ): HandoverResource => ({
+      detail: {
+        handover: makeSummary(),
+        capabilities: ["READ", "MANAGE", "REVIEW", "FOLLOW_UP"],
+        requiredPendingCount: 0,
+        canComplete: false,
+        qaSourceScope,
+        publishedRevision: {
+          id: "rev-001",
+          handoverId: HANDOVER_ID,
+          number: 1,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [
+            {
+              itemId: "item-1",
+              access: "AVAILABLE",
+              contentVersion: 1,
+              title: "Successor-safe Auto Summary",
+              body: "Summary body omitting leader-only work report",
+              isRequired: true,
+              evidenceRequired: false,
+              requirement: "Confirm receipt",
+              sources: [
+                {
+                  kind: "TASK_NOTE",
+                  id: "69e923c77859fd1c702d4f01",
+                  version: "1",
+                },
+              ],
+              citations: [],
+              contentReview: "CONTENT_APPROVED",
+              acknowledgement: "PENDING",
+              evidenceReview: "NOT_REQUIRED",
+              optionalExceptionAccepted: false,
+              sourceState: "CURRENT",
+            },
+          ],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:5"`,
+    });
+
+    // 1. Leader CAN read WORK_REPORT in revision.selectedSources -> qaSourceScope.officialReadableCount === 1 -> banner MUST NOT show
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope({
+        officialReadableCount: 1,
+        taskNoteReadableCount: 1,
+      }),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const first = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    expect(
+      screen.queryByText(/currently includes only task notes/i),
+    ).not.toBeInTheDocument();
+    first.unmount();
+
+    // 2. When viewer has 0 official readable sources and >=1 readable TASK_NOTE -> banner DOES show
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope({
+        officialReadableCount: 0,
+        taskNoteReadableCount: 1,
+      }),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const second = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    expect(
+      screen.getByText(/currently includes only task notes/i),
+    ).toBeInTheDocument();
+    second.unmount();
+
+    // 3. Legacy fallback (no qaSourceScope) when preview includes a WORK_REPORT -> banner MUST NOT show
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [],
+        sources: [
+          {
+            kind: "TASK_NOTE",
+            id: "69e923c77859fd1c702d4f01",
+            version: "1",
+            title: "Task Note",
+            summary: "",
+          },
+          {
+            kind: "WORK_REPORT",
+            id: "69e923c77859fd1c702d4f02",
+            version: "1",
+            title: "Weekly Executive Report",
+            summary: "",
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope(undefined),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    expect(
+      screen.queryByText(/currently includes only task notes/i),
+    ).not.toBeInTheDocument();
+  });
 });

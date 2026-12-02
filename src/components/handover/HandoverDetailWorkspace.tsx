@@ -824,7 +824,8 @@ export default function HandoverDetailWorkspace({
             </BackgroundRefreshError>
           )}
           <HandoverParticipantWorkspace projectId={projectId} handover={handover}
-            view={participantView} published={Boolean(publishedRevision)} canManage={canManage}
+            view={participantView} qaSourceScope={detailResource?.detail.qaSourceScope}
+            published={Boolean(publishedRevision)} canManage={canManage}
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
@@ -929,21 +930,25 @@ export default function HandoverDetailWorkspace({
                 item.acknowledgement === "UNDERSTOOD",
             );
 
-          const publishedSources = (() => {
-            const collected: Array<{ kind: string }> = [];
-            for (const item of publishedRevision?.items ?? []) {
-              if (item.access === "AVAILABLE") {
-                collected.push(...item.sources);
-              }
-            }
-            if (collected.length > 0) return collected;
-            if (participantView?.sources.length) return participantView.sources;
-            return previewSources;
-          })();
+          const qaSourceScope = detailResource.detail.qaSourceScope;
+          const publishedSources = (publishedRevision?.items ?? []).flatMap(
+            (item) => (item.access === "AVAILABLE" ? item.sources : []),
+          );
           const hasOnlyTaskNoteSources =
             Boolean(publishedRevision) &&
-            publishedSources.length > 0 &&
-            publishedSources.every((src) => src.kind === "TASK_NOTE");
+            (qaSourceScope !== undefined
+              ? qaSourceScope.officialReadableCount === 0 &&
+                qaSourceScope.taskNoteReadableCount > 0
+              : participantView
+                ? participantView.sources.length > 0 &&
+                  participantView.sources.every((src) => src.kind === "TASK_NOTE")
+                : publishedSources.length > 0 &&
+                  publishedSources.every((src) => src.kind === "TASK_NOTE") &&
+                  publishedRevision!.items.every(
+                    (item) => item.access === "AVAILABLE",
+                  ) &&
+                  !departingPreviewQuery.isPending &&
+                  previewSources.every((src) => src.kind === "TASK_NOTE"));
 
           return (
             <>
