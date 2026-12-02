@@ -835,7 +835,8 @@ export default function HandoverDetailWorkspace({
             </BackgroundRefreshError>
           )}
           <HandoverParticipantWorkspace projectId={projectId} handover={handover}
-            view={participantView} published={Boolean(publishedRevision)} canManage={canManage}
+            view={participantView} qaSourceScope={detailResource?.detail.qaSourceScope}
+            published={Boolean(publishedRevision)} canManage={canManage}
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
@@ -907,14 +908,29 @@ export default function HandoverDetailWorkspace({
             (s) => s.kind === "WORK_REPORT",
           );
 
+          const qaSourceScope = detailResource.detail.qaSourceScope;
           const publishedSources = (publishedRevision?.items ?? []).flatMap(
             (item) => (item.access === "AVAILABLE" ? item.sources : []),
           );
-          const effectiveQaSources =
+          const fallbackQaSources =
             publishedSources.length > 0 ? publishedSources : previewSources;
           const hasOnlyTaskNoteSources =
-            effectiveQaSources.length > 0 &&
-            effectiveQaSources.every((src) => src.kind === "TASK_NOTE");
+            Boolean(publishedRevision) &&
+            (qaSourceScope !== undefined
+              ? qaSourceScope.officialReadableCount === 0 &&
+                qaSourceScope.taskNoteReadableCount > 0
+              : participantView
+                ? participantView.sources.length > 0 &&
+                  participantView.sources.every(
+                    (src) => src.kind === "TASK_NOTE",
+                  )
+                : fallbackQaSources.length > 0 &&
+                  fallbackQaSources.every((src) => src.kind === "TASK_NOTE") &&
+                  publishedRevision!.items.every(
+                    (item) => item.access === "AVAILABLE",
+                  ) &&
+                  !departingPreviewQuery.isPending &&
+                  previewSources.every((src) => src.kind === "TASK_NOTE"));
 
           const packageAcceptedBySuccessor =
             handover.status === "COMPLETED" ||

@@ -1147,4 +1147,107 @@ describe("HandoverListWorkspace", () => {
       screen.getAllByRole("button", { name: /clear filters/i }).length,
     ).toBeGreaterThan(0);
   });
+
+  it("keeps the search input mounted and focused while a new search query is loading", () => {
+    mockedHandovers.mockReturnValue({
+      data: {
+        data: [makeSummary({ title: "Gateway & Session Security Handover" })],
+        nextCursor: null,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { rerender } = renderWorkspace();
+    const searchInput = screen.getByRole("searchbox");
+    searchInput.focus();
+    expect(document.activeElement).toBe(searchInput);
+
+    fireEvent.change(searchInput, { target: { value: "Gateway" } });
+
+    mockedHandovers.mockReturnValue({
+      data: undefined,
+      isPending: true,
+      isFetching: true,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverListWorkspace projectId={PROJECT_ID} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByRole("searchbox")).toBe(searchInput);
+    expect(document.activeElement).toBe(searchInput);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("shows a dedicated participant-view empty state with View all handovers CTA when Assigned or My handovers is empty", () => {
+    const projectItem = makeSummary({
+      id: "ho-project-1",
+      title: "Active Project Transition",
+    });
+    mockedHandovers.mockImplementation((_projectId, filter) => {
+      if (filter?.participantRole) {
+        return {
+          data: { data: [], nextCursor: null },
+          isPending: false,
+          isFetching: false,
+          isError: false,
+          error: null,
+          refetch: vi.fn(),
+        } as never;
+      }
+      return {
+        data: { data: [projectItem], nextCursor: null },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as never;
+    });
+
+    renderWorkspace();
+    expect(
+      screen.getAllByText("Active Project Transition").length,
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assigned handovers" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: /no assigned handovers/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/no knowledge handovers yet/i),
+    ).not.toBeInTheDocument();
+    const emptySection = screen
+      .getByRole("heading", { name: /no assigned handovers/i })
+      .closest("section")!;
+    expect(
+      within(emptySection).queryByRole("button", { name: /new handover/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(emptySection).getByRole("button", { name: /view all handovers/i }),
+    );
+    expect(
+      screen.getAllByText("Active Project Transition").length,
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "My handovers" }));
+    expect(
+      screen.getByRole("heading", { name: /no handovers from you/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/no knowledge handovers yet/i),
+    ).not.toBeInTheDocument();
+  });
 });

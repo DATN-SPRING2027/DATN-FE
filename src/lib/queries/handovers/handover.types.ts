@@ -144,6 +144,11 @@ export interface RevisionProjectionDto {
   isCurrent: boolean;
 }
 
+export interface HandoverQaSourceScopeDto {
+  officialReadableCount: number;
+  taskNoteReadableCount: number;
+}
+
 export interface HandoverDetailDto {
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
@@ -152,6 +157,7 @@ export interface HandoverDetailDto {
   canComplete: boolean;
   participantView?: HandoverParticipantView;
   taskTransfer?: { selectedCount: number; verifiedCount: number };
+  qaSourceScope?: HandoverQaSourceScopeDto;
 }
 
 export interface HandoverParticipantView {
