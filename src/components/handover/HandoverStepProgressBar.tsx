@@ -36,7 +36,7 @@ export default function HandoverStepProgressBar({
                 type="button"
                 aria-current={isActive ? "step" : undefined}
                 onClick={() => onSelectStep(item.step)}
-                className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-all focus-visible:ring-3 focus-visible:ring-brand-500/20 focus-visible:outline-none ${
+                className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-colors focus-visible:ring-3 focus-visible:ring-brand-500/20 focus-visible:outline-none ${
                   isActive
                     ? "border-brand-300 bg-brand-50/80 shadow-theme-xs dark:border-brand-500/40 dark:bg-brand-500/15"
                     : isDone

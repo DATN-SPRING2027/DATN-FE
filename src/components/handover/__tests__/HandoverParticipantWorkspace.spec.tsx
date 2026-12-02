@@ -218,4 +218,48 @@ describe("HandoverParticipantWorkspace", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
   });
+
+  it("uses single-column full-width layout without Q&A column for departing member and hides Q&A on CANCELLED handovers", () => {
+    const departingView: HandoverParticipantView = {
+      role: "DEPARTING",
+      packageAccepted: false,
+      canQuickAccept: false,
+      tasks: [],
+      sources: [],
+    };
+    const { container, unmount } = renderWorkspace(departingView);
+    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
+    expect(
+      container.querySelector(".xl\\:grid-cols-\\[minmax\\(0\\,3fr\\)_minmax\\(0\\,2fr\\)\\]"),
+    ).toBeNull();
+    unmount();
+
+    const cancelledHandover: HandoverSummaryDto = {
+      ...handover,
+      status: "CANCELLED",
+    };
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverParticipantWorkspace
+          projectId={PROJECT_ID}
+          handover={cancelledHandover}
+          view={{
+            role: "SUCCESSOR",
+            packageAccepted: false,
+            canQuickAccept: false,
+            tasks: [],
+            sources: [],
+          }}
+          published
+          canManage={false}
+          busy={false}
+          actionError={null}
+          onAccept={vi.fn()}
+        >
+          <div />
+        </HandoverParticipantWorkspace>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
+  });
 });

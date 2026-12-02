@@ -18,7 +18,7 @@ export interface HandoverDialogShellProps {
   headerEyebrow?: string;
   headerTitle?: string;
   headerDescription?: string;
-  closeLabel?: string;
+  closeLabel: string;
   icon?: ReactNode;
   sidebar?: ReactNode;
   size?: "md" | "lg" | "xl" | "2xl";
@@ -44,7 +44,7 @@ export default function HandoverDialogShell({
   headerEyebrow,
   headerTitle,
   headerDescription,
-  closeLabel = "Close dialog",
+  closeLabel,
   icon,
   sidebar,
   size = "lg",
@@ -190,7 +190,7 @@ export default function HandoverDialogShell({
                       {headerTitle}
                     </h2>
                     {headerDescription && (
-                      <p className="mt-1 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
+                      <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-400">
                         {headerDescription}
                       </p>
                     )}

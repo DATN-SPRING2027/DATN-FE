@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import HandoverAiCoverageWarning from "./HandoverAiCoverageWarning";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -17,6 +17,28 @@ import {
   extractHandoverErrorMessage,
   formatShortId,
 } from "./handover-ui.utils";
+
+export interface HandoverQaSessionState {
+  question: string;
+  history: Array<{ q: string; a: HandoverAnswerDto }>;
+  expandedSections: Record<string, boolean>;
+  localError: string | null;
+  lastFailedQuestion: string | null;
+}
+
+export function createEmptyQaSessionState(): HandoverQaSessionState {
+  return {
+    question: "",
+    history: [],
+    expandedSections: {},
+    localError: null,
+    lastFailedQuestion: null,
+  };
+}
+
+export function buildHandoverQaScopeKey(handover: HandoverSummaryDto): string {
+  return `${handover.id}:${handover.publishedRevisionId ?? "none"}:${handover.assignmentVersion}`;
+}
 
 function parseAndCleanSectionText(
   rawText: string,
@@ -54,25 +76,61 @@ export default function HandoverQaPanel({
   handover,
   sourceTitles,
   hasOnlyTaskNoteSources = false,
+  sessionState,
+  onSessionStateChange,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
   sourceTitles?: Record<string, string>;
   hasOnlyTaskNoteSources?: boolean;
+  sessionState?: HandoverQaSessionState;
+  onSessionStateChange?: (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => void;
 }) {
   const t = useTranslations("handover.qa");
   const t5 = useTranslations("handover.fiveStep");
+  const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const askMutation = useAskHandoverQuestionMutation(projectId, handover.id);
-  const [question, setQuestion] = useState("");
-  const [history, setHistory] = useState<
-    Array<{ q: string; a: HandoverAnswerDto }>
-  >([]);
-  const [expandedSections, setExpandedSections] = useState<
-    Record<string, boolean>
-  >({});
-  const [localError, setLocalError] = useState<string | null>(null);
+  const scopeKey = buildHandoverQaScopeKey(handover);
+  const [uncontrolledSession, setUncontrolledSession] = useState<{
+    scopeKey: string;
+    state: HandoverQaSessionState;
+  }>(() => ({
+    scopeKey,
+    state: createEmptyQaSessionState(),
+  }));
+
+  const isControlled = Boolean(sessionState && onSessionStateChange);
+  const activeSession = isControlled
+    ? sessionState!
+    : uncontrolledSession.scopeKey === scopeKey
+      ? uncontrolledSession.state
+      : createEmptyQaSessionState();
+
+  const updateSession = (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => {
+    if (isControlled) {
+      onSessionStateChange!(updater);
+      return;
+    }
+    setUncontrolledSession((prev) => {
+      const base =
+        prev.scopeKey === scopeKey ? prev.state : createEmptyQaSessionState();
+      return { scopeKey, state: updater(base) };
+    });
+  };
+
+  const activeScopeRef = useRef(scopeKey);
+  useEffect(() => {
+    activeScopeRef.current = scopeKey;
+  }, [scopeKey]);
+
+  const { question, history, expandedSections, localError, lastFailedQuestion } =
+    activeSession;
 
   if (!handover.publishedRevisionId) {
     return (
@@ -85,9 +143,14 @@ export default function HandoverQaPanel({
   }
 
   const submitQuestion = async (rawQuestion: string) => {
-    setLocalError(null);
     const trimmed = rawQuestion.trim();
     if (!trimmed || !handover.publishedRevisionId) return;
+    const requestScopeKey = scopeKey;
+    updateSession((prev) => ({
+      ...prev,
+      localError: null,
+      lastFailedQuestion: null,
+    }));
 
     try {
       const res = await askMutation.mutateAsync({
@@ -95,12 +158,21 @@ export default function HandoverQaPanel({
         assignmentVersion: handover.assignmentVersion,
         question: trimmed,
       });
-      setHistory((prev) => [{ q: trimmed, a: res.data }, ...prev]);
-      setQuestion("");
+      if (activeScopeRef.current !== requestScopeKey) return;
+      updateSession((prev) => ({
+        ...prev,
+        history: [{ q: trimmed, a: res.data }, ...prev.history],
+        question: "",
+        localError: null,
+        lastFailedQuestion: null,
+      }));
     } catch (err) {
-      setLocalError(
-        extractHandoverErrorMessage(err, "Unable to answer question."),
-      );
+      if (activeScopeRef.current !== requestScopeKey) return;
+      updateSession((prev) => ({
+        ...prev,
+        localError: extractHandoverErrorMessage(err, t("answerErrorFallback")),
+        lastFailedQuestion: trimmed,
+      }));
     }
   };
 
@@ -154,8 +226,14 @@ export default function HandoverQaPanel({
           {history.length > 0 && (
             <button
               type="button"
-              onClick={() => setHistory([])}
-              className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              onClick={() =>
+                updateSession((prev) => ({
+                  ...prev,
+                  history: [],
+                  expandedSections: {},
+                }))
+              }
+              className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
             >
               {t5("qaClearHistory")}
             </button>
@@ -187,10 +265,10 @@ export default function HandoverQaPanel({
                 type="button"
                 disabled={askMutation.isPending}
                 onClick={() => {
-                  setQuestion(promptText);
+                  updateSession((prev) => ({ ...prev, question: promptText }));
                   void submitQuestion(promptText);
                 }}
-                className="cursor-pointer rounded-xl border border-brand-200/80 bg-brand-50/60 px-3 py-1.5 text-start text-xs font-medium text-brand-700 transition-all hover:border-brand-300 hover:bg-brand-100/70 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                className="cursor-pointer rounded-xl border border-brand-200/80 bg-brand-50/60 px-3 py-1.5 text-start text-xs font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
               >
                 {promptText}
               </button>
@@ -202,13 +280,24 @@ export default function HandoverQaPanel({
           {localError && (
             <div
               role="alert"
-              className="rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
             >
-              {localError}
+              <span className="min-w-0 flex-1">{localError}</span>
+              {lastFailedQuestion && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={askMutation.isPending}
+                  onClick={() => void submitQuestion(lastFailedQuestion)}
+                >
+                  {tHandover("retry")}
+                </Button>
+              )}
             </div>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-gray-300 bg-gray-50/40 transition-colors focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/15 dark:border-gray-700 dark:bg-gray-800/60 dark:focus-within:border-brand-400 dark:focus-within:bg-gray-800">
+          <div className="space-y-2.5">
             <label htmlFor="handover-qa-input" className="sr-only">
               {t("questionLabel")}
             </label>
@@ -216,7 +305,10 @@ export default function HandoverQaPanel({
               id="handover-qa-input"
               rows={2}
               value={question}
-              onChange={(e) => setQuestion(e.target.value)}
+              onChange={(e) => {
+                const nextValue = e.target.value;
+                updateSession((prev) => ({ ...prev, question: nextValue }));
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -226,9 +318,9 @@ export default function HandoverQaPanel({
                 }
               }}
               placeholder={t("questionPlaceholder")}
-              className="w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none dark:text-white dark:placeholder:text-gray-500"
+              className="w-full resize-none rounded-xl border border-gray-300 bg-gray-50/40 px-3.5 py-2.5 text-sm text-gray-900 transition-colors placeholder:text-gray-500 focus:border-brand-500 focus:bg-white focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800/60 dark:text-white dark:placeholder:text-gray-400 dark:focus:border-brand-400 dark:focus:bg-gray-800"
             />
-            <div className="flex items-center justify-end px-3 pb-2.5">
+            <div className="flex items-center justify-start">
               <Button
                 type="submit"
                 variant="primary"
@@ -378,9 +470,12 @@ export default function HandoverQaPanel({
                             <button
                               type="button"
                               onClick={() =>
-                                setExpandedSections((prev) => ({
+                                updateSession((prev) => ({
                                   ...prev,
-                                  [sectionKey]: !prev[sectionKey],
+                                  expandedSections: {
+                                    ...prev.expandedSections,
+                                    [sectionKey]: !prev.expandedSections[sectionKey],
+                                  },
                                 }))
                               }
                               className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
@@ -414,7 +509,7 @@ export default function HandoverQaPanel({
                               <Link
                                 key={cIdx}
                                 href={href}
-                                className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-500 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                                className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
                               >
                                 <DocsIcon className="h-3 w-3" />
                                 <span>{label}</span>
@@ -422,7 +517,7 @@ export default function HandoverQaPanel({
                             ) : (
                               <span
                                 key={cIdx}
-                                className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                                className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-300"
                               >
                                 <DocsIcon className="h-3 w-3" />
                                 <span>{label}</span>

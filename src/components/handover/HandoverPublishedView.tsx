@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { Link } from "@/i18n/navigation";
@@ -99,6 +99,10 @@ function AvailableItemCard({
   const [localError, setLocalError] = useState<string | null>(null);
 
   // Optional Exception Modal
+  const excModalTitleId = useId();
+  const excOwnerFieldId = useId();
+  const excDueFieldId = useId();
+  const excReasonFieldId = useId();
   const [isExcModalOpen, setIsExcModalOpen] = useState(false);
   const [excOwnerId, setExcOwnerId] = useState(currentUserId);
   const [excDueDate, setExcDueDate] = useState(() =>
@@ -128,14 +132,14 @@ function AvailableItemCard({
           note:
             ackNote.trim() ||
             (decision === "UNDERSTOOD"
-              ? "Confirmed understanding of item and sources."
-              : "Clarification requested."),
+              ? t("ackDefaultUnderstood")
+              : t("ackDefaultClarify")),
         },
       });
       setAckNote("");
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not record acknowledgement."),
+        extractHandoverErrorMessage(err, t("ackErrorFallback")),
       );
     }
   };
@@ -154,7 +158,7 @@ function AvailableItemCard({
       }
     }
     if (!evResultText.trim()) {
-      setLocalError("Enter a verification result summary.");
+      setLocalError(t("evidenceValidationResult"));
       return;
     }
 
@@ -175,7 +179,7 @@ function AvailableItemCard({
       setShowEvidenceList(true);
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not submit evidence."),
+        extractHandoverErrorMessage(err, t("evidenceSubmitErrorFallback")),
       );
     }
   };
@@ -197,13 +201,13 @@ function AvailableItemCard({
           note:
             reviewNotes[evidenceId]?.trim() ||
             (outcome === "ACCEPTED"
-              ? "Evidence verified."
-              : "Additional proof requested."),
+              ? t("evidenceReviewDefaultAccepted")
+              : t("evidenceReviewDefaultChanges")),
         },
       });
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not review evidence."),
+        extractHandoverErrorMessage(err, t("evidenceReviewErrorFallback")),
       );
     }
   };
@@ -217,7 +221,7 @@ function AvailableItemCard({
       !excReason.trim() ||
       Number.isNaN(parsedDue.getTime())
     ) {
-      setLocalError("Provide owner, valid due date, and reason.");
+      setLocalError(t("exceptionValidationFields"));
       return;
     }
     try {
@@ -236,7 +240,7 @@ function AvailableItemCard({
       setExcReason("");
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not create exception."),
+        extractHandoverErrorMessage(err, t("exceptionCreateErrorFallback")),
       );
     }
   };
@@ -298,7 +302,9 @@ function AvailableItemCard({
               {t(`evStatus_${item.evidenceReview}`)}
             </Badge>
           )}
-          <span className="text-gray-400">v{item.contentVersion}</span>
+          <span className="text-gray-600 dark:text-gray-400">
+            v{item.contentVersion}
+          </span>
         </div>
       </div>
 
@@ -511,9 +517,9 @@ function AvailableItemCard({
                   className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-800/50"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="tabular-nums text-gray-500 dark:text-gray-400">
-                      {formatUtcDateTime(ev.createdAt, localeCode)} · Epoch #
-                      {ev.assignmentVersion}
+                    <span className="tabular-nums text-gray-600 dark:text-gray-400">
+                      {formatUtcDateTime(ev.createdAt, localeCode)} ·{" "}
+                      {t("epochLabel", { epoch: String(ev.assignmentVersion) })}
                     </span>
                     <Badge
                       color={
@@ -525,7 +531,7 @@ function AvailableItemCard({
                       }
                       size="sm"
                     >
-                      {ev.review}
+                      {t(`evStatus_${ev.review}`)}
                     </Badge>
                   </div>
                   <p className="mt-1.5 text-gray-900 [overflow-wrap:anywhere] dark:text-white">
@@ -549,7 +555,7 @@ function AvailableItemCard({
                   )}
                   {ev.reviewNote && (
                     <p className="mt-1.5 italic text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
-                      Review: {ev.reviewNote}
+                      {t("reviewNotePrefix", { note: ev.reviewNote })}
                     </p>
                   )}
 
@@ -620,10 +626,14 @@ function AvailableItemCard({
       <Modal
         isOpen={isExcModalOpen}
         onClose={() => setIsExcModalOpen(false)}
+        ariaLabelledBy={excModalTitleId}
         className="max-w-lg p-6 sm:p-8"
       >
         <div className="pe-8">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h3
+            id={excModalTitleId}
+            className="text-lg font-semibold text-gray-900 dark:text-white"
+          >
             {t("exceptionModalTitle")}
           </h3>
           <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-400">
@@ -632,11 +642,15 @@ function AvailableItemCard({
         </div>
         <form onSubmit={handleCreateException} className="mt-5 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor={excOwnerFieldId}
+              className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
               {tr(t, "exceptionOwnerLabel", "Follow-up Owner *")}
             </label>
             {members.length > 0 ? (
               <select
+                id={excOwnerFieldId}
                 value={excOwnerId}
                 onChange={(e) => setExcOwnerId(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
@@ -651,6 +665,7 @@ function AvailableItemCard({
               </select>
             ) : (
               <input
+                id={excOwnerFieldId}
                 type="text"
                 value={excOwnerId}
                 onChange={(e) => setExcOwnerId(e.target.value)}
@@ -659,10 +674,14 @@ function AvailableItemCard({
             )}
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor={excDueFieldId}
+              className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
               {tr(t, "exceptionDueLabel", "Due Date *")}
             </label>
             <input
+              id={excDueFieldId}
               type="date"
               value={excDueDate}
               onChange={(e) => setExcDueDate(e.target.value)}
@@ -670,10 +689,14 @@ function AvailableItemCard({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor={excReasonFieldId}
+              className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
               {tr(t, "exceptionReasonLabel", "Documented Exception Reason *")}
             </label>
             <textarea
+              id={excReasonFieldId}
               rows={3}
               value={excReason}
               onChange={(e) => setExcReason(e.target.value)}
@@ -781,7 +804,7 @@ export default function HandoverPublishedView({
             >
               {extractHandoverErrorMessage(
                 acceptMutation.error,
-                "Could not accept revision package.",
+                t("acceptErrorFallback"),
               )}
             </p>
           )}
@@ -845,7 +868,7 @@ export default function HandoverPublishedView({
                     <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
                       {t("unavailableItemTitle")}
                     </h3>
-                    <span className="font-mono text-xs text-gray-400">
+                    <span className="font-mono text-xs text-gray-600 dark:text-gray-400">
                       {formatShortId(item.itemId)}
                     </span>
                   </div>

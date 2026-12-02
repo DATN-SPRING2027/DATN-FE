@@ -6419,7 +6419,10 @@
       "calendarNextMonth": "Tháng sau",
       "calendarUtcNote": "Tính theo mốc 00:00 UTC",
       "footerGovernanceHint": "Các công việc giữ nguyên người phụ trách cho đến khi B xác nhận tiếp nhận gói bàn giao.",
-      "submittingAutoAdd": "Đang thêm vào dự án & tạo gói…"
+      "submittingAutoAdd": "Đang thêm vào dự án & tạo gói…",
+      "duplicateOpenHandoverNotice": "Thành viên bàn giao này đang có một phiên bàn giao mở ({title}). Hãy mở phiên hiện có để tiếp tục thay vì tạo trùng.",
+      "openExistingHandoverCta": "Mở phiên bàn giao hiện có",
+      "createErrorFallback": "Không thể tạo phiên bàn giao."
     },
     "detail": {
       "tabsAriaLabel": "Các phân mục không gian bàn giao",
@@ -6500,7 +6503,18 @@
       "dueToday": "Đến hạn hôm nay",
       "dueOverdueDays": "Quá hạn {days} ngày",
       "manualLeaderIdPlaceholder": "Nhập ID người dùng Trưởng nhóm",
-      "loadingTitle": "Đang tải không gian bàn giao…"
+      "loadingTitle": "Đang tải không gian bàn giao…",
+      "autoBundleErrorFallback": "Không thể đóng gói và xuất bản gói bàn giao.",
+      "quickTransferErrorFallback": "Không thể chuyển giao công việc cho người nhận.",
+      "quickAcceptErrorFallback": "Không thể xác nhận tiếp nhận gói bàn giao.",
+      "completeNoteDefault": "Đã kiểm tra và hoàn tất bàn giao.",
+      "metadataUpdateFailed": "Cập nhật thông tin bàn giao thất bại.",
+      "successorReasonRequired": "Vui lòng nhập lý do thay đổi người nhận.",
+      "successorUpdateFailed": "Phân công người nhận thất bại.",
+      "completeNoteRequired": "Vui lòng nhập ghi chú hoàn tất.",
+      "completeFailed": "Không thể hoàn tất bàn giao.",
+      "cancelReasonRequired": "Vui lòng nhập lý do hủy bàn giao.",
+      "cancelFailed": "Không thể hủy phiên bàn giao."
     },
     "draft": {
       "title": "Biên soạn bản nháp & Hỗ trợ AI",
@@ -6583,7 +6597,15 @@
       "taskStatusInProgress": "Đang thực hiện",
       "taskStatusInReview": "Đang xét duyệt",
       "taskStatusTodo": "Cần làm",
-      "taskStatusDone": "Hoàn thành"
+      "taskStatusDone": "Hoàn thành",
+      "validationItemTitleRequirement": "Mỗi mục kiểm tra phải có tiêu đề và yêu cầu sẵn sàng không để trống.",
+      "saveDraftErrorFallback": "Không thể lưu bản nháp.",
+      "validationProposeQuery": "Vui lòng nhập chủ đề cần tìm nguồn trước.",
+      "proposeErrorFallback": "Không thể khởi chạy đề xuất nguồn.",
+      "validationSaveBeforeGenerate": "Hãy lưu các nguồn chính thức đã chọn vào bản nháp trước khi chạy AI tổng hợp bản nháp.",
+      "generateErrorFallback": "Không thể khởi chạy AI tổng hợp bản nháp.",
+      "retryJobErrorFallback": "Không thể thử lại tác vụ AI.",
+      "loadDraftErrorFallback": "Không thể tải bản nháp bàn giao."
     },
     "publishModal": {
       "title": "Xuất bản phiên bản bàn giao bất biến",
@@ -6610,7 +6632,13 @@
       "submitting": "Đang xuất bản…",
       "requiredBadge": "Bắt buộc",
       "optionalBadge": "Tùy chọn",
-      "selectOwnerPlaceholder": "Chọn người phụ trách…"
+      "selectOwnerPlaceholder": "Chọn người phụ trách…",
+      "defaultReasonUnchanged": "Không thay đổi so với bản chụp trước.",
+      "defaultReasonChanged": "Đã xác minh trích dẫn nguồn và yêu cầu sẵn sàng.",
+      "defaultReviewNoteRevision": "Xuất bản bản chụp Phiên bản #{number}.",
+      "defaultReviewNoteInitial": "Bản chụp gói bàn giao xuất bản lần đầu.",
+      "publishErrorFallback": "Không thể xuất bản phiên bản bàn giao.",
+      "gapOwnerIdPlaceholder": "Mã người dùng 24 ký tự"
     },
     "published": {
       "noPublishedTitle": "Chưa có phiên bản nào được xuất bản",
@@ -6657,7 +6685,20 @@
       "exceptionReasonPlaceholder": "Giải thích lý do chuyển hạng mục tùy chọn này sang theo dõi sau bàn giao…",
       "cancelCta": "Hủy",
       "immutableSnapshotBadge": "Bản chụp bất biến",
-      "packageReceiptRecorded": "Đã ghi nhận xác nhận tiếp nhận gói bàn giao cho chu kỳ phân công hiện tại."
+      "packageReceiptRecorded": "Đã ghi nhận xác nhận tiếp nhận gói bàn giao cho chu kỳ phân công hiện tại.",
+      "ackDefaultUnderstood": "Đã xác nhận nắm rõ hạng mục và nguồn tham chiếu.",
+      "ackDefaultClarify": "Cần làm rõ thêm thông tin.",
+      "ackErrorFallback": "Không thể ghi nhận xác nhận.",
+      "evidenceValidationResult": "Vui lòng nhập tóm tắt kết quả xác minh.",
+      "evidenceSubmitErrorFallback": "Không thể gửi bằng chứng.",
+      "evidenceReviewDefaultAccepted": "Đã xác minh bằng chứng.",
+      "evidenceReviewDefaultChanges": "Yêu cầu bổ sung bằng chứng.",
+      "evidenceReviewErrorFallback": "Không thể duyệt bằng chứng.",
+      "exceptionValidationFields": "Vui lòng nhập người phụ trách, hạn xử lý hợp lệ và lý do.",
+      "exceptionCreateErrorFallback": "Không thể tạo ngoại lệ.",
+      "epochLabel": "Đợt #{epoch}",
+      "reviewNotePrefix": "Đánh giá: {note}",
+      "acceptErrorFallback": "Không thể xác nhận tiếp nhận phiên bản gói bàn giao."
     },
     "transfers": {
       "title": "Chuyển giao công việc tường minh",
@@ -6678,7 +6719,14 @@
       "state_FAILED": "Thất bại",
       "expectedVer": "Kỳ vọng v{version}",
       "alreadyAssigned": "Đã được giao từ trước",
-      "committedVer": "Đã ghi nhận v{version}"
+      "committedVer": "Đã ghi nhận v{version}",
+      "validationSelectTask": "Vui lòng chọn ít nhất một công việc để chuyển giao.",
+      "dispatchErrorFallback": "Không thể gửi lô chuyển giao công việc.",
+      "loadErrorBody": "Không thể tải lịch sử chuyển giao công việc.",
+      "batchLabel": "Lô {id}",
+      "epochLabel": "Đợt #{epoch}",
+      "reconcileErrorFallback": "Không thể đối soát lô chuyển giao.",
+      "taskFallbackLabel": "Công việc {id}"
     },
     "qa": {
       "title": "Hỏi đáp có trích dẫn từ gói bàn giao",
@@ -6690,7 +6738,8 @@
       "asking": "Đang tra cứu nguồn trích dẫn…",
       "statusAnswered": "Câu trả lời có trích dẫn",
       "statusInsufficient": "Không đủ minh chứng trong nguồn được phép đọc",
-      "taskNotesOnlyNotice": "Gói bàn giao này hiện chỉ có Ghi chú công việc (Task Note). Hỏi đáp AI có dẫn nguồn chỉ tra cứu trên Tài liệu dự án, Báo cáo công việc và Tri thức chính thức — hãy bổ sung tài liệu chính thức nếu muốn AI trích dẫn."
+      "taskNotesOnlyNotice": "Gói bàn giao này hiện chỉ có Ghi chú công việc (Task Note). Hỏi đáp AI có dẫn nguồn chỉ tra cứu trên Tài liệu dự án, Báo cáo công việc và Tri thức chính thức — hãy bổ sung tài liệu chính thức nếu muốn AI trích dẫn.",
+      "answerErrorFallback": "Không thể trả lời câu hỏi."
     },
     "followUps": {
       "title": "Theo dõi sau bàn giao",
@@ -6704,7 +6753,11 @@
       "resolveModalTitle": "Giải quyết hạng mục theo dõi sau bàn giao",
       "resolutionNoteLabel": "Tóm tắt kết quả xử lý",
       "resolutionNotePlaceholder": "Mô tả cách khoảng trống tri thức đã được bổ sung và xác minh…",
-      "confirmResolveCta": "Xác nhận đã giải quyết"
+      "confirmResolveCta": "Xác nhận đã giải quyết",
+      "validationNoteRequired": "Vui lòng nhập ghi chú xử lý.",
+      "resolveErrorFallback": "Không thể đánh dấu đã xử lý mục theo dõi.",
+      "loadErrorBody": "Không thể tải danh sách mục theo dõi sau bàn giao.",
+      "resolvedAtPrefix": "Đã xử lý {date}"
     },
     "participant": {
       "viewsLabel": "Các chế độ xem bàn giao",
@@ -6952,12 +7005,14 @@
       "emptyPackageItems": "Không có mục nào khớp bộ lọc hiện tại.",
       "listProgressCol": "Tiến độ bước",
       "listStepPrepare": "Bước 1/4 · Xuất bản gói",
-      "listStepAssignB": "Bước 1/4 · Chọn người nhận B",
-      "listStepActive": "Bước 2/4 · Tiếp nhận & chuyển việc",
+      "listStepAssignB": "Bước 2/4 · Chọn người nhận B",
+      "listStepActive": "Bước 2/4 · Xác nhận tiếp nhận",
       "listStepDone": "Bước 4/4 · Đã hoàn tất",
       "listStepCancelled": "Đã hủy",
       "participantStep1": "1. Xem việc & tài liệu",
-      "participantStep2": "2. Xác nhận tiếp nhận"
+      "participantStep2": "2. Xác nhận tiếp nhận",
+      "listStepTransfer": "Bước 3/4 · Chuyển giao việc",
+      "listStepReadyComplete": "Bước 4/4 · Sẵn sàng hoàn tất"
     }
   },
   "legalCenter": {

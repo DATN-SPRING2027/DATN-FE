@@ -395,9 +395,7 @@ export default function HandoverDraftEditor({
 
     for (const item of items) {
       if (!item.title.trim() || !item.requirement.trim()) {
-        setLocalError(
-          "Every checklist item must have a non-empty title and readiness requirement.",
-        );
+        setLocalError(t("validationItemTitleRequirement"));
         return;
       }
       const linkedKeys = new Set(item.sources.map(sourceKey));
@@ -465,7 +463,7 @@ export default function HandoverDraftEditor({
       setDirty(false);
       setStatusBanner(t("draftSavedSuccess"));
     } catch (err) {
-      setLocalError(extractHandoverErrorMessage(err, "Could not save draft."));
+      setLocalError(extractHandoverErrorMessage(err, t("saveDraftErrorFallback")));
     }
   };
 
@@ -473,7 +471,7 @@ export default function HandoverDraftEditor({
     setLocalError(null);
     const q = proposeQuery.trim();
     if (!q) {
-      setLocalError("Enter a discovery topic query first.");
+      setLocalError(t("validationProposeQuery"));
       return;
     }
     try {
@@ -487,7 +485,7 @@ export default function HandoverDraftEditor({
       setActiveJobId(res.data.id);
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not start source proposal."),
+        extractHandoverErrorMessage(err, t("proposeErrorFallback")),
       );
     }
   };
@@ -495,9 +493,7 @@ export default function HandoverDraftEditor({
   const handleGenerateDraft = async () => {
     setLocalError(null);
     if (currentDraftVersion < 1 || dirty) {
-      setLocalError(
-        "Save your selected official sources to the draft first before running AI draft synthesis.",
-      );
+      setLocalError(t("validationSaveBeforeGenerate"));
       return;
     }
     try {
@@ -510,7 +506,7 @@ export default function HandoverDraftEditor({
       setActiveJobId(res.data.id);
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not start AI draft synthesis."),
+        extractHandoverErrorMessage(err, t("generateErrorFallback")),
       );
     }
   };
@@ -529,7 +525,7 @@ export default function HandoverDraftEditor({
       setActiveJobId(res.data.id);
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(err, "Could not retry AI job."),
+        extractHandoverErrorMessage(err, t("retryJobErrorFallback")),
       );
     }
   };
@@ -548,7 +544,7 @@ export default function HandoverDraftEditor({
       >
         {extractHandoverErrorMessage(
           draftQuery.error,
-          "Unable to load handover draft.",
+          t("loadDraftErrorFallback"),
         )}
       </div>
     );
@@ -886,7 +882,7 @@ export default function HandoverDraftEditor({
               value={proposeQuery}
               onChange={(e) => setProposeQuery(e.target.value)}
               placeholder={t("proposeQueryPlaceholder")}
-              className="min-h-10 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              className="min-h-10 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 shadow-theme-xs placeholder:text-gray-500 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-400"
             />
             <div className="flex flex-wrap gap-2">
               <Button
@@ -1053,7 +1049,7 @@ export default function HandoverDraftEditor({
                   onChange={(e) => setTaskSearch(e.target.value)}
                   placeholder={t("taskSearchPlaceholder")}
                   aria-label={t("taskSearchPlaceholder")}
-                  className="min-h-9 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-9 pe-3 py-1.5 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:bg-gray-900"
+                  className="min-h-9 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-9 pe-3 py-1.5 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400 dark:focus:bg-gray-900"
                 />
               </div>
 
@@ -1086,7 +1082,7 @@ export default function HandoverDraftEditor({
                       key={pill.id}
                       type="button"
                       onClick={() => setTaskFilterScope(pill.id)}
-                      className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-all ${
+                      className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                         active
                           ? "bg-white text-gray-900 shadow-theme-xs ring-1 ring-gray-200 dark:bg-gray-900 dark:text-white dark:ring-gray-700"
                           : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
@@ -1112,7 +1108,7 @@ export default function HandoverDraftEditor({
                     return (
                       <label
                         key={task.id}
-                        className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-xs transition-all dark:bg-gray-900 ${
+                        className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-xs transition-colors dark:bg-gray-900 ${
                           checked
                             ? "border-brand-300 bg-brand-50/40 ring-1 ring-brand-200/60 dark:border-brand-500/40 dark:bg-brand-500/10 dark:ring-brand-500/20"
                             : "border-gray-200/90 hover:border-gray-300 hover:bg-gray-50/70 dark:border-gray-800 dark:hover:border-gray-700 dark:hover:bg-gray-800/50"

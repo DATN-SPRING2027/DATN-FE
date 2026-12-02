@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -21,7 +21,10 @@ import {
   generateIdempotencyKey,
   setHandoverCoordinator,
 } from "@/lib/queries/handovers/handover.service";
-import type { HandoverStatus } from "@/lib/queries/handovers/handover.types";
+import type {
+  HandoverStatus,
+  HandoverSummaryDto,
+} from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Modal } from "@/components/ui/modal";
@@ -104,6 +107,7 @@ export default function HandoverListWorkspace({
   }, [search]);
 
   // Safe Coordinator Recovery Modal (for Organization Managers or Leaders)
+  const coordModalTitleId = useId();
   const [isCoordModalOpen, setIsCoordModalOpen] = useState(false);
   const [coordHandoverId, setCoordHandoverId] = useState("");
   const [coordVersion, setCoordVersion] = useState("1");
@@ -376,8 +380,33 @@ export default function HandoverListWorkspace({
     }
   };
 
+  const computeRowProgress = (
+    item: HandoverSummaryDto,
+  ): { stepLevel: number; label: string } => {
+    if (item.status === "CANCELLED") {
+      return { stepLevel: 0, label: t("stepper.listStepCancelled") };
+    }
+    if (item.status === "COMPLETED") {
+      return { stepLevel: 4, label: t("stepper.listStepDone") };
+    }
+    if (!item.publishedRevisionId) {
+      return { stepLevel: 1, label: t("stepper.listStepPrepare") };
+    }
+    if (!item.successorUserId) {
+      return { stepLevel: 2, label: t("stepper.listStepAssignB") };
+    }
+    const apiStep = item.progress?.step ?? 2;
+    if (apiStep >= 4) {
+      return { stepLevel: 4, label: t("stepper.listStepReadyComplete") };
+    }
+    if (apiStep === 3) {
+      return { stepLevel: 3, label: t("stepper.listStepTransfer") };
+    }
+    return { stepLevel: 2, label: t("stepper.listStepActive") };
+  };
+
   return (
-    <div className="mx-auto max-w-7xl min-w-0 space-y-6">
+    <div className="mx-auto max-w-7xl min-w-0 space-y-6 pb-24">
       {/* Header & Breadcrumb */}
       <header className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -393,7 +422,7 @@ export default function HandoverListWorkspace({
             </Link>
             <span
               aria-hidden="true"
-              className="text-gray-300 dark:text-gray-600"
+              className="text-gray-500 dark:text-gray-400"
             >
               /
             </span>
@@ -405,7 +434,7 @@ export default function HandoverListWorkspace({
             </Link>
             <span
               aria-hidden="true"
-              className="text-gray-300 dark:text-gray-600"
+              className="text-gray-500 dark:text-gray-400"
             >
               /
             </span>
@@ -469,24 +498,26 @@ export default function HandoverListWorkspace({
         </div>
       </header>
 
-      <nav aria-label={t("participant.viewsLabel")} className="flex flex-wrap gap-2">
-        {([undefined, "DEPARTING", "SUCCESSOR"] as const).map((role) => (
-          <Button
-            key={role ?? "all"}
-            type="button"
-            size="sm"
-            variant={participantRole === role ? "primary" : "outline"}
-            aria-pressed={participantRole === role}
-            onClick={() => {
-              setParticipantRole(role);
-              setCursors([]);
-              setDepartingFilter("");
-            }}
-          >
-            {t(`participant.views.${role ?? "ALL"}`)}
-          </Button>
-        ))}
-      </nav>
+      {!isAccessDenied && (
+        <nav aria-label={t("participant.viewsLabel")} className="flex flex-wrap gap-2">
+          {([undefined, "DEPARTING", "SUCCESSOR"] as const).map((role) => (
+            <Button
+              key={role ?? "all"}
+              type="button"
+              size="sm"
+              variant={participantRole === role ? "primary" : "outline"}
+              ariaPressed={participantRole === role}
+              onClick={() => {
+                setParticipantRole(role);
+                setCursors([]);
+                setDepartingFilter("");
+              }}
+            >
+              {t(`participant.views.${role ?? "ALL"}`)}
+            </Button>
+          ))}
+        </nav>
+      )}
 
       {/* Persistent Filter Toolbar — stays mounted across search/filter reloads so input never loses focus */}
       {!isAccessDenied && (
@@ -494,7 +525,7 @@ export default function HandoverListWorkspace({
           <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
             <SearchIcon
               aria-hidden="true"
-              className="inset-s-3.5 pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+              className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-gray-400"
             />
             <input
               type="search"
@@ -517,7 +548,7 @@ export default function HandoverListWorkspace({
                 setStatusFilter(e.target.value as HandoverStatus | "ALL");
                 setCursors([]);
               }}
-              className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="rounded-xl border border-gray-300 bg-white py-2 ps-3 pe-8 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
               <option value="ALL">{t("filters.statusAll")}</option>
               <option value="OPEN">{t("filters.statusOpen")}</option>
@@ -537,7 +568,7 @@ export default function HandoverListWorkspace({
                   setDepartingFilter(e.target.value);
                   setCursors([]);
                 }}
-                className="max-w-[220px] rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                className="max-w-[220px] rounded-xl border border-gray-300 bg-white py-2 ps-3 pe-8 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
               >
                 <option value="">{t("filters.allMembers")}</option>
                 {members.map((m) => (
@@ -569,7 +600,7 @@ export default function HandoverListWorkspace({
       )}
 
       {/* Background Refresh Error */}
-      {handoversQuery.isError && handoversQuery.data && (
+      {handoversQuery.isError && !isAccessDenied && handoversQuery.data && (
         <BackgroundRefreshError
           retryLabel={t("retry")}
           onRetry={() => void handoversQuery.refetch()}
@@ -675,13 +706,13 @@ export default function HandoverListWorkspace({
         )}
 
       {/* Loaded Content */}
-      {handoversQuery.data && (
+      {handoversQuery.data && !isAccessDenied && (
         <>
-          {/* Compact Single-Row Stat Strip */}
-          <dl className="grid grid-cols-2 divide-y divide-gray-100 rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+          {/* Responsive Stat Strip (2x2 on mobile/tablet, 4x1 on desktop — prevents mid-word KPI clipping) */}
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-gray-200/90 bg-gray-100 shadow-theme-xs lg:grid-cols-4 dark:border-gray-800 dark:bg-gray-800">
+            <div className="flex items-center justify-between gap-2.5 bg-white px-4 py-3.5 sm:px-5 dark:bg-gray-900">
               <div className="min-w-0">
-                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                <dt className="text-[11px] leading-snug font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
                   {t("metrics.total")}
                 </dt>
                 <dd className="mt-1 text-xl font-semibold text-gray-900 tabular-nums dark:text-white">
@@ -693,9 +724,9 @@ export default function HandoverListWorkspace({
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div className="flex items-center justify-between gap-2.5 bg-white px-4 py-3.5 sm:px-5 dark:bg-gray-900">
               <div className="min-w-0">
-                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                <dt className="text-[11px] leading-snug font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
                   {t("metrics.open")}
                 </dt>
                 <dd className="mt-1 text-xl font-semibold text-gray-900 tabular-nums dark:text-white">
@@ -707,9 +738,9 @@ export default function HandoverListWorkspace({
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div className="flex items-center justify-between gap-2.5 bg-white px-4 py-3.5 sm:px-5 dark:bg-gray-900">
               <div className="min-w-0">
-                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                <dt className="text-[11px] leading-snug font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
                   {t("metrics.overdue")}
                 </dt>
                 <dd
@@ -733,9 +764,9 @@ export default function HandoverListWorkspace({
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div className="flex items-center justify-between gap-2.5 bg-white px-4 py-3.5 sm:px-5 dark:bg-gray-900">
               <div className="min-w-0">
-                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+                <dt className="text-[11px] leading-snug font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
                   {t("metrics.completed")}
                 </dt>
                 <dd className="mt-1 text-xl font-semibold text-success-700 tabular-nums dark:text-success-400">
@@ -872,24 +903,8 @@ export default function HandoverListWorkspace({
                   <tbody className="divide-y divide-gray-200 text-sm dark:divide-gray-800">
                     {filteredItems.map((item) => {
                       const detailHref = `/projects/${encodedProjectId}/handover/${encodeURIComponent(item.id)}${participantRole ? "?view=participant" : ""}`;
-                      const stepLevel =
-                        item.status === "CANCELLED"
-                          ? 0
-                          : item.status === "COMPLETED"
-                            ? 4
-                            : !item.publishedRevisionId || !item.successorUserId
-                              ? 1
-                              : 2;
-                      const progressLabel =
-                        item.status === "CANCELLED"
-                          ? t("stepper.listStepCancelled")
-                          : item.status === "COMPLETED"
-                            ? t("stepper.listStepDone")
-                            : !item.publishedRevisionId
-                              ? t("stepper.listStepPrepare")
-                              : !item.successorUserId
-                                ? t("stepper.listStepAssignB")
-                                : t("stepper.listStepActive");
+                      const { stepLevel, label: progressLabel } =
+                        computeRowProgress(item);
                       return (
                         <tr
                           key={item.id}
@@ -954,7 +969,7 @@ export default function HandoverListWorkspace({
                                     <span
                                       key={dot}
                                       className={`h-1.5 w-5 rounded-full ${
-                                        stepLevel === 4
+                                        item.status === "COMPLETED"
                                           ? "bg-success-500"
                                           : dot < stepLevel
                                             ? "bg-brand-500"
@@ -1020,16 +1035,7 @@ export default function HandoverListWorkspace({
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:hidden">
                 {filteredItems.map((item) => {
                   const detailHref = `/projects/${encodedProjectId}/handover/${encodeURIComponent(item.id)}${participantRole ? "?view=participant" : ""}`;
-                  const progressLabel =
-                    item.status === "CANCELLED"
-                      ? t("stepper.listStepCancelled")
-                      : item.status === "COMPLETED"
-                        ? t("stepper.listStepDone")
-                        : !item.publishedRevisionId
-                          ? t("stepper.listStepPrepare")
-                          : !item.successorUserId
-                            ? t("stepper.listStepAssignB")
-                            : t("stepper.listStepActive");
+                  const { label: progressLabel } = computeRowProgress(item);
                   return (
                     <article
                       key={item.id}
@@ -1150,10 +1156,14 @@ export default function HandoverListWorkspace({
       <Modal
         isOpen={isCoordModalOpen}
         onClose={() => setIsCoordModalOpen(false)}
+        ariaLabelledBy={coordModalTitleId}
         className="max-w-lg border border-gray-200/90 p-6 shadow-theme-xl ring-1 ring-gray-950/5 sm:p-8 dark:border-gray-800 dark:ring-white/10"
       >
         <div className="pe-8">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2
+            id={coordModalTitleId}
+            className="text-lg font-semibold text-gray-900 dark:text-white"
+          >
             {t("detail.coordinatorModalTitle")}
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-gray-600 dark:text-gray-400">
@@ -1292,7 +1302,7 @@ export default function HandoverListWorkspace({
                 type="text"
                 value={coordLeaderId}
                 onChange={(e) => setCoordLeaderId(e.target.value)}
-                placeholder="24-char Leader user ID"
+                placeholder={t("detail.manualLeaderIdPlaceholder")}
                 className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               />
             )}

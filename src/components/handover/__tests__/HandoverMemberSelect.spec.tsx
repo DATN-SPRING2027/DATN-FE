@@ -14,7 +14,12 @@ describe("member picker portal focus & organization scopes", () => {
     "keeps Tab inside dialog and advances relative to its trigger; reverse=%s",
     async (reverse) => {
       render(
-        <HandoverDialogShell isOpen onClose={() => {}} title="Choose members">
+        <HandoverDialogShell
+          isOpen
+          onClose={() => {}}
+          title="Choose members"
+          closeLabel="Close dialog"
+        >
           <button type="button">Previous field</button>
           <label htmlFor="member">Member</label>
           <HandoverMemberSelect

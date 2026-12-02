@@ -6419,7 +6419,10 @@
       "calendarNextMonth": "Next month",
       "calendarUtcNote": "Evaluated at 00:00 UTC",
       "footerGovernanceHint": "Tasks stay untouched until B confirms package receipt.",
-      "submittingAutoAdd": "Adding to project & creating…"
+      "submittingAutoAdd": "Adding to project & creating…",
+      "duplicateOpenHandoverNotice": "An open handover already exists for this departing member ({title}). Open it to continue instead of creating a duplicate.",
+      "openExistingHandoverCta": "Open existing handover",
+      "createErrorFallback": "Could not create handover."
     },
     "detail": {
       "tabsAriaLabel": "Handover workspace sections",
@@ -6500,7 +6503,18 @@
       "dueToday": "Due today",
       "dueOverdueDays": "{days}d overdue",
       "manualLeaderIdPlaceholder": "Enter Leader user ID",
-      "loadingTitle": "Loading handover workspace…"
+      "loadingTitle": "Loading handover workspace…",
+      "autoBundleErrorFallback": "Could not bundle and publish handover package.",
+      "quickTransferErrorFallback": "Could not transfer tasks to successor.",
+      "quickAcceptErrorFallback": "Could not accept the handover package.",
+      "completeNoteDefault": "Handover verified and completed.",
+      "metadataUpdateFailed": "Metadata update failed.",
+      "successorReasonRequired": "Provide a reason for changing the successor.",
+      "successorUpdateFailed": "Successor assignment failed.",
+      "completeNoteRequired": "Provide a completion note.",
+      "completeFailed": "Could not complete handover.",
+      "cancelReasonRequired": "Provide a cancellation reason.",
+      "cancelFailed": "Could not cancel handover."
     },
     "draft": {
       "title": "Draft Curation & AI Assist",
@@ -6583,7 +6597,15 @@
       "taskStatusInProgress": "In Progress",
       "taskStatusInReview": "In Review",
       "taskStatusTodo": "To Do",
-      "taskStatusDone": "Done"
+      "taskStatusDone": "Done",
+      "validationItemTitleRequirement": "Every checklist item must have a non-empty title and readiness requirement.",
+      "saveDraftErrorFallback": "Could not save draft.",
+      "validationProposeQuery": "Enter a discovery topic query first.",
+      "proposeErrorFallback": "Could not start source proposal.",
+      "validationSaveBeforeGenerate": "Save your selected official sources to the draft first before running AI draft synthesis.",
+      "generateErrorFallback": "Could not start AI draft synthesis.",
+      "retryJobErrorFallback": "Could not retry AI job.",
+      "loadDraftErrorFallback": "Unable to load handover draft."
     },
     "publishModal": {
       "title": "Publish Immutable Handover Revision",
@@ -6610,7 +6632,13 @@
       "submitting": "Publishing…",
       "requiredBadge": "Required",
       "optionalBadge": "Optional",
-      "selectOwnerPlaceholder": "Select owner…"
+      "selectOwnerPlaceholder": "Select owner…",
+      "defaultReasonUnchanged": "Unchanged from previous snapshot.",
+      "defaultReasonChanged": "Verified source citations and readiness requirement.",
+      "defaultReviewNoteRevision": "Published Revision #{number} snapshot.",
+      "defaultReviewNoteInitial": "Initial published handover package snapshot.",
+      "publishErrorFallback": "Could not publish handover revision.",
+      "gapOwnerIdPlaceholder": "24-char user ID"
     },
     "published": {
       "noPublishedTitle": "No revision published yet",
@@ -6657,7 +6685,20 @@
       "exceptionReasonPlaceholder": "Explain why this optional item is deferred to post-handover follow-up…",
       "cancelCta": "Cancel",
       "immutableSnapshotBadge": "Immutable Snapshot",
-      "packageReceiptRecorded": "Package receipt recorded for current epoch."
+      "packageReceiptRecorded": "Package receipt recorded for current epoch.",
+      "ackDefaultUnderstood": "Confirmed understanding of item and sources.",
+      "ackDefaultClarify": "Clarification requested.",
+      "ackErrorFallback": "Could not record acknowledgement.",
+      "evidenceValidationResult": "Enter a verification result summary.",
+      "evidenceSubmitErrorFallback": "Could not submit evidence.",
+      "evidenceReviewDefaultAccepted": "Evidence verified.",
+      "evidenceReviewDefaultChanges": "Additional proof requested.",
+      "evidenceReviewErrorFallback": "Could not review evidence.",
+      "exceptionValidationFields": "Provide owner, valid due date, and reason.",
+      "exceptionCreateErrorFallback": "Could not create exception.",
+      "epochLabel": "Epoch #{epoch}",
+      "reviewNotePrefix": "Review: {note}",
+      "acceptErrorFallback": "Could not accept revision package."
     },
     "transfers": {
       "title": "Explicit Task Responsibility Transfers",
@@ -6678,7 +6719,14 @@
       "state_FAILED": "Failed",
       "expectedVer": "Expected v{version}",
       "alreadyAssigned": "Already assigned before transfer",
-      "committedVer": "Committed v{version}"
+      "committedVer": "Committed v{version}",
+      "validationSelectTask": "Select at least one task to transfer.",
+      "dispatchErrorFallback": "Could not dispatch task transfer batch.",
+      "loadErrorBody": "Could not load task transfer history.",
+      "batchLabel": "Batch {id}",
+      "epochLabel": "Epoch #{epoch}",
+      "reconcileErrorFallback": "Could not reconcile transfer batch.",
+      "taskFallbackLabel": "Task {id}"
     },
     "qa": {
       "title": "Cited Package Q&A",
@@ -6690,7 +6738,8 @@
       "asking": "Searching cited sources…",
       "statusAnswered": "Grounded Answer",
       "statusInsufficient": "Insufficient Evidence in Readable Sources",
-      "taskNotesOnlyNotice": "This handover only contains Task Notes. Cited AI Q&A retrieves answers from official project documents, work reports, and verified knowledge objects only—add an official document if you want AI citations."
+      "taskNotesOnlyNotice": "This handover only contains Task Notes. Cited AI Q&A retrieves answers from official project documents, work reports, and verified knowledge objects only—add an official document if you want AI citations.",
+      "answerErrorFallback": "Could not answer question."
     },
     "followUps": {
       "title": "Post-Handover Follow-ups",
@@ -6704,7 +6753,11 @@
       "resolveModalTitle": "Resolve Follow-up Item",
       "resolutionNoteLabel": "Resolution summary",
       "resolutionNotePlaceholder": "Describe how the knowledge gap was closed and verified…",
-      "confirmResolveCta": "Mark Resolved"
+      "confirmResolveCta": "Mark Resolved",
+      "validationNoteRequired": "Enter a resolution note.",
+      "resolveErrorFallback": "Could not resolve follow-up.",
+      "loadErrorBody": "Could not load post-handover follow-ups.",
+      "resolvedAtPrefix": "Resolved {date}"
     },
     "participant": {
       "viewsLabel": "Handover views",
@@ -6952,12 +7005,14 @@
       "emptyPackageItems": "No bundled preview items found for this filter.",
       "listProgressCol": "Progress",
       "listStepPrepare": "Step 1/4 · Publish package",
-      "listStepAssignB": "Step 1/4 · Assign successor",
-      "listStepActive": "Step 2/4 · Review & transfer",
+      "listStepAssignB": "Step 2/4 · Assign successor",
+      "listStepActive": "Step 2/4 · Confirm receipt",
       "listStepDone": "Step 4/4 · Completed",
       "listStepCancelled": "Cancelled",
       "participantStep1": "1. Review tasks & sources",
-      "participantStep2": "2. Confirm receipt"
+      "participantStep2": "2. Confirm receipt",
+      "listStepTransfer": "Step 3/4 · Transfer tasks",
+      "listStepReadyComplete": "Step 4/4 · Ready to complete"
     }
   },
   "legalCenter": {

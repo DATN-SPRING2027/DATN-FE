@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   useAddProjectMember,
@@ -9,19 +9,18 @@ import {
 } from "@/lib/queries/projects/useProjectMembers";
 import { useProjectLeadersQuery } from "@/lib/queries/projects/useProjectLeaders";
 import { ApiError } from "@/lib/api-client";
-import { useCreateHandoverMutation } from "@/lib/queries/handovers/useHandovers";
 import {
-  autoBundleHandover,
+  useAutoBundleHandoverMutation,
+  useCreateHandoverMutation,
+  useDepartingMemberPreviewQuery,
+} from "@/lib/queries/handovers/useHandovers";
+import {
   formatHandoverEtag,
   generateIdempotencyKey,
   listHandovers,
-  previewDepartingMember,
-  setHandoverSuccessor,
-  updateHandoverMetadata,
 } from "@/lib/queries/handovers/handover.service";
 import type {
   AutoBundleHandoverDto,
-  DepartingMemberPreviewDto,
   HandoverSummaryDto,
   SourceRefDto,
 } from "@/lib/queries/handovers/handover.types";
@@ -141,7 +140,10 @@ export default function CreateHandoverModal({
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const createMutation = useCreateHandoverMutation(projectId);
-  const leadersQuery = useProjectLeadersQuery(organizationId, projectId);
+  const autoBundleMutation = useAutoBundleHandoverMutation(projectId, "");
+  const leadersQuery = useProjectLeadersQuery(organizationId, projectId, {
+    enabled: isOpen,
+  });
   const candidatesQuery = useProjectMemberCandidatesQuery(
     organizationId,
     projectId,
@@ -243,7 +245,10 @@ export default function CreateHandoverModal({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [autoAddError, setAutoAddError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<InvalidField>(null);
-  const [isAutoBundling, setIsAutoBundling] = useState(false);
+  const [conflictHandover, setConflictHandover] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const [pendingBundle, setPendingBundle] = useState<{
     id: string;
@@ -252,60 +257,122 @@ export default function CreateHandoverModal({
     key: string;
   } | null>(null);
   const [bundleError, setBundleError] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState(false);
-  const [previewAttempt, setPreviewAttempt] = useState(0);
 
-  // Step 2: Auto-discovered scope for selected departing member
-  const [previewData, setPreviewData] =
-    useState<DepartingMemberPreviewDto | null>(null);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
-  const [selectedSourceKeys, setSelectedSourceKeys] = useState<string[]>([]);
+  const existingOpenForDeparting = useMemo(() => {
+    const cleanDeparting = departingUserId.trim();
+    if (!cleanDeparting) return null;
+    return (
+      existingOpenHandovers.find(
+        (h) => h.status === "OPEN" && h.departingUserId === cleanDeparting,
+      ) ?? null
+    );
+  }, [departingUserId, existingOpenHandovers]);
+
+  const activeDuplicateHandover = useMemo(
+    () =>
+      conflictHandover ??
+      (existingOpenForDeparting
+        ? {
+            id: existingOpenForDeparting.id,
+            title: existingOpenForDeparting.title,
+          }
+        : null),
+    [conflictHandover, existingOpenForDeparting],
+  );
+  const hasDuplicateHandover = Boolean(activeDuplicateHandover);
+
+  // Step 2: Auto-discovered scope via React Query (deduplicated & cached)
+  const departingPreviewQuery = useDepartingMemberPreviewQuery(
+    projectId,
+    departingUserId,
+    {
+      enabled: isOpen && !hasDuplicateHandover,
+    },
+  );
+  const previewData = hasDuplicateHandover
+    ? null
+    : (departingPreviewQuery.data ?? null);
+  const isPreviewLoading = Boolean(
+    isOpen &&
+      !hasDuplicateHandover &&
+      /^[a-f0-9]{24}$/i.test(departingUserId.trim()) &&
+      (departingPreviewQuery.isPending || departingPreviewQuery.isFetching),
+  );
+  const previewError = Boolean(
+    !hasDuplicateHandover && departingPreviewQuery.isError,
+  );
+  const [selectionOverride, setSelectionOverride] = useState<{
+    preview: typeof previewData;
+    taskIds: string[];
+    sourceKeys: string[];
+  } | null>(null);
   const [scopeFilter, setScopeFilter] = useState<
     "ALL" | "TASKS" | "TASK_NOTE" | "PROJECT_DOCUMENT" | "WORK_REPORT"
   >("ALL");
 
-  useEffect(() => {
-    const cleanDeparting = departingUserId.trim();
-    if (!isOpen || !/^[a-f0-9]{24}$/i.test(cleanDeparting)) {
-      setPreviewData(null);
-      setIsPreviewLoading(false);
-      setSelectedTaskIds([]);
-      setSelectedSourceKeys([]);
-      return;
-    }
+  const defaultSelectedTaskIds = useMemo(
+    () =>
+      (previewData?.tasks ?? [])
+        .map((task) => task.id ?? task.taskId ?? "")
+        .filter(Boolean),
+    [previewData],
+  );
+  const defaultSelectedSourceKeys = useMemo(
+    () =>
+      (previewData?.sources ?? []).map(
+        (src) => `${src.kind}:${src.id}:${String(src.version)}`,
+      ),
+    [previewData],
+  );
 
-    const controller = new AbortController();
-    setPreviewError(false);
-    setIsPreviewLoading(true);
-    previewDepartingMember(projectId, cleanDeparting, controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setPreviewData(res);
-        setSelectedTaskIds(
-          res.tasks
-            .map((task) => task.id ?? task.taskId ?? "")
-            .filter(Boolean),
-        );
-        setSelectedSourceKeys(
-          res.sources.map(
-            (src) => `${src.kind}:${src.id}:${String(src.version)}`,
-          ),
-        );
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setPreviewData(null);
-        setPreviewError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsPreviewLoading(false);
-        }
-      });
+  const selectedTaskIds =
+    previewData && selectionOverride?.preview === previewData
+      ? selectionOverride.taskIds
+      : defaultSelectedTaskIds;
+  const selectedSourceKeys =
+    previewData && selectionOverride?.preview === previewData
+      ? selectionOverride.sourceKeys
+      : defaultSelectedSourceKeys;
 
-    return () => controller.abort();
-  }, [departingUserId, isOpen, previewAttempt, projectId]);
+  const setSelectedTaskIds = (
+    updater: string[] | ((prev: string[]) => string[]),
+  ) => {
+    if (!previewData) return;
+    setSelectionOverride((prev) => {
+      const baseTaskIds =
+        prev?.preview === previewData ? prev.taskIds : defaultSelectedTaskIds;
+      const baseSourceKeys =
+        prev?.preview === previewData
+          ? prev.sourceKeys
+          : defaultSelectedSourceKeys;
+      return {
+        preview: previewData,
+        taskIds:
+          typeof updater === "function" ? updater(baseTaskIds) : updater,
+        sourceKeys: baseSourceKeys,
+      };
+    });
+  };
+
+  const setSelectedSourceKeys = (
+    updater: string[] | ((prev: string[]) => string[]),
+  ) => {
+    if (!previewData) return;
+    setSelectionOverride((prev) => {
+      const baseTaskIds =
+        prev?.preview === previewData ? prev.taskIds : defaultSelectedTaskIds;
+      const baseSourceKeys =
+        prev?.preview === previewData
+          ? prev.sourceKeys
+          : defaultSelectedSourceKeys;
+      return {
+        preview: previewData,
+        taskIds: baseTaskIds,
+        sourceKeys:
+          typeof updater === "function" ? updater(baseSourceKeys) : updater,
+      };
+    });
+  };
 
   const effectiveCoordinator = assignedLeaderId || defaultCoordinator;
 
@@ -356,6 +423,7 @@ export default function CreateHandoverModal({
     return t("dateBadgePast", { days: String(Math.abs(dayDelta)) });
   }, [dayDelta, t, targetDate]);
 
+  const isAutoBundling = autoBundleMutation.isPending;
   const isSubmitting =
     addProjectMemberMutation.isPending ||
     createMutation.isPending ||
@@ -366,6 +434,7 @@ export default function CreateHandoverModal({
     setValidationError(null);
     setAutoAddError(null);
     setInvalidField(null);
+    setConflictHandover(null);
     setScopeFilter("ALL");
     if (!pendingBundle) {
       setBundleError(null);
@@ -378,25 +447,29 @@ export default function CreateHandoverModal({
 
   const handleDepartingChange = (nextId: string) => {
     if (nextId === departingUserId) return;
-    setPreviewData(null);
-    setPreviewError(false);
-    setIsPreviewLoading(Boolean(nextId));
-    setSelectedTaskIds([]);
-    setSelectedSourceKeys([]);
+    setSelectionOverride(null);
+    setConflictHandover(null);
+    setBundleError(null);
     setScopeFilter("ALL");
     setDepartingUserId(nextId);
     if (nextId && successorUserId === nextId) {
       setSuccessorUserId("");
     }
     const matched = departingOptions.find((m) => m.userId === nextId);
+    let autoFilledValidTitle = false;
     if (matched && (!title.trim() || !titleTouched)) {
       const nextAutoTitle = `${t5("autoTitlePrefix")}${matched.fullName}`.slice(
         0,
         200,
       );
       setTitle(nextAutoTitle);
+      autoFilledValidTitle = nextAutoTitle.trim().length >= 3;
     }
-    if (invalidField === "departing" || invalidField === "successor") {
+    if (
+      invalidField === "departing" ||
+      invalidField === "successor" ||
+      (autoFilledValidTitle && invalidField === "title")
+    ) {
       setInvalidField(null);
       setValidationError(null);
     }
@@ -422,10 +495,15 @@ export default function CreateHandoverModal({
   const submitBundle = async (intent: NonNullable<typeof pendingBundle>) => {
     setPendingBundle(intent);
     setBundleError(null);
-    setIsAutoBundling(true);
     try {
-      await autoBundleHandover(projectId, intent.id, intent.etag, intent.input, intent.key);
+      await autoBundleMutation.mutateAsync({
+        overrideHandoverId: intent.id,
+        etag: intent.etag,
+        input: intent.input,
+        idempotencyKey: intent.key,
+      });
       setPendingBundle(null);
+      setConflictHandover(null);
       setWizardStep(1);
       setTitle("");
       setTitleTouched(false);
@@ -435,11 +513,12 @@ export default function CreateHandoverModal({
     } catch (error) {
       if (isDefinitiveClientFailure(error)) setPendingBundle(null);
       setBundleError(extractHandoverErrorMessage(error, t5("bundleRetryError")));
-    } finally {
-      setIsAutoBundling(false);
     }
   };
-  const previewReady = !isPreviewLoading && !previewError &&
+  const previewReady =
+    !activeDuplicateHandover &&
+    !isPreviewLoading &&
+    !previewError &&
     previewData?.departingUserId === departingUserId.trim();
 
   const validateStep1 = (): boolean => {
@@ -447,6 +526,17 @@ export default function CreateHandoverModal({
     setValidationError(null);
     setAutoAddError(null);
     setInvalidField(null);
+
+    if (activeDuplicateHandover) {
+      setInvalidField("departing");
+      setValidationError(
+        t("duplicateOpenHandoverNotice", {
+          title: activeDuplicateHandover.title,
+        }),
+      );
+      setWizardStep(1);
+      return false;
+    }
 
     const trimmedTitle = title.trim();
     if (trimmedTitle.length < 3 || trimmedTitle.length > 200) {
@@ -552,39 +642,15 @@ export default function CreateHandoverModal({
       }));
 
     const input = { taskIds: selectedTaskIds, selectedSources };
-    const syncAndBundleExisting = async (existing: HandoverSummaryDto) => {
-      setIsAutoBundling(true);
-      setBundleError(null);
-      try {
-        createMutation.reset();
-        let currentEtag = formatHandoverEtag(existing.id, existing.version);
-        if (trimmedTitle !== existing.title || parsedDate.toISOString() !== existing.targetCompletionDate) {
-          const result = await updateHandoverMetadata(projectId, existing.id, currentEtag, {
-            title: trimmedTitle,
-            targetCompletionDate: parsedDate.toISOString(),
-          });
-          currentEtag = result.etag ?? formatHandoverEtag(existing.id, result.data.version);
-        }
-        if (cleanSuccessor !== existing.successorUserId) {
-          const result = await setHandoverSuccessor(projectId, existing.id, currentEtag, {
-            successorUserId: cleanSuccessor,
-            reason: t5("successorUpdateReason"),
-          });
-          currentEtag = result.etag ?? formatHandoverEtag(existing.id, result.data.version);
-        }
-        await submitBundle({ id: existing.id, etag: currentEtag, input, key: generateIdempotencyKey() });
-      } catch (error) {
-        setBundleError(extractHandoverErrorMessage(error, t5("bundleSetupError")));
-      } finally {
-        setIsAutoBundling(false);
-      }
-    };
 
-    const preExistingOpen = existingOpenHandovers.find(
-      (h) => h.status === "OPEN" && h.departingUserId === departingUserId.trim(),
-    );
-    if (preExistingOpen) {
-      await syncAndBundleExisting(preExistingOpen);
+    if (activeDuplicateHandover) {
+      setInvalidField("departing");
+      setValidationError(
+        t("duplicateOpenHandoverNotice", {
+          title: activeDuplicateHandover.title,
+        }),
+      );
+      setWizardStep(1);
       return;
     }
 
@@ -629,11 +695,17 @@ export default function CreateHandoverModal({
               h.departingUserId === departingUserId.trim(),
           );
           if (existing) {
-            await syncAndBundleExisting(existing);
+            createMutation.reset();
+            setConflictHandover({ id: existing.id, title: existing.title });
+            setInvalidField("departing");
+            setValidationError(
+              t("duplicateOpenHandoverNotice", { title: existing.title }),
+            );
+            setWizardStep(1);
             return;
           }
         } catch {
-          // Fall through to show error message
+          // Fall through to show server error message
         }
       }
     }
@@ -642,7 +714,7 @@ export default function CreateHandoverModal({
   const serverError = createMutation.isError
     ? extractHandoverErrorMessage(
         createMutation.error,
-        "Could not create knowledge handover.",
+        t("createErrorFallback"),
       )
     : null;
 
@@ -782,13 +854,12 @@ export default function CreateHandoverModal({
                     className="hidden flex-col items-center md:flex"
                   >
                     <span
-                      onClick={() => handleStepSelect(item.step)}
-                      className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-all ${
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                         isComplete
-                          ? "border-success-200 bg-success-50 text-success-600 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-400"
+                          ? "border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300"
                           : isCurrent
                             ? "border-brand-500 bg-white text-brand-600 shadow-theme-xs ring-4 ring-brand-500/10 dark:border-brand-400 dark:bg-gray-950 dark:text-brand-400 dark:ring-brand-500/15"
-                            : "border-gray-200 bg-white/80 text-gray-400 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-500"
+                            : "border-gray-200 bg-white/80 text-gray-500 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400"
                       }`}
                     >
                       {isComplete ? (
@@ -814,7 +885,7 @@ export default function CreateHandoverModal({
                     aria-current={isCurrent ? "step" : undefined}
                     disabled={isSubmitting || Boolean(pendingBundle)}
                     onClick={() => handleStepSelect(item.step)}
-                    className={`group flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center transition-all focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 md:flex-col md:items-start md:justify-start md:gap-0 md:bg-transparent md:px-2 md:pt-0.5 md:text-start md:shadow-none md:ring-0 ${
+                    className={`group flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 md:flex-col md:items-start md:justify-start md:gap-0 md:bg-transparent md:px-2 md:pt-0.5 md:text-start md:shadow-none md:ring-0 ${
                       isLast ? "md:pb-1" : "md:pb-6"
                     } ${
                       isCurrent
@@ -856,12 +927,12 @@ export default function CreateHandoverModal({
 
       {/* Live Package Preview Card (Desktop rail footer) */}
       <div className="mt-6 hidden rounded-xl border border-gray-200/90 bg-white p-3.5 shadow-theme-xs md:block dark:border-gray-800 dark:bg-gray-950/75">
-        <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500">
+        <p className="text-[10px] font-semibold tracking-wider text-gray-600 uppercase dark:text-gray-400">
           {tw("livePreviewEyebrow")}
         </p>
         <dl className="mt-2.5 space-y-2.5 text-xs">
           <div>
-            <dt className="text-[11px] text-gray-500 dark:text-gray-400">
+            <dt className="text-[11px] text-gray-600 dark:text-gray-400">
               {tw("summaryFlow")}
             </dt>
             <dd className="mt-0.5 flex flex-wrap items-center gap-1 font-medium text-gray-900 dark:text-white">
@@ -869,14 +940,14 @@ export default function CreateHandoverModal({
                 {selectedDepartingMember?.fullName ?? tw("livePreviewPendingA")}
               </span>
               <ArrowRightIcon
-                className="size-3 shrink-0 text-gray-400 rtl:rotate-180"
+                className="size-3 shrink-0 text-gray-500 rtl:rotate-180 dark:text-gray-400"
                 aria-hidden="true"
               />
               <span
                 className={
                   selectedSuccessorOption
                     ? "truncate text-gray-900 dark:text-white"
-                    : "truncate font-normal text-gray-400 dark:text-gray-500"
+                    : "truncate font-normal text-gray-600 dark:text-gray-400"
                 }
               >
                 {selectedSuccessorOption?.fullName ?? tw("livePreviewPendingB")}
@@ -925,7 +996,7 @@ export default function CreateHandoverModal({
           <span>{activeAlertMessage}</span>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Left: Back (Steps 2-3) or Cancel (Step 1) */}
         <div className="flex items-center gap-2">
           {wizardStep > 1 && !pendingBundle ? (
@@ -933,6 +1004,7 @@ export default function CreateHandoverModal({
               type="button"
               variant="outline"
               size="sm"
+              className="!px-3 !py-2"
               startIcon={
                 <ChevronLeftIcon className="size-3.5 rtl:rotate-180" />
               }
@@ -950,6 +1022,7 @@ export default function CreateHandoverModal({
               type="button"
               variant="outline"
               size="sm"
+              className="!px-3 !py-2"
               onClick={handleClose}
               disabled={isSubmitting}
             >
@@ -969,7 +1042,7 @@ export default function CreateHandoverModal({
             return (
               <span
                 key={item.step}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-colors ${
                   isCurrent
                     ? "w-8 bg-brand-600 dark:bg-brand-400"
                     : isComplete
@@ -982,12 +1055,13 @@ export default function CreateHandoverModal({
         </div>
 
         {/* Right: Optional Cancel (on Steps 2-3) + Primary Next / Create CTA */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {(wizardStep > 1 || Boolean(pendingBundle)) && (
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className={pendingBundle ? "!px-3 !py-2" : "hidden !px-3 !py-2 sm:inline-flex"}
               onClick={handleClose}
               disabled={isSubmitting}
             >
@@ -999,10 +1073,12 @@ export default function CreateHandoverModal({
               type="button"
               variant="primary"
               size="sm"
+              className="!px-3.5 !py-2"
               endIcon={<ArrowRightIcon className="size-3.5 rtl:rotate-180" />}
               onClick={handleNextStep}
               disabled={
-                wizardStep === 1 && Boolean(departingUserId) && !previewReady
+                Boolean(activeDuplicateHandover) ||
+                (wizardStep === 1 && Boolean(departingUserId) && !previewReady)
               }
             >
               {tw("continueCta")}
@@ -1013,9 +1089,11 @@ export default function CreateHandoverModal({
               form="handover-create-form"
               variant="primary"
               size="sm"
+              className="!px-3.5 !py-2"
               isLoading={isSubmitting}
               disabled={
-                Boolean(departingUserId) && !pendingBundle && !previewReady
+                Boolean(activeDuplicateHandover) ||
+                (Boolean(departingUserId) && !pendingBundle && !previewReady)
               }
             >
               {addProjectMemberMutation.isPending
@@ -1075,7 +1153,7 @@ export default function CreateHandoverModal({
                     className="text-sm font-semibold text-gray-900 dark:text-white"
                   >
                     {t("departingLabel")}{" "}
-                    <span className="text-error-600">*</span>
+                    <span className="text-error-600 dark:text-error-400">*</span>
                   </label>
                   <span className="text-xs">
                     {selectedDepartingMember?.status === "INACTIVE" ? (
@@ -1083,11 +1161,11 @@ export default function CreateHandoverModal({
                         {t("departingSelectedDepartedHint")}
                       </span>
                     ) : selectedDepartingMember ? (
-                      <span className="text-gray-500 dark:text-gray-400">
+                      <span className="text-gray-600 dark:text-gray-400">
                         {t("departingSelectedActiveHint")}
                       </span>
                     ) : (
-                      <span className="text-gray-400 dark:text-gray-500">
+                      <span className="text-gray-600 dark:text-gray-400">
                         {t("departingRoleHint")}
                       </span>
                     )}
@@ -1125,10 +1203,39 @@ export default function CreateHandoverModal({
                   />
                 )}
 
-                {/* Compact Live Discovery Feedback */}
+                {/* Compact Live Discovery Feedback or Duplicate OPEN Handover Guard */}
                 {departingUserId && (
                   <div className="mt-2.5">
-                    {isPreviewLoading ? (
+                    {activeDuplicateHandover ? (
+                      <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2.5 text-xs text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-2">
+                          <AlertIcon
+                            className="mt-0.5 size-4 shrink-0 text-warning-700 dark:text-warning-400"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {t("duplicateOpenHandoverNotice", {
+                              title: activeDuplicateHandover.title,
+                            })}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const existingId = activeDuplicateHandover.id;
+                            setConflictHandover(null);
+                            onCreated(existingId);
+                          }}
+                        >
+                          {t("openExistingHandoverCta")}
+                        </Button>
+                      </div>
+                    ) : isPreviewLoading ? (
                       <p
                         role="status"
                         className="rounded-lg bg-white px-3 py-2 text-xs text-gray-600 ring-1 ring-gray-200/80 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700"
@@ -1146,9 +1253,7 @@ export default function CreateHandoverModal({
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            setPreviewError(false);
-                            setIsPreviewLoading(true);
-                            setPreviewAttempt((attempt) => attempt + 1);
+                            void departingPreviewQuery.refetch();
                           }}
                         >
                           {t5("retryPreview")}
@@ -1179,14 +1284,15 @@ export default function CreateHandoverModal({
                     htmlFor="handover-create-title"
                     className="text-sm font-medium text-gray-800 dark:text-gray-200"
                   >
-                    {t("titleLabel")} <span className="text-error-600">*</span>
+                    {t("titleLabel")}{" "}
+                    <span className="text-error-600 dark:text-error-400">*</span>
                   </label>
                   <span
                     aria-live="polite"
                     className={`text-xs tabular-nums ${
                       title.trim().length > 180
-                        ? "font-medium text-warning-600 dark:text-warning-400"
-                        : "text-gray-400 dark:text-gray-500"
+                        ? "font-medium text-warning-700 dark:text-warning-400"
+                        : "text-gray-600 dark:text-gray-400"
                     }`}
                   >
                     {t("charCount", { count: String(title.length) })}
@@ -1208,7 +1314,7 @@ export default function CreateHandoverModal({
                   placeholder={t("titlePlaceholder")}
                   maxLength={200}
                   aria-invalid={invalidField === "title" || undefined}
-                  className={`mt-1.5 min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-theme-xs transition-all placeholder:text-gray-400 focus:outline-none dark:bg-gray-800/90 dark:text-white dark:placeholder:text-gray-500 ${
+                  className={`mt-1.5 min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-theme-xs transition-colors placeholder:text-gray-500 focus:outline-none dark:bg-gray-800/90 dark:text-white dark:placeholder:text-gray-400 ${
                     invalidField === "title"
                       ? "border-error-400 focus:border-error-500 focus:ring-3 focus:ring-error-500/15 dark:border-error-500/70"
                       : "border-gray-300 hover:border-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 dark:border-gray-700 dark:hover:border-gray-600"
@@ -1224,7 +1330,7 @@ export default function CreateHandoverModal({
                     className="text-sm font-medium text-gray-800 dark:text-gray-200"
                   >
                     {t("targetDateLabel")}{" "}
-                    <span className="text-error-600">*</span>
+                    <span className="text-error-600 dark:text-error-400">*</span>
                   </label>
                   <div className="flex flex-wrap items-center gap-1">
                     {PRESET_OFFSETS.map((days) => {
@@ -1371,7 +1477,7 @@ export default function CreateHandoverModal({
                       return (
                         <div
                           key={proj.projectId}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs tabular-nums ${
+                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs tabular-nums ${
                             isCurrent
                               ? "border-brand-300 bg-brand-50/70 font-semibold text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-200"
                               : "border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
@@ -1380,7 +1486,12 @@ export default function CreateHandoverModal({
                           <span>
                             [{proj.key}] {proj.name}
                           </span>
-                          <span className="text-gray-400">·</span>
+                          <span
+                            aria-hidden="true"
+                            className="text-gray-500 dark:text-gray-400"
+                          >
+                            ·
+                          </span>
                           <span>
                             {t5("relatedTaskCount", {
                               count: proj.unfinishedTaskCount,
@@ -1636,7 +1747,7 @@ export default function CreateHandoverModal({
                       className="text-sm font-medium text-gray-800 dark:text-gray-200"
                     >
                       {t("coordinatorLabel")}{" "}
-                      <span className="text-error-600">*</span>
+                      <span className="text-error-600 dark:text-error-400">*</span>
                     </label>
                     <span className="text-xs">
                       {isVerifiedLeaderSelected ? (
@@ -1648,7 +1759,7 @@ export default function CreateHandoverModal({
                           {t("verifiedLeaderHint")}
                         </span>
                       ) : (
-                        <span className="text-gray-400 dark:text-gray-500">
+                        <span className="text-gray-600 dark:text-gray-400">
                           {t("coordinatorRoleHint")}
                         </span>
                       )}

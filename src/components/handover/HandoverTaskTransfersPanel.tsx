@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
+import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
 import { AlertIcon, TaskIcon } from "@/icons";
 import { fetchProjectTasks, taskKeys } from "@/lib/queries/tasks/useTasks";
 import type {
@@ -35,6 +36,7 @@ export default function HandoverTaskTransfersPanel({
   capabilities: readonly HandoverCapability[];
 }) {
   const t = useTranslations("handover.transfers");
+  const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const canTransfer =
@@ -105,11 +107,7 @@ export default function HandoverTaskTransfersPanel({
       );
 
     if (payloadTasks.length === 0) {
-      setLocalError(
-        localeCode === "vi"
-          ? "Vui lòng chọn ít nhất một công việc để chuyển giao."
-          : "Select at least one task to transfer.",
-      );
+      setLocalError(t("validationSelectTask"));
       return;
     }
 
@@ -125,12 +123,7 @@ export default function HandoverTaskTransfersPanel({
       setSelectedTaskIds([]);
     } catch (err) {
       setLocalError(
-        extractHandoverErrorMessage(
-          err,
-          localeCode === "vi"
-            ? "Không thể gửi lệnh chuyển giao công việc."
-            : "Could not dispatch task transfer.",
-        ),
+        extractHandoverErrorMessage(err, t("dispatchErrorFallback")),
       );
     }
   };
@@ -215,7 +208,7 @@ export default function HandoverTaskTransfersPanel({
                         <div className="flex items-center gap-1.5 font-semibold text-gray-900 dark:text-white">
                           <TaskIcon className="h-3.5 w-3.5 shrink-0 text-brand-500" />
                           <span className="tabular-nums">{task.key}</span>
-                          <span>·</span>
+                          <span aria-hidden="true">·</span>
                           <span className="truncate">{task.title}</span>
                         </div>
                         <p className="mt-0.5 tabular-nums text-gray-500 dark:text-gray-400">
@@ -250,8 +243,42 @@ export default function HandoverTaskTransfersPanel({
           {t("historyTitle")}
         </h2>
 
+        {transfersQuery.isError && transfersQuery.data && (
+          <div className="mt-4">
+            <BackgroundRefreshError
+              retryLabel={tHandover("retry")}
+              onRetry={() => void transfersQuery.refetch()}
+            >
+              {t("loadErrorBody")}
+            </BackgroundRefreshError>
+          </div>
+        )}
+
         {transfersQuery.isPending ? (
           <div className="mt-4 h-24 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+        ) : transfersQuery.isError && !transfersQuery.data ? (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-error-200 bg-error-50/70 p-4 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+          >
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <AlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                {extractHandoverErrorMessage(
+                  transfersQuery.error,
+                  t("loadErrorBody"),
+                )}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void transfersQuery.refetch()}
+            >
+              {tHandover("retry")}
+            </Button>
+          </div>
         ) : transfers.length === 0 ? (
           <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
             {t("emptyHistory")}
@@ -274,13 +301,16 @@ export default function HandoverTaskTransfersPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
                       <span className="font-mono font-semibold text-gray-800 dark:text-gray-200">
-                        {localeCode === "vi" ? "Đợt" : "Batch"}{" "}
-                        {formatShortId(tr.id)}
+                        {t("batchLabel", { id: formatShortId(tr.id) })}
                       </span>
-                      <span className="text-gray-400">·</span>
+                      <span
+                        className="text-gray-500 dark:text-gray-400"
+                        aria-hidden="true"
+                      >
+                        ·
+                      </span>
                       <span className="text-gray-500 dark:text-gray-400">
-                        {localeCode === "vi" ? "Chu kỳ" : "Epoch"} #
-                        {tr.assignmentVersion}
+                        {t("epochLabel", { epoch: String(tr.assignmentVersion) })}
                       </span>
                       <Badge color={transferBadgeColor(tr.state)} size="sm">
                         {t(`state_${tr.state}`)}
@@ -305,7 +335,7 @@ export default function HandoverTaskTransfersPanel({
                             setLocalError(
                               extractHandoverErrorMessage(
                                 err,
-                                "Reconciliation failed.",
+                                t("reconcileErrorFallback"),
                               ),
                             );
                           }
@@ -328,7 +358,9 @@ export default function HandoverTaskTransfersPanel({
                             <span className="font-semibold text-gray-900 dark:text-white">
                               {taskMeta
                                 ? `${taskMeta.key} · ${taskMeta.title}`
-                                : `Task ${formatShortId(child.taskId)}`}
+                                : t("taskFallbackLabel", {
+                                    id: formatShortId(child.taskId),
+                                  })}
                             </span>
                             <span className="ms-2 tabular-nums text-gray-500 dark:text-gray-400">
                               {t("expectedVer", {
@@ -354,7 +386,9 @@ export default function HandoverTaskTransfersPanel({
                               color={transferBadgeColor(child.state)}
                               size="sm"
                             >
-                              {child.state}
+                              {t.has(`state_${child.state}`)
+                                ? t(`state_${child.state}`)
+                                : child.state}
                             </Badge>
                           </div>
                         </div>

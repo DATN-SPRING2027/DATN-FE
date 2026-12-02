@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
   render,
@@ -23,8 +24,10 @@ import {
 } from "@/lib/queries/handovers/useHandovers";
 import {
   autoBundleHandover,
+  listHandovers,
   previewDepartingMember,
   setHandoverCoordinator,
+  setHandoverSuccessor,
   updateHandoverMetadata,
 } from "@/lib/queries/handovers/handover.service";
 import type { HandoverSummaryDto } from "@/lib/queries/handovers/handover.types";
@@ -65,10 +68,15 @@ vi.mock("@/lib/queries/projects/useProjectSettings", () => ({
     isPending: false,
   }),
 }));
-vi.mock("@/lib/queries/handovers/useHandovers", () => ({
-  useHandoversQuery: vi.fn(),
-  useCreateHandoverMutation: vi.fn(),
-}));
+vi.mock("@/lib/queries/handovers/useHandovers", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/queries/handovers/useHandovers")>();
+  return {
+    ...actual,
+    useHandoversQuery: vi.fn(),
+    useCreateHandoverMutation: vi.fn(),
+  };
+});
 vi.mock("@/lib/queries/handovers/handover.service", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -76,7 +84,9 @@ vi.mock("@/lib/queries/handovers/handover.service", async (importOriginal) => {
     >();
   return {
     ...actual,
+    listHandovers: vi.fn(),
     setHandoverCoordinator: vi.fn(),
+    setHandoverSuccessor: vi.fn(),
     previewDepartingMember: vi.fn(),
     autoBundleHandover: vi.fn(),
     updateHandoverMetadata: vi.fn(),
@@ -120,11 +130,30 @@ function makeSummary(
 }
 
 function renderWorkspace() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <HandoverListWorkspace projectId={PROJECT_ID} />
-    </NextIntlClientProvider>,
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverListWorkspace projectId={PROJECT_ID} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
+  return {
+    ...result,
+    rerenderWorkspace: () =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="en" messages={messages}>
+            <HandoverListWorkspace projectId={PROJECT_ID} />
+          </NextIntlClientProvider>
+        </QueryClientProvider>,
+      ),
+  };
 }
 
 describe("HandoverListWorkspace", () => {
@@ -298,12 +327,18 @@ describe("HandoverListWorkspace", () => {
   });
 
   it("clears a setup error before showing validation for the next submission", async () => {
-    mockedHandovers.mockReturnValue({
-      data: { data: [makeSummary()], nextCursor: null },
+    const createMock = vi.fn().mockResolvedValueOnce({
+      data: { handoverId: "69e923c77859fd1c702d4d77" },
+    });
+    mockedCreateMutation.mockReturnValue({
+      mutateAsync: createMock,
+      reset: vi.fn(),
       isPending: false,
       isError: false,
     } as never);
-    vi.mocked(updateHandoverMetadata).mockRejectedValue(undefined);
+    vi.mocked(autoBundleHandover).mockRejectedValueOnce(
+      new ApiError(422, "INVALID_SELECTION", "Temporary setup failure"),
+    );
     renderWorkspace();
     fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
     fireEvent.change(screen.getByLabelText(/handover title/i), {
@@ -323,9 +358,7 @@ describe("HandoverListWorkspace", () => {
     const submit = screen.getByRole("button", { name: /create handover/i });
     fireEvent.click(submit);
     expect(
-      await screen.findAllByText(
-        "Could not prepare the handover package. Check the details and try again.",
-      ),
+      await screen.findAllByText(/Temporary setup failure/),
     ).not.toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: /people & date/i }));
@@ -339,9 +372,7 @@ describe("HandoverListWorkspace", () => {
       ),
     ).not.toHaveLength(0);
     expect(
-      screen.queryAllByText(
-        "Could not prepare the handover package. Check the details and try again.",
-      ),
+      screen.queryAllByText(/Temporary setup failure/),
     ).toHaveLength(0);
   });
 
@@ -826,18 +857,27 @@ describe("HandoverListWorkspace", () => {
     });
     fireEvent.click(appointButtons[0]!);
 
-    fireEvent.change(screen.getByLabelText(/handover id/i), {
+    const coordDialog = screen.getByRole("dialog", {
+      name: /appoint \/ update coordinator leader \(d\)/i,
+    });
+    fireEvent.change(within(coordDialog).getByLabelText(/handover id/i), {
       target: { value: "69e923c77859fd1c702d4d99" },
     });
-    fireEvent.change(screen.getByLabelText(/expected version/i), {
+    fireEvent.change(within(coordDialog).getByLabelText(/expected version/i), {
       target: { value: "3" },
     });
-    fireEvent.change(screen.getByLabelText(/coordinator leader \(d\)/i), {
-      target: { value: "69e923c77859fd1c702d4a02" },
-    });
-    fireEvent.change(screen.getByLabelText(/appointment reason/i), {
-      target: { value: "Departing leader stepped down; appointing Minh." },
-    });
+    fireEvent.change(
+      within(coordDialog).getByLabelText(/^coordinator leader \(d\)$/i),
+      {
+        target: { value: "69e923c77859fd1c702d4a02" },
+      },
+    );
+    fireEvent.change(
+      within(coordDialog).getByLabelText(/appointment reason/i),
+      {
+        target: { value: "Departing leader stepped down; appointing Minh." },
+      },
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: /confirm coordinator/i }),
@@ -1110,7 +1150,12 @@ describe("HandoverListWorkspace", () => {
       ),
     ).toBe(false);
 
-    const leaderSelect = screen.getByLabelText(/coordinator leader \(d\)/i);
+    const coordDialog = screen.getByRole("dialog", {
+      name: /appoint \/ update coordinator leader \(d\)/i,
+    });
+    const leaderSelect = within(coordDialog).getByLabelText(
+      /^coordinator leader \(d\)$/i,
+    );
     const options = within(leaderSelect).getAllByRole("option");
     const optionLabels = options.map((opt) => opt.textContent ?? "");
     expect(optionLabels.some((label) => /leader minh/i.test(label))).toBe(true);
@@ -1161,7 +1206,7 @@ describe("HandoverListWorkspace", () => {
       refetch: vi.fn(),
     } as never);
 
-    const { rerender } = renderWorkspace();
+    const { rerenderWorkspace } = renderWorkspace();
     const searchInput = screen.getByRole("searchbox");
     searchInput.focus();
     expect(document.activeElement).toBe(searchInput);
@@ -1177,11 +1222,7 @@ describe("HandoverListWorkspace", () => {
       refetch: vi.fn(),
     } as never);
 
-    rerender(
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <HandoverListWorkspace projectId={PROJECT_ID} />
-      </NextIntlClientProvider>,
-    );
+    rerenderWorkspace();
 
     expect(screen.getByRole("searchbox")).toBe(searchInput);
     expect(document.activeElement).toBe(searchInput);
@@ -1351,5 +1392,291 @@ describe("HandoverListWorkspace", () => {
     expect(
       within(verticalNav).getByRole("button", { name: /review scope/i }),
     ).toHaveAttribute("aria-current", "step");
+  });
+
+  it("blocks creating a duplicate OPEN handover for the same departing member, never silently overwrites it, and navigates via Open existing handover CTA", async () => {
+    const existing = makeSummary({
+      id: "69e923c77859fd1c702d4d88",
+      departingUserId: "69e923c77859fd1c702d4a01",
+      title: "Existing Auth Handover",
+      status: "OPEN",
+    });
+    mockedHandovers.mockReturnValue({
+      data: { data: [existing], nextCursor: null },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderWorkspace();
+    fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
+    const dialog = screen.getByRole("dialog", {
+      name: /create knowledge handover/i,
+    });
+
+    fireEvent.click(
+      within(dialog).getByRole("combobox", { name: /departing member \(a\)/i }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByRole("option", {
+        name: /an nguyen/i,
+      }),
+    );
+
+    const alert = within(dialog).getByRole("alert");
+    expect(alert).toHaveTextContent(/existing auth handover/i);
+    expect(
+      within(dialog).getByRole("button", { name: /continue/i }),
+    ).toBeDisabled();
+    expect(updateHandoverMetadata).not.toHaveBeenCalled();
+    expect(autoBundleHandover).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /open existing handover/i }),
+    );
+    expect(pushMock).toHaveBeenCalledWith(
+      `/projects/${PROJECT_ID}/handover/${existing.id}`,
+    );
+  });
+
+  it("synchronizes List progress column across Steps 1, 2, 3, and 4 using additive handover.progress", () => {
+    mockedHandovers.mockReturnValue({
+      data: {
+        data: [
+          makeSummary({
+            id: "ho-step-1",
+            title: "Draft Package Handover",
+            publishedRevisionId: null,
+            progress: {
+              step: 1,
+              packageAccepted: false,
+              selectedTaskCount: 2,
+              verifiedTaskCount: 0,
+            },
+          }),
+          makeSummary({
+            id: "ho-step-2",
+            title: "Awaiting Receipt Handover",
+            publishedRevisionId: "rev-2",
+            progress: {
+              step: 2,
+              packageAccepted: false,
+              selectedTaskCount: 2,
+              verifiedTaskCount: 0,
+            },
+          }),
+          makeSummary({
+            id: "ho-step-3",
+            title: "Task Transfer Handover",
+            publishedRevisionId: "rev-3",
+            progress: {
+              step: 3,
+              packageAccepted: true,
+              selectedTaskCount: 2,
+              verifiedTaskCount: 1,
+            },
+          }),
+          makeSummary({
+            id: "ho-step-4-ready",
+            title: "Zero Task Ready Handover",
+            publishedRevisionId: "rev-4",
+            progress: {
+              step: 4,
+              packageAccepted: true,
+              selectedTaskCount: 0,
+              verifiedTaskCount: 0,
+            },
+          }),
+        ],
+        nextCursor: null,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderWorkspace();
+    expect(
+      screen.getAllByText("Step 1/4 · Publish package").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Step 2/4 · Confirm receipt").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Step 3/4 · Transfer tasks").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Step 4/4 · Ready to complete").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("exposes aria-pressed on participant view tabs and fails closed without showing stale rows when refresh returns 403", () => {
+    mockedHandovers.mockReturnValue({
+      data: {
+        data: [makeSummary({ title: "Sensitive Project Handover" })],
+        nextCursor: null,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { rerenderWorkspace } = renderWorkspace();
+    const allBtn = screen.getByRole("button", { name: "All handovers" });
+    const myBtn = screen.getByRole("button", { name: "My handovers" });
+    expect(allBtn).toHaveAttribute("aria-pressed", "true");
+    expect(myBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(myBtn);
+    expect(myBtn).toHaveAttribute("aria-pressed", "true");
+    expect(allBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Background refresh fails with 403 while stale data is still cached -> must fail closed!
+    mockedHandovers.mockReturnValue({
+      data: {
+        data: [makeSummary({ title: "Sensitive Project Handover" })],
+        nextCursor: null,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(403, "FORBIDDEN", "Access revoked"),
+      refetch: vi.fn(),
+    } as never);
+
+    rerenderWorkspace();
+    expect(
+      screen.queryByText("Sensitive Project Handover"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: /handover views/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /access restricted/i }),
+    ).toBeVisible();
+  });
+
+  it("clears stale title validation error immediately when selecting a departing member auto-fills a valid title", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
+    const dialog = screen.getByRole("dialog", {
+      name: /create knowledge handover/i,
+    });
+
+    // Click Continue with empty title -> triggers title validation error
+    fireEvent.click(within(dialog).getByRole("button", { name: /continue/i }));
+    expect(
+      within(dialog).getByText(
+        /enter a handover title between 3 and 200 characters/i,
+      ),
+    ).toBeVisible();
+    expect(within(dialog).getByLabelText(/handover title/i)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+
+    // Select departing member -> auto-fills title and clears stale invalid state
+    fireEvent.click(
+      within(dialog).getByRole("combobox", { name: /departing member \(a\)/i }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByRole("option", {
+        name: /an nguyen/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByLabelText(/handover title/i),
+      ).not.toHaveAttribute("aria-invalid", "true");
+    });
+    expect(
+      within(dialog).queryByText(
+        /enter a handover title between 3 and 200 characters/i,
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("handles server 409 OPEN_HANDOVER_ALREADY_EXISTS without mutating or overwriting the existing handover and links to it", async () => {
+    const existingServerHandover = makeSummary({
+      id: "69e923c77859fd1c702d4d99",
+      departingUserId: "69e923c77859fd1c702d4a01",
+      title: "Unlisted Open Handover From Server",
+      status: "OPEN",
+    });
+
+    vi.mocked(useCreateHandoverMutation).mockReturnValue({
+      mutateAsync: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiError(
+            409,
+            "OPEN_HANDOVER_ALREADY_EXISTS",
+            "An open handover already exists for this departing member.",
+          ),
+        ),
+      isPending: false,
+      isError: false,
+      error: null,
+      reset: vi.fn(),
+    } as never);
+    vi.mocked(listHandovers).mockResolvedValueOnce({
+      data: [existingServerHandover],
+      nextCursor: null,
+    });
+
+    renderWorkspace();
+    fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
+    const dialog = screen.getByRole("dialog", {
+      name: /create knowledge handover/i,
+    });
+
+    // Step 1 -> select departing member (not present in client existingOpenHandovers)
+    fireEvent.click(
+      within(dialog).getByRole("combobox", { name: /departing member \(a\)/i }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByRole("option", {
+        name: /an nguyen/i,
+      }),
+    );
+
+    const continueBtn = within(dialog).getByRole("button", {
+      name: /continue/i,
+    });
+    await waitFor(() => expect(continueBtn).toBeEnabled());
+    fireEvent.click(continueBtn);
+
+    // Step 2 -> Step 3 -> Submit
+    fireEvent.click(within(dialog).getByRole("button", { name: /continue/i }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /create handover/i }),
+    );
+
+    // Server 409 -> returns to Step 1 with conflict alert + Open existing handover CTA, ZERO silent overwrite calls
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: /open existing handover/i }),
+      ).toBeVisible();
+    });
+    expect(
+      within(dialog).getAllByText(/unlisted open handover from server/i).length,
+    ).toBeGreaterThan(0);
+    expect(updateHandoverMetadata).not.toHaveBeenCalled();
+    expect(setHandoverSuccessor).not.toHaveBeenCalled();
+    expect(autoBundleHandover).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /open existing handover/i }),
+    );
+    expect(pushMock).toHaveBeenCalledWith(
+      `/projects/${PROJECT_ID}/handover/${existingServerHandover.id}`,
+    );
   });
 });

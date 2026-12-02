@@ -113,6 +113,13 @@ export default function HandoverParticipantWorkspace({
   const localeCode = common("localeCode");
   const [noteTask, setNoteTask] = useState<ParticipantTask | null>(null);
   const isSuccessor = view.role === "SUCCESSOR";
+  const showQaPanel =
+    isSuccessor && published && handover.status !== "CANCELLED";
+  const sourceTitles: Record<string, string> = {};
+  for (const src of view.sources) {
+    sourceTitles[`${src.kind}:${src.id}`] = src.title;
+    sourceTitles[src.id] = src.title;
+  }
   const hasOnlyTaskNoteSources = qaSourceScope
     ? qaSourceScope.officialReadableCount === 0 &&
       qaSourceScope.taskNoteReadableCount > 0
@@ -137,7 +144,7 @@ export default function HandoverParticipantWorkspace({
   const listHref = `/projects/${encodeURIComponent(projectId)}/handover`;
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-4 pb-28">
       <header className={surface}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -184,7 +191,7 @@ export default function HandoverParticipantWorkspace({
                   ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
                   : published
                     ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                    : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
               }`}
             >
               {view.packageAccepted && (
@@ -195,7 +202,13 @@ export default function HandoverParticipantWorkspace({
           </div>
         )}
       </header>
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div
+        className={
+          showQaPanel
+            ? "grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+            : "min-w-0 space-y-4"
+        }
+      >
         <div className="min-w-0 space-y-4">
           <section className={surface}>
             <h2 className={heading}>
@@ -310,11 +323,12 @@ export default function HandoverParticipantWorkspace({
             </details>
           )}
         </div>
-        {isSuccessor && published && (
+        {showQaPanel && (
           <div className="min-w-0">
             <HandoverQaPanel
               projectId={projectId}
               handover={handover}
+              sourceTitles={sourceTitles}
               hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             />
           </div>

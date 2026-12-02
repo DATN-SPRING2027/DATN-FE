@@ -465,4 +465,55 @@ describe("BFF AI Chat SSE streaming", () => {
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+
+  it.each([
+    ["handover/assist", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "assist"]],
+    ["handover/questions", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "questions"]],
+    ["handover/generations", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "generations"]],
+    ["handover/source-proposals", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "source-proposals"]],
+    ["handover/auto-bundle", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "auto-bundle"]],
+    ["handover/jobs/retry", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "jobs", "69e923c77859fd1c702d4f99", "retry"]],
+    ["projects/questions", ["projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "questions"]],
+    ["projects/generations", ["projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "generations"]],
+    ["projects/source-proposals", ["projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "source-proposals"]],
+    ["projects/auto-bundle", ["projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "auto-bundle"]],
+    ["projects/jobs/retry", ["projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "jobs", "69e923c77859fd1c702d4f99", "retry"]],
+  ] as const)(
+    "grants 120s timeout to long-running handover route /%s while standard handover GET uses 30s",
+    async (_label, longRunningPath) => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+      const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await forwardBackendRequest(
+        new NextRequest(
+          `http://localhost:3000/api/backend/${longRunningPath.join("/")}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({}),
+          },
+        ),
+        longRunningPath,
+      );
+      expect(timeoutSpy).toHaveBeenCalledWith(120_000);
+
+      timeoutSpy.mockClear();
+      const listPath = [
+        "handover",
+        "projects",
+        "69e923c77859fd1c702d4c21",
+        "handovers",
+      ];
+      await forwardBackendRequest(
+        new NextRequest(
+          `http://localhost:3000/api/backend/${listPath.join("/")}`,
+          { method: "GET" },
+        ),
+        listPath,
+      );
+      expect(timeoutSpy).toHaveBeenCalledWith(30_000);
+      timeoutSpy.mockRestore();
+    },
+  );
 });

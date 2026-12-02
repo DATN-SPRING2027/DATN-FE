@@ -2,15 +2,18 @@
 
 import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/api-client";
 import {
   acceptHandoverPackage,
   acceptOptionalHandoverGap,
   acknowledgeHandoverItem,
   askHandoverQuestion,
+  autoBundleHandover,
   cancelHandover,
   canonicalizeCommandIntent,
   completeHandover,
   createHandover,
+  formatHandoverEtag,
   generateHandoverDraft,
   generateIdempotencyKey,
   getHandover,
@@ -27,6 +30,8 @@ import {
   previewDepartingMember,
   proposeHandoverSources,
   publishHandoverRevision,
+  quickAcceptHandover,
+  quickTransferHandoverTasks,
   reconcileHandoverTaskTransfer,
   replaceHandoverDraft,
   resolveHandoverFollowUp,
@@ -41,15 +46,19 @@ import {
 import type {
   AcceptRequestDto,
   AcknowledgeRequestDto,
+  AutoBundleHandoverDto,
   CancelRequestDto,
   CompleteRequestDto,
   CreateHandoverDto,
   DraftRequestDto,
   GenerateRequestDto,
+  HandoverResource,
   JobDto,
   OptionalExceptionDto,
   PublishRequestDto,
   QuestionRequestDto,
+  QuickAcceptHandoverDto,
+  QuickTransferTasksDto,
   ReconcileTransferDto,
   ResolveFollowUpDto,
   RetryJobDto,
@@ -794,36 +803,77 @@ export function useDepartingMemberPreviewQuery(
   });
 }
 
+function isDefinitiveClientMutationError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![408, 425, 429].includes(error.status)
+  );
+}
+
 export function useAutoBundleHandoverMutation(
   projectId: string,
   handoverId: string,
 ) {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateHandoverScope(projectId);
   const { getOrCreateKey, clearKey } = useCommandIdempotencyKey();
   return useMutation({
-    mutationFn: async (vars: {
+    mutationFn: (vars: {
       etag: string;
-      input?: import("./handover.types").AutoBundleHandoverDto;
+      input?: AutoBundleHandoverDto;
       overrideHandoverId?: string;
+      idempotencyKey?: string;
     }) => {
       const targetId = vars.overrideHandoverId ?? handoverId;
-      const { autoBundleHandover } = await import("./handover.service");
+      const key =
+        vars.idempotencyKey ??
+        getOrCreateKey({
+          op: "autoBundle",
+          projectId,
+          handoverId: targetId,
+          input: vars.input ?? {},
+          etag: vars.etag,
+        });
       return autoBundleHandover(
         projectId,
         targetId,
         vars.etag,
         vars.input ?? {},
-        getOrCreateKey({
-          op: "autoBundle",
-          projectId,
-          handoverId: targetId,
-          vars,
-        }),
+        key,
       );
     },
-    onSuccess: async () => {
+    onError: (error) => {
+      if (isDefinitiveClientMutationError(error)) {
+        clearKey();
+      }
+    },
+    onSuccess: async (result, vars) => {
       clearKey();
-      await invalidate();
+      const targetId = vars.overrideHandoverId ?? handoverId;
+      if (result.data?.handover) {
+        const resource: HandoverResource = {
+          detail: result.data,
+          etag:
+            result.etag ??
+            formatHandoverEtag(
+              result.data.handover.id,
+              result.data.handover.version,
+            ),
+        };
+        queryClient.setQueryData(
+          handoverKeys.detail(projectId, targetId),
+          resource,
+        );
+        await queryClient.invalidateQueries({
+          queryKey: handoverKeys.project(projectId),
+          predicate: (query) =>
+            query.queryKey[2] !== "detail" || query.queryKey[3] !== targetId,
+        });
+      } else {
+        await invalidate();
+      }
     },
   });
 }
@@ -832,25 +882,61 @@ export function useQuickAcceptHandoverMutation(
   projectId: string,
   handoverId: string,
 ) {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateHandoverScope(projectId);
   const { getOrCreateKey, clearKey } = useCommandIdempotencyKey();
   return useMutation({
-    mutationFn: async (vars: {
+    mutationFn: (vars: {
       etag: string;
-      input?: import("./handover.types").QuickAcceptHandoverDto;
+      input?: QuickAcceptHandoverDto;
+      idempotencyKey?: string;
     }) => {
-      const { quickAcceptHandover } = await import("./handover.service");
+      const key =
+        vars.idempotencyKey ??
+        getOrCreateKey({
+          op: "quickAccept",
+          projectId,
+          handoverId,
+          input: vars.input ?? {},
+          etag: vars.etag,
+        });
       return quickAcceptHandover(
         projectId,
         handoverId,
         vars.etag,
         vars.input ?? {},
-        getOrCreateKey({ op: "quickAccept", projectId, handoverId, vars }),
+        key,
       );
     },
-    onSuccess: async () => {
+    onError: (error) => {
+      if (isDefinitiveClientMutationError(error)) {
+        clearKey();
+      }
+    },
+    onSuccess: async (result) => {
       clearKey();
-      await invalidate();
+      if (result.data?.handover) {
+        const resource: HandoverResource = {
+          detail: result.data,
+          etag:
+            result.etag ??
+            formatHandoverEtag(
+              result.data.handover.id,
+              result.data.handover.version,
+            ),
+        };
+        queryClient.setQueryData(
+          handoverKeys.detail(projectId, handoverId),
+          resource,
+        );
+        await queryClient.invalidateQueries({
+          queryKey: handoverKeys.project(projectId),
+          predicate: (query) =>
+            query.queryKey[2] !== "detail" || query.queryKey[3] !== handoverId,
+        });
+      } else {
+        await invalidate();
+      }
     },
   });
 }
@@ -863,18 +949,32 @@ export function useQuickTransferHandoverTasksMutation(
   const invalidate = useInvalidateHandoverScope(projectId);
   const { getOrCreateKey, clearKey } = useCommandIdempotencyKey();
   return useMutation({
-    mutationFn: async (vars: {
+    mutationFn: (vars: {
       etag: string;
-      input?: import("./handover.types").QuickTransferTasksDto;
+      input?: QuickTransferTasksDto;
+      idempotencyKey?: string;
     }) => {
-      const { quickTransferHandoverTasks } = await import("./handover.service");
+      const key =
+        vars.idempotencyKey ??
+        getOrCreateKey({
+          op: "quickTransfer",
+          projectId,
+          handoverId,
+          input: vars.input ?? {},
+          etag: vars.etag,
+        });
       return quickTransferHandoverTasks(
         projectId,
         handoverId,
         vars.etag,
         vars.input ?? {},
-        getOrCreateKey({ op: "quickTransfer", projectId, handoverId, vars }),
+        key,
       );
+    },
+    onError: (error) => {
+      if (isDefinitiveClientMutationError(error)) {
+        clearKey();
+      }
     },
     onSuccess: async () => {
       clearKey();

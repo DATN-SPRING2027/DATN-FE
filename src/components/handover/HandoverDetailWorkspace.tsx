@@ -16,21 +16,18 @@ import {
 } from "@/lib/queries/projects/useProjectMembers";
 import { useProjectLeadersQuery } from "@/lib/queries/projects/useProjectLeaders";
 import {
+  useAutoBundleHandoverMutation,
   useCancelHandoverMutation,
   useCompleteHandoverMutation,
   useDepartingMemberPreviewQuery,
   useHandoverDetailQuery,
+  useQuickAcceptHandoverMutation,
+  useQuickTransferHandoverTasksMutation,
   useSetHandoverCoordinatorMutation,
   useSetHandoverSuccessorMutation,
   useUpdateHandoverMetadataMutation,
 } from "@/lib/queries/handovers/useHandovers";
-import {
-  autoBundleHandover,
-  formatHandoverEtag,
-  generateIdempotencyKey,
-  quickAcceptHandover,
-  quickTransferHandoverTasks,
-} from "@/lib/queries/handovers/handover.service";
+import { formatHandoverEtag } from "@/lib/queries/handovers/handover.service";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import {
@@ -45,7 +42,6 @@ import {
   ChatIcon,
   CheckCircleIcon,
   CheckLineIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   CloseLineIcon,
   DocsIcon,
@@ -71,14 +67,10 @@ import HandoverQaPanel from "./HandoverQaPanel";
 import HandoverQaDrawer from "./HandoverQaDrawer";
 import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
-import { MarkdownDocumentView } from "@/components/work-notes/MarkdownArtifactStrip";
 import {
   buildOrganizationSuccessorOptions,
-  buildSourceWorkspaceHref,
   ensureProjectMemberBeforeHandover,
   extractHandoverErrorMessage,
-  formatHandoverSourceKind,
-  formatHandoverTaskPriority,
   formatHandoverTaskStatus,
   formatMemberOptionLabel,
   formatUtcDate,
@@ -87,7 +79,6 @@ import {
 } from "./handover-ui.utils";
 
 type DetailTab = "published" | "draft" | "tasks" | "qa" | "followups";
-type ScopeFilter = "ALL" | "TASKS" | "TASK_NOTE" | "PROJECT_DOCUMENT" | "WORK_REPORT";
 
 function computeInitials(name: string): string {
   const clean = name.trim();
@@ -135,6 +126,8 @@ function ParticipantAvatar({
       <img
         src={validUrl}
         alt=""
+        width={36}
+        height={36}
         onError={() => setFailedUrl(validUrl)}
         className="size-9 shrink-0 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700"
       />
@@ -183,24 +176,14 @@ export default function HandoverDetailWorkspace({
   const [selectedStep, setSelectedStep] = useState<1 | 2 | 3 | 4 | null>(null);
   const [isQaDrawerOpen, setIsQaDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab | null>(null);
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("ALL");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  // Quick Action States
-  const [isAutoBundling, setIsAutoBundling] = useState(false);
-  const [isQuickTransferring, setIsQuickTransferring] = useState(false);
-  const [isQuickAccepting, setIsQuickAccepting] = useState(false);
+  // Quick Action Feedback States
   const [quickActionError, setQuickActionError] = useState<string | null>(null);
   const [quickActionSuccess, setQuickActionSuccess] = useState<string | null>(
     null,
   );
-  const [showAllScopeItems, setShowAllScopeItems] = useState(false);
-  const [expandedSummaries, setExpandedSummaries] = useState<
-    Record<string, boolean>
-  >({});
-  const [showPublishedAuditChecklist, setShowPublishedAuditChecklist] =
-    useState(false);
 
   // Lifecycle Modals
   const [modalMode, setModalMode] = useState<
@@ -240,6 +223,7 @@ export default function HandoverDetailWorkspace({
     };
   }, [moreMenuOpen]);
 
+  const detailQuery = useHandoverDetailQuery(projectId, handoverId);
   const projectQuery = useProjectQuery(organizationId, projectId);
   const membersQuery = useProjectMembersQuery(
     organizationId,
@@ -250,7 +234,13 @@ export default function HandoverDetailWorkspace({
     },
     { allPages: true },
   );
-  const leadersQuery = useProjectLeadersQuery(organizationId, projectId);
+  const canInspectLeaders =
+    isOrgManager ||
+    Boolean(detailQuery.data?.detail.capabilities.includes("MANAGE")) ||
+    modalMode === "coordinator";
+  const leadersQuery = useProjectLeadersQuery(organizationId, projectId, {
+    enabled: canInspectLeaders,
+  });
   const candidatesQuery = useProjectMemberCandidatesQuery(
     organizationId,
     projectId,
@@ -261,7 +251,6 @@ export default function HandoverDetailWorkspace({
     organizationId,
     projectId,
   );
-  const detailQuery = useHandoverDetailQuery(projectId, handoverId);
 
   const updateMetaMutation = useUpdateHandoverMetadataMutation(
     projectId,
@@ -277,6 +266,18 @@ export default function HandoverDetailWorkspace({
   );
   const completeMutation = useCompleteHandoverMutation(projectId, handoverId);
   const cancelMutation = useCancelHandoverMutation(projectId, handoverId);
+  const autoBundleMutation = useAutoBundleHandoverMutation(
+    projectId,
+    handoverId,
+  );
+  const quickAcceptMutation = useQuickAcceptHandoverMutation(
+    projectId,
+    handoverId,
+  );
+  const quickTransferMutation = useQuickTransferHandoverTasksMutation(
+    projectId,
+    handoverId,
+  );
 
   const members = useMemo(
     () => membersQuery.data?.data ?? [],
@@ -402,7 +403,7 @@ export default function HandoverDetailWorkspace({
   const participantView = detailResource?.detail.participantView;
   const useParticipantView = Boolean(participantView && (!canManage || preferParticipant));
 
-  // Shared React Query departing member scope (deduplicated & cached across views)
+  // Gate live departing-member preview strictly to pre-publish state so post-publish views stay pinned to immutable snapshot
   const departingPreviewQuery = useDepartingMemberPreviewQuery(
     projectId,
     handover?.departingUserId,
@@ -410,10 +411,11 @@ export default function HandoverDetailWorkspace({
       enabled:
         canManage &&
         !useParticipantView &&
+        !publishedRevision &&
         /^[a-f0-9]{24}$/i.test(projectId),
     },
   );
-  const previewData = departingPreviewQuery.data ?? null;
+  const legacyPreviewSources = departingPreviewQuery.data?.sources ?? [];
 
   const {
     options: successorOptions,
@@ -513,63 +515,44 @@ export default function HandoverDetailWorkspace({
     };
   }, [capabilities, currentUserId, handover, isOrgManager, t]);
 
-  const pendingQuickCommands = useRef(new Map<string, { etag: string; key: string }>());
-  async function runQuickCommand<T>(
-    operation: string,
-    command: (targetEtag: string, key: string) => Promise<T>,
-  ): Promise<T> {
-    const intent = pendingQuickCommands.current.get(operation) ?? {
-      etag: etag || formatHandoverEtag(handover!.id, handover!.version),
-      key: generateIdempotencyKey(),
-    };
-    pendingQuickCommands.current.set(operation, intent);
-    try {
-      const result = await command(intent.etag, intent.key);
-      pendingQuickCommands.current.delete(operation);
-      return result;
-    } catch (error) {
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-        pendingQuickCommands.current.delete(operation);
-      }
-      throw error;
-    }
-  }
+  const isAutoBundling = autoBundleMutation.isPending;
+  const isQuickTransferring = quickTransferMutation.isPending;
+  const isQuickAccepting = quickAcceptMutation.isPending;
 
   const handleAutoBundleNow = async () => {
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsAutoBundling(true);
     try {
-      await runQuickCommand("bundle", (targetEtag, key) =>
-        autoBundleHandover(projectId, handover.id, targetEtag, {}, key),
-      );
+      await autoBundleMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       setQuickActionSuccess(t5("autoBundleSuccessBanner"));
       setActiveTab("published");
       setSelectedStep(2);
-      await detailQuery.refetch?.();
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not auto-bundle handover."),
+        extractHandoverErrorMessage(err, t("detail.autoBundleErrorFallback")),
       );
-    } finally {
-      setIsAutoBundling(false);
     }
   };
 
-  const handleQuickTransferNow = async ( successorDisplayName: string ) => {
+  const handleQuickTransferNow = async (successorDisplayName: string) => {
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsQuickTransferring(true);
     try {
-      const res = await runQuickCommand("transfer", (targetEtag, key) =>
-        quickTransferHandoverTasks(projectId, handover.id, targetEtag, {}, key),
-      );
+      const res = await quickTransferMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       const committedCount = res.data.tasks.filter(
         (task) => task.state === "CONFIRMED",
       ).length;
-      const alreadyAssigned = res.data.tasks.filter((task) => task.disposition === "ALREADY_ASSIGNED").length;
+      const alreadyAssigned = res.data.tasks.filter(
+        (task) => task.disposition === "ALREADY_ASSIGNED",
+      ).length;
       if (res.data.state === "CONFIRMED") {
         setQuickActionSuccess(
           res.data.tasks.length === 0
@@ -582,17 +565,16 @@ export default function HandoverDetailWorkspace({
         );
         setSelectedStep(4);
       } else {
-        setQuickActionError(t5("quickTransferIncomplete", {
-          count: res.data.tasks.length - committedCount,
-        }));
+        setQuickActionError(
+          t5("quickTransferIncomplete", {
+            count: res.data.tasks.length - committedCount,
+          }),
+        );
       }
-      await detailQuery.refetch?.();
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not transfer unfinished tasks."),
+        extractHandoverErrorMessage(err, t("detail.quickTransferErrorFallback")),
       );
-    } finally {
-      setIsQuickTransferring(false);
     }
   };
 
@@ -600,20 +582,17 @@ export default function HandoverDetailWorkspace({
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsQuickAccepting(true);
     try {
-      await runQuickCommand("accept", (targetEtag, key) =>
-        quickAcceptHandover(projectId, handover.id, targetEtag, {}, key),
-      );
+      await quickAcceptMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       setQuickActionSuccess(t5("quickAcceptSuccessBanner"));
       setSelectedStep(3);
-      await detailQuery.refetch?.();
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not confirm handover receipt."),
+        extractHandoverErrorMessage(err, t("detail.quickAcceptErrorFallback")),
       );
-    } finally {
-      setIsQuickAccepting(false);
     }
   };
 
@@ -654,9 +633,7 @@ export default function HandoverDetailWorkspace({
   };
 
   const openCompleteModal = () => {
-    setCompleteNote(
-      "Verified all required knowledge items and readiness gates.",
-    );
+    setCompleteNote(t("detail.completeNoteDefault"));
     setModalError(null);
     setMoreMenuOpen(false);
     setModalMode("complete");
@@ -694,7 +671,7 @@ export default function HandoverDetailWorkspace({
             : undefined;
 
   return (
-    <div className="mx-auto max-w-7xl min-w-0 space-y-5">
+    <div className="mx-auto max-w-7xl min-w-0 space-y-5 pb-24">
       {/* Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
         <nav
@@ -723,7 +700,9 @@ export default function HandoverDetailWorkspace({
           </Link>
           <span aria-hidden="true">/</span>
           <span className="max-w-[240px] truncate font-semibold text-gray-900 dark:text-white">
-            {handover?.title ?? handoverId.slice(0, 8)}
+            {!isAccessDenied && handover?.title
+              ? handover.title
+              : handoverId.slice(0, 8)}
           </span>
         </nav>
 
@@ -802,7 +781,10 @@ export default function HandoverDetailWorkspace({
             className="rounded-2xl border border-error-200 bg-error-50/70 p-6 dark:border-error-500/30 dark:bg-error-500/10"
           >
             <div className="flex items-start gap-3">
-              <AlertIcon className="mt-0.5 size-5 text-error-600" />
+              <AlertIcon
+                className="mt-0.5 size-5 text-error-600 dark:text-error-400"
+                aria-hidden="true"
+              />
               <div className="space-y-2">
                 <h1 className="text-base font-semibold text-gray-900 dark:text-white">
                   {t("loadErrorTitle")}
@@ -846,6 +828,7 @@ export default function HandoverDetailWorkspace({
       )}
       {!useParticipantView && detailResource &&
         handover &&
+        !isAccessDenied &&
         (() => {
           const departingMember = membersById.get(handover.departingUserId);
           const coordinatorMember = membersById.get(handover.assignedLeaderId);
@@ -883,37 +866,45 @@ export default function HandoverDetailWorkspace({
                   ? t("detail.dueToday")
                   : t("detail.dueInDays", { days: String(daysRemaining) });
 
-          const previewTasks = previewData?.tasks ?? [];
           const transferScope = detailResource.detail.taskTransfer;
-          const transferCount = transferScope?.selectedCount ?? previewTasks.length;
-          const transferVerifiedCount = transferScope?.verifiedCount ?? 0;
+          const hasExplicitTaskTransferScope =
+            transferScope !== undefined || handover.progress !== undefined;
+          const transferCount =
+            transferScope?.selectedCount ??
+            handover.progress?.selectedTaskCount ??
+            0;
+          const transferVerifiedCount =
+            transferScope?.verifiedCount ??
+            handover.progress?.verifiedTaskCount ??
+            0;
+          const hasBlockingTransfer = (transferScope?.blockingCount ?? 0) > 0;
           const transferComplete = Boolean(
-            transferScope &&
+            hasExplicitTaskTransferScope &&
               transferCount > 0 &&
-              transferVerifiedCount === transferCount,
+              transferVerifiedCount >= transferCount &&
+              !hasBlockingTransfer,
           );
-          const previewSources = previewData?.sources ?? [];
+
+          const pinnedParticipantTasks = participantView?.tasks ?? [];
           const sourceTitleMap: Record<string, string> = {};
-          for (const s of previewSources) {
+          for (const s of participantView?.sources ?? []) {
             sourceTitleMap[`${s.kind}:${s.id}`] = s.title;
             sourceTitleMap[s.id] = s.title;
           }
-          const previewNotes = previewSources.filter(
-            (s) => s.kind === "TASK_NOTE",
-          );
-          const previewDocs = previewSources.filter(
-            (s) => s.kind === "PROJECT_DOCUMENT",
-          );
-          const previewReports = previewSources.filter(
-            (s) => s.kind === "WORK_REPORT",
-          );
 
           const qaSourceScope = detailResource.detail.qaSourceScope;
           const publishedSources = (publishedRevision?.items ?? []).flatMap(
             (item) => (item.access === "AVAILABLE" ? item.sources : []),
           );
+          const uniquePublishedSourceKeys = new Set(
+            publishedSources.map((src) => `${src.kind}:${src.id}:${src.version}`),
+          );
+          const publishedSourceCount = qaSourceScope
+            ? qaSourceScope.officialReadableCount +
+              qaSourceScope.taskNoteReadableCount
+            : uniquePublishedSourceKeys.size;
           const fallbackQaSources =
-            publishedSources.length > 0 ? publishedSources : previewSources;
+            publishedSources.length > 0 ? publishedSources : legacyPreviewSources;
           const hasOnlyTaskNoteSources =
             Boolean(publishedRevision) &&
             (qaSourceScope !== undefined
@@ -930,10 +921,26 @@ export default function HandoverDetailWorkspace({
                     (item) => item.access === "AVAILABLE",
                   ) &&
                   !departingPreviewQuery.isPending &&
-                  previewSources.every((src) => src.kind === "TASK_NOTE"));
+                  legacyPreviewSources.every((src) => src.kind === "TASK_NOTE"));
+
+          const hasQaRoleAccess =
+            !isCoordinatorRecoveryOnly &&
+            (qaSourceScope !== undefined ||
+              capabilities.includes("MANAGE") ||
+              capabilities.includes("RECEIVE") ||
+              Boolean(participantView) ||
+              (Boolean(currentUserId) &&
+                (currentUserId === handover.departingUserId ||
+                  currentUserId === handover.successorUserId)));
+
+          const canUseQa =
+            Boolean(publishedRevision) &&
+            handover.status !== "CANCELLED" &&
+            hasQaRoleAccess;
 
           const packageAcceptedBySuccessor =
             handover.status === "COMPLETED" ||
+            Boolean(handover.progress?.packageAccepted) ||
             Boolean(participantView?.packageAccepted) ||
             capabilities.includes("TRANSFER") ||
             detailResource.detail.canComplete;
@@ -942,11 +949,16 @@ export default function HandoverDetailWorkspace({
             Boolean(publishedRevision) || handover.status === "COMPLETED";
           const step2Done = packageAcceptedBySuccessor;
           const step3NoTasks =
-            (transferScope !== undefined || previewData !== null) &&
-            transferCount === 0;
+            hasExplicitTaskTransferScope &&
+            transferCount === 0 &&
+            !hasBlockingTransfer;
           const step3Done =
             handover.status === "COMPLETED" ||
-            (step2Done && (transferComplete || step3NoTasks));
+            (step2Done &&
+              !hasBlockingTransfer &&
+              (detailResource.detail.canComplete ||
+                transferComplete ||
+                step3NoTasks));
           const step4Done = handover.status === "COMPLETED";
 
           const defaultStep: 1 | 2 | 3 | 4 =
@@ -997,35 +1009,6 @@ export default function HandoverDetailWorkspace({
             setIsAdvancedMode(true);
           };
 
-          const hasPreviewScope = Boolean(
-            previewData &&
-              (previewTasks.length > 0 ||
-                previewSources.length > 0 ||
-                previewData.relatedProjects.length > 0),
-          );
-          const filteredTasks =
-            scopeFilter === "ALL" || scopeFilter === "TASKS"
-              ? previewTasks
-              : [];
-          const filteredSources = previewSources.filter(
-            (src) => scopeFilter === "ALL" || src.kind === scopeFilter,
-          );
-          const totalFilteredCount =
-            filteredTasks.length + filteredSources.length;
-          const visibleTaskLimit = showAllScopeItems
-            ? filteredTasks.length
-            : Math.min(filteredTasks.length, 6);
-          const remainingSlotForSources = showAllScopeItems
-            ? filteredSources.length
-            : Math.max(0, 6 - visibleTaskLimit);
-          const visibleTasks = filteredTasks.slice(0, visibleTaskLimit);
-          const visibleSources = filteredSources.slice(
-            0,
-            remainingSlotForSources,
-          );
-          const hiddenCount =
-            totalFilteredCount - (visibleTasks.length + visibleSources.length);
-
           return (
             <>
               {detailQuery.isError && (
@@ -1072,7 +1055,7 @@ export default function HandoverDetailWorkspace({
                                   version: String(handover.draftVersion),
                                 })}
                           </Badge>
-                          <span className="text-xs text-gray-400 tabular-nums dark:text-gray-500">
+                          <span className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
                             {t("detail.compactVersionMeta", {
                               version: String(handover.version),
                               epoch: String(handover.assignmentVersion),
@@ -1092,7 +1075,7 @@ export default function HandoverDetailWorkspace({
 
                   {/* Clean Action Toolbar */}
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {!isCoordinatorRecoveryOnly && Boolean(publishedRevision) && (
+                    {canUseQa && (
                       <Button
                         type="button"
                         variant={isQaDrawerOpen ? "primary" : "outline"}
@@ -1328,15 +1311,15 @@ export default function HandoverDetailWorkspace({
                   </div>
 
                   {/* Target Date */}
-                  <div className="inline-flex items-center gap-2 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
                     <CalenderIcon
-                      className="size-4 shrink-0 text-gray-400"
+                      className="size-4 shrink-0 text-gray-500 dark:text-gray-400"
                       aria-hidden="true"
                     />
                     <span className="text-gray-500 dark:text-gray-400">
                       {t("detail.cardReadinessLabel")}:
                     </span>
-                    <span className="font-semibold text-gray-900 dark:text-white">
+                    <span className="font-semibold whitespace-nowrap text-gray-900 dark:text-white">
                       {formatUtcDate(
                         handover.targetCompletionDate,
                         localeCode,
@@ -1445,8 +1428,8 @@ export default function HandoverDetailWorkspace({
                                 </h2>
                                 <p className="text-sm text-gray-600 tabular-nums dark:text-gray-400">
                                   {ts("step1DoneDesc", {
-                                    tasks: String(previewTasks.length),
-                                    sources: String(previewSources.length),
+                                    tasks: String(transferCount),
+                                    sources: String(publishedSourceCount),
                                   })}
                                 </p>
                               </div>
@@ -1588,7 +1571,7 @@ export default function HandoverDetailWorkspace({
                                 </Button>
                               )}
 
-                            {Boolean(publishedRevision) && (
+                            {canUseQa && (
                               <Button
                                 type="button"
                                 variant="outline"
@@ -1617,280 +1600,8 @@ export default function HandoverDetailWorkspace({
                         </div>
                       </section>
 
-                      {/* Clean Bundled Content List */}
-                      {hasPreviewScope && previewData && (
-                        <section className="rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-gray-900 tabular-nums dark:text-white">
-                              {ts("packageItemsHeading", {
-                                count: String(
-                                  previewTasks.length + previewSources.length,
-                                ),
-                              })}
-                            </h3>
-                            <div className="flex flex-wrap gap-1.5">
-                              {(
-                                [
-                                  {
-                                    id: "ALL" as const,
-                                    count:
-                                      previewTasks.length +
-                                      previewSources.length,
-                                    label: t5("filterAll", {
-                                      count: String(
-                                        previewTasks.length +
-                                          previewSources.length,
-                                      ),
-                                    }),
-                                  },
-                                  {
-                                    id: "TASKS" as const,
-                                    count: previewTasks.length,
-                                    label: t5("filterTasks", {
-                                      count: String(previewTasks.length),
-                                    }),
-                                  },
-                                  {
-                                    id: "TASK_NOTE" as const,
-                                    count: previewNotes.length,
-                                    label: t5("filterTaskNotes", {
-                                      count: String(previewNotes.length),
-                                    }),
-                                  },
-                                  {
-                                    id: "PROJECT_DOCUMENT" as const,
-                                    count: previewDocs.length,
-                                    label: t5("filterDocuments", {
-                                      count: String(previewDocs.length),
-                                    }),
-                                  },
-                                  {
-                                    id: "WORK_REPORT" as const,
-                                    count: previewReports.length,
-                                    label: t5("filterReports", {
-                                      count: String(previewReports.length),
-                                    }),
-                                  },
-                                ] as const
-                              )
-                                .filter(
-                                  (pill) =>
-                                    pill.id === "ALL" || pill.count > 0,
-                                )
-                                .map((pill) => (
-                                  <button
-                                    key={pill.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setScopeFilter(pill.id);
-                                      setShowAllScopeItems(false);
-                                    }}
-                                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors ${
-                                      scopeFilter === pill.id
-                                        ? "bg-brand-600 text-white"
-                                        : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                                    }`}
-                                  >
-                                    {pill.label}
-                                  </button>
-                                ))}
-                            </div>
-                          </div>
-
-                          {totalFilteredCount === 0 ? (
-                            <p className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-6 text-center text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-800/30 dark:text-gray-400">
-                              {ts("emptyPackageItems")}
-                            </p>
-                          ) : (
-                            <div className="mt-3.5 divide-y divide-gray-100 rounded-xl border border-gray-200/80 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-800/30">
-                              {visibleTasks.map((task) => (
-                                <div
-                                  key={task.id ?? task.taskId ?? task.key}
-                                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                                >
-                                  <div className="flex min-w-0 items-center gap-2.5">
-                                    <TaskIcon className="size-4 shrink-0 text-brand-600 dark:text-brand-400" />
-                                    <span className="shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-gray-800 tabular-nums dark:text-gray-200">
-                                      {task.key}
-                                    </span>
-                                    <span className="truncate font-medium text-gray-900 dark:text-white">
-                                      {task.title}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    <Badge color="warning" size="sm">
-                                      {formatHandoverTaskStatus(
-                                        task.status,
-                                        localeCode,
-                                      )}
-                                    </Badge>
-                                    <Badge color="light" size="sm">
-                                      {formatHandoverTaskPriority(
-                                        task.priority,
-                                        localeCode,
-                                      )}
-                                    </Badge>
-                                  </div>
-                                </div>
-                              ))}
-
-                              {visibleSources.map((src) => {
-                                const rowKey = `${src.kind}:${src.id}`;
-                                const href = buildSourceWorkspaceHref(
-                                  projectId,
-                                  src.kind,
-                                  src.id,
-                                );
-                                const hasDistinctSummary = Boolean(
-                                  src.summary &&
-                                    src.summary.trim() &&
-                                    src.summary.trim() !== src.title.trim(),
-                                );
-                                const isSummaryOpen = Boolean(
-                                  expandedSummaries[rowKey],
-                                );
-                                return (
-                                  <div
-                                    key={rowKey}
-                                    className="px-4 py-3 text-sm"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex min-w-0 items-center gap-2.5">
-                                        <DocsIcon className="size-4 shrink-0 text-success-600 dark:text-success-400" />
-                                        <span className="truncate font-medium text-gray-900 dark:text-white">
-                                          {src.title}
-                                        </span>
-                                      </div>
-                                      <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-                                        <Badge color="info" size="sm">
-                                          {formatHandoverSourceKind(
-                                            src.kind,
-                                            localeCode,
-                                          )}{" "}
-                                          · v{src.version}
-                                        </Badge>
-                                        {hasDistinctSummary && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setExpandedSummaries((prev) => ({
-                                                ...prev,
-                                                [rowKey]: !prev[rowKey],
-                                              }))
-                                            }
-                                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
-                                          >
-                                            <span>
-                                              {isSummaryOpen
-                                                ? t5("toggleSummaryHide")
-                                                : t5("toggleSummaryShow")}
-                                            </span>
-                                            <ChevronDownIcon
-                                              className={`size-3.5 transition-transform ${
-                                                isSummaryOpen
-                                                  ? "rotate-180"
-                                                  : ""
-                                              }`}
-                                            />
-                                          </button>
-                                        )}
-                                        {href && (
-                                          <Link
-                                            href={href}
-                                            className="text-xs font-semibold text-brand-600 hover:underline sm:text-sm dark:text-brand-400"
-                                          >
-                                            {t5("openInWorkspace")}
-                                          </Link>
-                                        )}
-                                      </div>
-                                    </div>
-                                    {hasDistinctSummary && isSummaryOpen && (
-                                      <div className="mt-2 rounded-lg bg-white/80 px-3.5 py-2.5 text-xs leading-5 text-gray-600 dark:bg-gray-900/60 dark:text-gray-300">
-                                        <MarkdownDocumentView
-                                          markdown={src.summary ?? ""}
-                                          compact
-                                        />
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {totalFilteredCount > 6 && (
-                            <div className="mt-3.5 flex justify-center">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setShowAllScopeItems((prev) => !prev)
-                                }
-                                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-800 shadow-theme-xs tabular-nums transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                              >
-                                <span>
-                                  {showAllScopeItems
-                                    ? t5("showLessScopeItems")
-                                    : t5("showMoreScopeItems", {
-                                        count: String(hiddenCount),
-                                      })}
-                                </span>
-                                <ChevronDownIcon
-                                  className={`size-3.5 text-gray-500 transition-transform ${
-                                    showAllScopeItems ? "rotate-180" : ""
-                                  }`}
-                                />
-                              </button>
-                            </div>
-                          )}
-                        </section>
-                      )}
-
-                      {/* Item-level Verification Checklist (collapsed when preview list is already shown, direct when no preview) */}
-                      {hasPreviewScope && publishedRevision ? (
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-                            <span className="text-xs font-medium text-gray-600 tabular-nums dark:text-gray-400">
-                              {t("status.publishedRev", {
-                                number: String(publishedRevision.number),
-                              })}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setShowPublishedAuditChecklist((prev) => !prev)
-                              }
-                              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
-                            >
-                              <span>
-                                {showPublishedAuditChecklist
-                                  ? t5("togglePublishedAuditHide")
-                                  : t5("togglePublishedAuditShow", {
-                                      number: String(publishedRevision.number),
-                                    })}
-                              </span>
-                              <ChevronDownIcon
-                                className={`size-3.5 transition-transform ${
-                                  showPublishedAuditChecklist
-                                    ? "rotate-180"
-                                    : ""
-                                }`}
-                              />
-                            </button>
-                          </div>
-
-                          {showPublishedAuditChecklist && (
-                            <HandoverPublishedView
-                              projectId={projectId}
-                              handover={handover}
-                              publishedRevision={publishedRevision}
-                              etag={etag}
-                              capabilities={capabilities}
-                              currentUserId={currentUserId}
-                              members={members}
-                            />
-                          )}
-                        </div>
-                      ) : publishedRevision ? (
+                      {/* Immutable Published Package Snapshot (never leaks post-publish live preview items) */}
+                      {publishedRevision && (
                         <HandoverPublishedView
                           projectId={projectId}
                           handover={handover}
@@ -1900,7 +1611,7 @@ export default function HandoverDetailWorkspace({
                           currentUserId={currentUserId}
                           members={members}
                         />
-                      ) : null}
+                      )}
                     </div>
                   )}
 
@@ -2052,11 +1763,11 @@ export default function HandoverDetailWorkspace({
                             </div>
                           </div>
 
-                          {previewTasks.length > 0 && (
+                          {pinnedParticipantTasks.length > 0 && (
                             <div className="divide-y divide-gray-100 rounded-xl border border-gray-200/80 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-800/30">
-                              {previewTasks.map((task) => (
+                              {pinnedParticipantTasks.map((task) => (
                                 <div
-                                  key={task.id ?? task.taskId ?? task.key}
+                                  key={task.id}
                                   className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
                                 >
                                   <div className="flex min-w-0 items-center gap-2.5">
@@ -2157,15 +1868,14 @@ export default function HandoverDetailWorkspace({
                                 },
                                 {
                                   key: "tr",
-                                  done:
-                                    step3Done ||
-                                    transferComplete ||
-                                    step3NoTasks,
+                                  done: step3Done,
                                   label: ts("step4CheckTransfers", {
                                     done: String(
-                                      transferComplete
-                                        ? transferCount
-                                        : transferVerifiedCount,
+                                      step2Done
+                                        ? transferComplete
+                                          ? transferCount
+                                          : transferVerifiedCount
+                                        : 0,
                                     ),
                                     total: String(transferCount),
                                   }),
@@ -2225,6 +1935,7 @@ export default function HandoverDetailWorkspace({
                         <HandoverFollowUpsPanel
                           projectId={projectId}
                           handoverId={handover.id}
+                          handoverStatus={handover.status}
                           capabilities={capabilities}
                           currentUserId={currentUserId}
                           membersById={membersById}
@@ -2269,11 +1980,16 @@ export default function HandoverDetailWorkspace({
                                 label: t("detail.tabTasks"),
                                 icon: TaskIcon,
                               },
-                              {
-                                id: "qa" as const,
-                                label: t("detail.tabQa"),
-                                icon: ChatIcon,
-                              },
+                              ...(handover.status !== "CANCELLED" &&
+                              hasQaRoleAccess
+                                ? [
+                                    {
+                                      id: "qa" as const,
+                                      label: t("detail.tabQa"),
+                                      icon: ChatIcon,
+                                    },
+                                  ]
+                                : []),
                               {
                                 id: "followups" as const,
                                 label: t("detail.tabFollowUps"),
@@ -2290,7 +2006,7 @@ export default function HandoverDetailWorkspace({
                           key={tab.id}
                           type="button"
                           onClick={() => setActiveTab(tab.id)}
-                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 lg:gap-2 lg:px-3.5 lg:text-sm ${
+                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 lg:gap-2 lg:px-3.5 lg:text-sm ${
                             isSelected
                               ? "bg-brand-50 text-brand-700 shadow-theme-xs ring-1 ring-brand-200/80 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
                               : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-200"
@@ -2300,7 +2016,7 @@ export default function HandoverDetailWorkspace({
                             className={`size-4 shrink-0 ${
                               isSelected
                                 ? "text-brand-600 dark:text-brand-400"
-                                : "text-gray-400 dark:text-gray-500"
+                                : "text-gray-500 dark:text-gray-400"
                             }`}
                             aria-hidden="true"
                           />
@@ -2349,19 +2065,22 @@ export default function HandoverDetailWorkspace({
                     />
                   )}
 
-                  {resolvedTab === "qa" && (
-                    <HandoverQaPanel
-                      projectId={projectId}
-                      handover={handover}
-                      sourceTitles={sourceTitleMap}
-                      hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
-                    />
-                  )}
+                  {resolvedTab === "qa" &&
+                    handover.status !== "CANCELLED" &&
+                    hasQaRoleAccess && (
+                      <HandoverQaPanel
+                        projectId={projectId}
+                        handover={handover}
+                        sourceTitles={sourceTitleMap}
+                        hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
+                      />
+                    )}
 
                   {resolvedTab === "followups" && (
                     <HandoverFollowUpsPanel
                       projectId={projectId}
                       handoverId={handover.id}
+                      handoverStatus={handover.status}
                       capabilities={capabilities}
                       currentUserId={currentUserId}
                       membersById={membersById}
@@ -2371,7 +2090,7 @@ export default function HandoverDetailWorkspace({
               )}
 
               {/* Single Slide-Over Cited AI Q&A Drawer */}
-              {!isCoordinatorRecoveryOnly && (
+              {canUseQa && (
                 <HandoverQaDrawer
                   isOpen={isQaDrawerOpen}
                   onClose={() => setIsQaDrawerOpen(false)}
@@ -2436,7 +2155,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Update failed."),
+                  extractHandoverErrorMessage(err, t("detail.metadataUpdateFailed")),
                 );
               }
             }}
@@ -2511,7 +2230,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!successorReason.trim()) {
-                setModalError("Enter a reason for the successor change.");
+                setModalError(t("detail.successorReasonRequired"));
                 return;
               }
               const cleanSuccessor = nextSuccessorId.trim() || null;
@@ -2551,7 +2270,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Successor update failed."),
+                  extractHandoverErrorMessage(err, t("detail.successorUpdateFailed")),
                 );
               }
             }}
@@ -2670,7 +2389,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!nextCoordinatorId.trim() || !coordinatorReason.trim()) {
-                setModalError("Select Coordinator (D) and provide a reason.");
+                setModalError(t("detail.coordinatorMissingFields"));
                 return;
               }
               const targetEtag =
@@ -2699,7 +2418,7 @@ export default function HandoverDetailWorkspace({
                 setModalError(
                   extractHandoverErrorMessage(
                     err,
-                    "Coordinator update failed.",
+                    t("detail.coordinatorUpdateFailed"),
                   ),
                 );
               }
@@ -2716,10 +2435,14 @@ export default function HandoverDetailWorkspace({
             )}
             {!etag && (
               <div>
-                <label className="block text-sm font-medium text-gray-800 dark:text-gray-200">
+                <label
+                  htmlFor="handover-fallback-version"
+                  className="block text-sm font-medium text-gray-800 dark:text-gray-200"
+                >
                   {t("detail.expectedVersionLabel")}
                 </label>
                 <input
+                  id="handover-fallback-version"
                   type="number"
                   min={1}
                   value={fallbackVersion}
@@ -2802,7 +2525,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!completeNote.trim()) {
-                setModalError("Enter a final completion review note.");
+                setModalError(t("detail.completeNoteRequired"));
                 return;
               }
               try {
@@ -2817,7 +2540,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Completion blocked."),
+                  extractHandoverErrorMessage(err, t("detail.completeFailed")),
                 );
               }
             }}
@@ -2874,7 +2597,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!cancelReason.trim()) {
-                setModalError("Enter a cancellation reason.");
+                setModalError(t("detail.cancelReasonRequired"));
                 return;
               }
               try {
@@ -2885,7 +2608,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Cancellation failed."),
+                  extractHandoverErrorMessage(err, t("detail.cancelFailed")),
                 );
               }
             }}
