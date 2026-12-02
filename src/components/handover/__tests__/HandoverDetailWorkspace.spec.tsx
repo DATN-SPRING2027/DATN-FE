@@ -451,6 +451,9 @@ describe("HandoverDetailWorkspace", () => {
       isError: false,
     } as never);
     renderDetail();
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
     expect(screen.getByText("Partial source coverage.")).toBeVisible();
     expect(
       screen.getByText(/Some source content was skipped or shortened/),
@@ -525,6 +528,9 @@ describe("HandoverDetailWorkspace", () => {
     } as never);
 
     renderDetail();
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
 
     expect(screen.getByText("Partial source coverage.")).toBeVisible();
     expect(screen.queryAllByText(/Sources (used|skipped|shortened)/)).toHaveLength(0);
@@ -579,7 +585,7 @@ describe("HandoverDetailWorkspace", () => {
       }),
     } as never);
     renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "What should I know?" },
     });
@@ -768,7 +774,9 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: /task transfers/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /open detailed reconciliation/i }),
+    );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       /unresolved task transfer fence active/i,
@@ -968,6 +976,9 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
+    fireEvent.click(
+      screen.getByRole("button", { name: /^advanced mode$/i }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /draft & ai assist/i }));
     fireEvent.click(
       screen.getByRole("button", { name: /review & publish revision/i }),
@@ -1387,6 +1398,10 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
+
     expect(
       await screen.findByText(/design core handover workspace/i),
     ).toBeInTheDocument();
@@ -1603,6 +1618,13 @@ describe("HandoverDetailWorkspace", () => {
         refetch: vi.fn(),
       } as never);
       renderDetail();
+      if (canReadContent) {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: /^advanced mode$/i,
+          }),
+        );
+      }
       const nav = screen.getByRole("navigation", {
         name: /handover workspace sections/i,
       });
@@ -1616,4 +1638,188 @@ describe("HandoverDetailWorkspace", () => {
       }
     },
   );
+
+  it("renders the minimalist 4-step stepper by default, locks Step 3 until B accepts, and shows Task-Note-only notice inside the Q&A drawer", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        projectId: PROJECT_ID,
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "task-open-1",
+            key: "FE-10",
+            title: "Finish handover checklist",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+          },
+        ],
+        sources: [
+          {
+            kind: "TASK_NOTE",
+            id: "note-only-1",
+            version: "1",
+            title: "Informal task note only",
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE"],
+          requiredPendingCount: 1,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    // Default Simple Mode shows the 4-step stepper and hides technical Epoch noise
+    const stepperNav = screen.getByRole("navigation", {
+      name: /handover progress steps/i,
+    });
+    expect(within(stepperNav).getAllByRole("button")).toHaveLength(4);
+    expect(screen.queryByText(/epoch #2/i)).not.toBeInTheDocument();
+
+    // Navigating to Step 3 before B accepts displays the SEC-AUTH-009 lock card and hides Quick Transfer
+    fireEvent.click(
+      within(stepperNav).getByRole("button", { name: /transfer tasks/i }),
+    );
+    expect(screen.getByText(/locked until step 2 is confirmed/i)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /confirm transfer of/i }),
+    ).not.toBeInTheDocument();
+
+    // Opening the single Ask AI drawer renders the Task-Note-only guidance banner
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
+    const drawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(drawer).getByText(/only contains task notes/i),
+    ).toBeVisible();
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /close ai assistant/i }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: /ask ai about this handover/i }),
+    ).not.toBeInTheDocument();
+
+    // Toggling Advanced mode reveals full Governance V2 tabs + Epoch metadata
+    fireEvent.click(
+      screen.getByRole("button", { name: /^advanced mode$/i }),
+    );
+    expect(screen.getByText(/epoch #2/i)).toBeVisible();
+    expect(
+      screen.getByRole("navigation", { name: /handover workspace sections/i }),
+    ).toBeVisible();
+  });
+
+  it("unlocks Step 3 Quick Transfer once TRANSFER capability is granted after B accepts", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        projectId: PROJECT_ID,
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "task-open-1",
+            key: "FE-10",
+            title: "Finish handover checklist",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+          },
+        ],
+        sources: [],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE", "TRANSFER"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          taskTransfer: {
+            selectedCount: 1,
+            verifiedCount: 0,
+            blockingCount: 0,
+            isComplete: false,
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:6"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    // Auto-lands directly on Step 3 because Step 1 & Step 2 are done and 1 task remains!
+    expect(
+      screen.getByRole("button", {
+        name: /confirm transfer of 1 unfinished task/i,
+      }),
+    ).toBeVisible();
+  });
 });

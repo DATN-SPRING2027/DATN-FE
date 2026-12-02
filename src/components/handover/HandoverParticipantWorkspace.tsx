@@ -9,6 +9,7 @@ import type {
 } from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
 import TaskNotesPanel from "@/components/work-notes/TaskNotesPanel";
+import { ArrowRightIcon, CheckLineIcon } from "@/icons";
 import HandoverDialogShell from "./HandoverDialogShell";
 import HandoverQaPanel from "./HandoverQaPanel";
 import { buildSourceWorkspaceHref, formatUtcDate } from "./handover-ui.utils";
@@ -104,10 +105,14 @@ export default function HandoverParticipantWorkspace({
   children: ReactNode;
 }) {
   const t = useTranslations("handover.participant");
+  const ts = useTranslations("handover.stepper");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const [noteTask, setNoteTask] = useState<ParticipantTask | null>(null);
   const isSuccessor = view.role === "SUCCESSOR";
+  const hasOnlyTaskNoteSources =
+    view.sources.length > 0 &&
+    view.sources.every((source) => source.kind === "TASK_NOTE");
   const tasks = [...view.tasks].sort((a, b) => {
     if (a.dueDate === null && b.dueDate !== null) return 1;
     if (b.dueDate === null && a.dueDate !== null) return -1;
@@ -152,6 +157,38 @@ export default function HandoverParticipantWorkspace({
             </Link>
           )}
         </div>
+        {isSuccessor && (
+          <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs font-medium dark:border-gray-800">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 ${
+                published
+                  ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                  : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+              }`}
+            >
+              {published && <CheckLineIcon className="size-3.5" aria-hidden="true" />}
+              <span>{ts("participantStep1")}</span>
+            </span>
+            <ArrowRightIcon
+              className="size-3.5 shrink-0 text-gray-400 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 ${
+                view.packageAccepted
+                  ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                  : published
+                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                    : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+              }`}
+            >
+              {view.packageAccepted && (
+                <CheckLineIcon className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{ts("participantStep2")}</span>
+            </span>
+          </div>
+        )}
       </header>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-4">
@@ -270,7 +307,11 @@ export default function HandoverParticipantWorkspace({
         </div>
         {isSuccessor && published && (
           <div className="min-w-0">
-            <HandoverQaPanel projectId={projectId} handover={handover} />
+            <HandoverQaPanel
+              projectId={projectId}
+              handover={handover}
+              hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
+            />
           </div>
         )}
       </div>

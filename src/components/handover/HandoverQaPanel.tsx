@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
-import { ChatIcon, ChevronDownIcon, DocsIcon } from "@/icons";
+import { AlertIcon, ChatIcon, ChevronDownIcon, DocsIcon } from "@/icons";
 import type {
   HandoverAnswerDto,
   HandoverSummaryDto,
@@ -53,10 +53,12 @@ export default function HandoverQaPanel({
   projectId,
   handover,
   sourceTitles,
+  hasOnlyTaskNoteSources = false,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
   sourceTitles?: Record<string, string>;
+  hasOnlyTaskNoteSources?: boolean;
 }) {
   const t = useTranslations("handover.qa");
   const t5 = useTranslations("handover.fiveStep");
@@ -161,6 +163,19 @@ export default function HandoverQaPanel({
         </div>
 
         {/* Quick Starter Prompts */}
+        {hasOnlyTaskNoteSources && (
+          <div
+            role="status"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/75 px-3.5 py-2.5 text-xs leading-5 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"
+          >
+            <AlertIcon
+              className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
+              aria-hidden="true"
+            />
+            <span>{t("taskNotesOnlyNotice")}</span>
+          </div>
+        )}
+
         <div className="mt-4 space-y-2">
           <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
             {t5("qaQuickPromptsLabel")}
