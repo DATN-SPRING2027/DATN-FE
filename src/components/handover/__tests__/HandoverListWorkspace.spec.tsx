@@ -277,13 +277,16 @@ describe("HandoverListWorkspace", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /new handover/i })[0]!);
     fireEvent.click(screen.getByRole("combobox", { name: /departing member \(a\)/i }));
     fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /an nguyen/i }));
-    const submit = screen.getByRole("button", { name: /create handover/i });
-    expect(submit).toBeDisabled();
-    fireEvent.click(submit);
+    const continueBtn = screen.getByRole("button", { name: /continue/i });
+    expect(continueBtn).toBeDisabled();
+    fireEvent.click(continueBtn);
     expect(create).not.toHaveBeenCalled();
     await waitFor(() => expect(releasePreview).toBeDefined());
     releasePreview?.();
-    await waitFor(() => expect(submit).toBeEnabled());
+    await waitFor(() => expect(continueBtn).toBeEnabled());
+    fireEvent.click(continueBtn);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    const submit = screen.getByRole("button", { name: /create handover/i });
     fireEvent.click(submit);
     const retry = await screen.findByRole("button", { name: "Retry publication" });
     const intent = vi.mocked(autoBundleHandover).mock.calls[0];
@@ -313,8 +316,11 @@ describe("HandoverListWorkspace", () => {
       }),
     );
 
+    const step1Next = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Next).toBeEnabled());
+    fireEvent.click(step1Next);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     const submit = screen.getByRole("button", { name: /create handover/i });
-    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     expect(
       await screen.findAllByText(
@@ -322,10 +328,11 @@ describe("HandoverListWorkspace", () => {
       ),
     ).not.toHaveLength(0);
 
+    fireEvent.click(screen.getByRole("button", { name: /people & date/i }));
     fireEvent.change(screen.getByLabelText(/handover title/i), {
       target: { value: "x" },
     });
-    fireEvent.click(submit);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     expect(
       await screen.findAllByText(
         "Enter a handover title between 3 and 200 characters.",
@@ -359,8 +366,11 @@ describe("HandoverListWorkspace", () => {
       }),
     );
 
+    const step1Next = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Next).toBeEnabled());
+    fireEvent.click(step1Next);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     const submit = screen.getByRole("button", { name: /create handover/i });
-    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     expect(
       await screen.findAllByText(/The selection is no longer valid\./),
@@ -368,6 +378,7 @@ describe("HandoverListWorkspace", () => {
     expect(
       screen.queryByRole("button", { name: "Retry publication" }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /people & date/i }));
     expect(screen.getByLabelText(/handover title/i)).toBeEnabled();
     expect(create).toHaveBeenCalledTimes(1);
   });
@@ -411,6 +422,10 @@ describe("HandoverListWorkspace", () => {
         name: /an nguyen/i,
       }),
     );
+    const step1Next = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Next).toBeEnabled());
+    fireEvent.click(step1Next);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     const recipient = screen.getByRole("combobox", {
       name: /successor recipient \(b\)/i,
     });
@@ -547,6 +562,10 @@ describe("HandoverListWorkspace", () => {
         name: /leader minh/i,
       }),
     );
+    const step1Next = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Next).toBeEnabled());
+    fireEvent.click(step1Next);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
 
     // Open Successor (B) -> Chau Le from Organization is listed with "Org member · Auto-add"
     fireEvent.click(
@@ -649,6 +668,10 @@ describe("HandoverListWorkspace", () => {
         name: /an nguyen/i,
       }),
     );
+    const step1Next = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Next).toBeEnabled());
+    fireEvent.click(step1Next);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.click(
       screen.getByRole("combobox", { name: /successor recipient \(b\)/i }),
     );
@@ -943,12 +966,11 @@ describe("HandoverListWorkspace", () => {
     expect(
       screen.getByRole("button", { name: /close dialog/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/verified project leader/i)).toBeVisible();
 
-    // Validation marks title aria-invalid when submitting prematurely
-    const submit = screen.getByRole("button", { name: /create handover/i });
-    await waitFor(() => expect(submit).toBeEnabled());
-    fireEvent.click(submit);
+    // Validation marks title aria-invalid when continuing prematurely on Step 1
+    const step1Continue = screen.getByRole("button", { name: /continue/i });
+    await waitFor(() => expect(step1Continue).toBeEnabled());
+    fireEvent.click(step1Continue);
     const titleInput = screen.getByLabelText(/handover title/i);
     expect(titleInput).toHaveAttribute("aria-invalid", "true");
 
@@ -970,6 +992,16 @@ describe("HandoverListWorkspace", () => {
     expect(departedOption).toHaveTextContent(/departed/i);
     fireEvent.click(departedOption);
 
+    // Quick preset +30d updates target completion date and renders UTC badge
+    fireEvent.click(screen.getByRole("button", { name: "+30d" }));
+    expect(screen.getByText(/\(UTC\) · in 30d/i)).toBeVisible();
+
+    // Step 1 -> Step 2 (Review Scope) -> Step 3 (Assign Successor & Coordinator)
+    await waitFor(() => expect(step1Continue).toBeEnabled());
+    fireEvent.click(step1Continue);
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    expect(screen.getByText(/verified project leader/i)).toBeVisible();
+
     // Open Successor (B) combobox -> INACTIVE member Lan Pham is excluded, ACTIVE Binh Tran is available
     const successorTrigger = screen.getByRole("combobox", {
       name: /successor recipient \(b\)/i,
@@ -983,10 +1015,7 @@ describe("HandoverListWorkspace", () => {
       within(successorListbox).getByRole("option", { name: /binh tran/i }),
     );
 
-    // Quick preset +30d updates target completion date and renders UTC badge
-    fireEvent.click(screen.getByRole("button", { name: "+30d" }));
-    expect(screen.getByText(/\(UTC\) · in 30d/i)).toBeVisible();
-
+    const submit = screen.getByRole("button", { name: /create handover/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -1087,5 +1116,35 @@ describe("HandoverListWorkspace", () => {
     expect(optionLabels.some((label) => /leader minh/i.test(label))).toBe(true);
     expect(optionLabels.some((label) => /an nguyen/i.test(label))).toBe(false);
     expect(optionLabels.some((label) => /binh tran/i.test(label))).toBe(false);
+  });
+
+  it("shows no-matches empty state with Clear filters when an active server-side filter returns zero items", () => {
+    mockedHandovers.mockReturnValue({
+      data: { data: [], nextCursor: null },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useHandoversQuery>);
+
+    renderWorkspace();
+    expect(
+      screen.getByRole("heading", { name: /no knowledge handovers yet/i }),
+    ).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText(/^status$/i), {
+      target: { value: "COMPLETED" },
+    });
+
+    expect(
+      screen.getByRole("heading", { name: /no handovers match your filters/i }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: /no knowledge handovers yet/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /clear filters/i }).length,
+    ).toBeGreaterThan(0);
   });
 });

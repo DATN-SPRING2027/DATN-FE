@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { tr } from "@/i18n/tr";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Link, useRouter } from "@/i18n/navigation";
 import { ApiError, isAccessOrResourceUnavailableError } from "@/lib/api-client";
@@ -598,93 +597,79 @@ export default function HandoverListWorkspace({
       {/* Loaded Content */}
       {handoversQuery.data && (
         <>
-          {/* 4-Card B2B KPI Strip */}
-          <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+          {/* Compact Single-Row Stat Strip */}
+          <dl className="grid grid-cols-2 divide-y divide-gray-100 rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
                   {t("metrics.total")}
                 </dt>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
-                  <HandShakeIcon className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <dd className="mt-1 text-xl font-semibold text-gray-900 tabular-nums dark:text-white">
+                  {metrics.total}
+                </dd>
               </div>
-              <dd className="mt-2 text-2xl font-semibold text-gray-900 tabular-nums dark:text-white">
-                {metrics.total}
-              </dd>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {t("metrics.totalHint")}
-              </p>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                <HandShakeIcon className="size-4" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
                   {t("metrics.open")}
                 </dt>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-blue-light-300">
-                  <UserCircleIcon className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <dd className="mt-1 text-xl font-semibold text-gray-900 tabular-nums dark:text-white">
+                  {metrics.open}
+                </dd>
               </div>
-              <dd className="mt-2 text-2xl font-semibold text-gray-900 tabular-nums dark:text-white">
-                {metrics.open}
-              </dd>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {metrics.unassignedSuccessor > 0
-                  ? `${metrics.unassignedSuccessor} ${t("metrics.unassignedSuccessor").toLowerCase()}`
-                  : t("metrics.openHint")}
-              </p>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-blue-light-300">
+                <UserCircleIcon className="size-4" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
                   {t("metrics.overdue")}
                 </dt>
-                <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                <dd
+                  className={`mt-1 text-xl font-semibold tabular-nums ${
                     metrics.overdue > 0
-                      ? "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400"
-                      : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                      ? "text-error-600 dark:text-error-400"
+                      : "text-gray-900 dark:text-white"
                   }`}
                 >
-                  <TimeIcon className="h-4 w-4" aria-hidden="true" />
-                </span>
+                  {metrics.overdue}
+                </dd>
               </div>
-              <dd
-                className={`mt-2 text-2xl font-semibold tabular-nums ${
+              <span
+                className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
                   metrics.overdue > 0
-                    ? "text-error-600 dark:text-error-400"
-                    : "text-gray-900 dark:text-white"
+                    ? "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400"
+                    : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
                 }`}
               >
-                {metrics.overdue}
-              </dd>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {t("metrics.overdueHint")}
-              </p>
+                <TimeIcon className="size-4" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <dt className="truncate text-[11px] font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">
                   {t("metrics.completed")}
                 </dt>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
-                  <CheckCircleIcon className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <dd className="mt-1 text-xl font-semibold text-success-700 tabular-nums dark:text-success-400">
+                  {metrics.completed}
+                </dd>
               </div>
-              <dd className="mt-2 text-2xl font-semibold text-success-700 tabular-nums dark:text-success-400">
-                {metrics.completed}
-              </dd>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {t("metrics.completedHint")}
-              </p>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
+                <CheckCircleIcon className="size-4" aria-hidden="true" />
+              </span>
             </div>
           </dl>
 
           {/* Filter Toolbar */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs sm:flex-row sm:flex-wrap sm:items-center dark:border-gray-800 dark:bg-gray-900">
+          <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-theme-xs sm:flex-row sm:flex-wrap sm:items-center dark:border-gray-800 dark:bg-gray-900">
             <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
               <SearchIcon
                 aria-hidden="true"
@@ -752,7 +737,7 @@ export default function HandoverListWorkspace({
                     setDepartingFilter("");
                     setCursors([]);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
                 >
                   <CloseLineIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t("filters.clearFilters")}</span>
@@ -762,7 +747,7 @@ export default function HandoverListWorkspace({
           </div>
 
           {/* Empty State / Filter Zero Matches / List */}
-          {allItems.length === 0 ? (
+          {allItems.length === 0 && !hasActiveFilters ? (
             <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
                 <HandShakeIcon className="h-6 w-6" aria-hidden="true" />
@@ -795,6 +780,22 @@ export default function HandoverListWorkspace({
               <p className="mx-auto mt-1 max-w-md text-sm text-gray-600 dark:text-gray-400">
                 {t("list.noMatchesBody")}
               </p>
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearch("");
+                    setDebouncedSearch("");
+                    setStatusFilter("ALL");
+                    setDepartingFilter("");
+                    setCursors([]);
+                  }}
+                >
+                  {t("filters.clearFilters")}
+                </Button>
+              </div>
             </section>
           ) : (
             <>
@@ -810,7 +811,7 @@ export default function HandoverListWorkspace({
                         {t("list.colParticipants")}
                       </th>
                       <th className="px-4 py-3.5 text-start whitespace-nowrap">
-                        {t("list.colRevision")}
+                        {t("stepper.listProgressCol")}
                       </th>
                       <th className="px-4 py-3.5 text-start whitespace-nowrap">
                         {t("list.colTargetDate")}
@@ -826,6 +827,24 @@ export default function HandoverListWorkspace({
                   <tbody className="divide-y divide-gray-200 text-sm dark:divide-gray-800">
                     {filteredItems.map((item) => {
                       const detailHref = `/projects/${encodedProjectId}/handover/${encodeURIComponent(item.id)}${participantRole ? "?view=participant" : ""}`;
+                      const stepLevel =
+                        item.status === "CANCELLED"
+                          ? 0
+                          : item.status === "COMPLETED"
+                            ? 4
+                            : !item.publishedRevisionId || !item.successorUserId
+                              ? 1
+                              : 2;
+                      const progressLabel =
+                        item.status === "CANCELLED"
+                          ? t("stepper.listStepCancelled")
+                          : item.status === "COMPLETED"
+                            ? t("stepper.listStepDone")
+                            : !item.publishedRevisionId
+                              ? t("stepper.listStepPrepare")
+                              : !item.successorUserId
+                                ? t("stepper.listStepAssignB")
+                                : t("stepper.listStepActive");
                       return (
                         <tr
                           key={item.id}
@@ -838,51 +857,26 @@ export default function HandoverListWorkspace({
                             >
                               {item.title}
                             </Link>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 tabular-nums dark:text-gray-400">
-                              <span>v{item.version}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                {t("status.epochBadge", {
-                                  epoch: String(item.assignmentVersion),
-                                })}
-                              </span>
-                            </div>
                           </td>
 
                           <td className="px-4 py-4 align-top text-xs leading-5 text-gray-600 dark:text-gray-300">
-                            <div className="break-words">
-                              <span className="font-medium text-gray-500 dark:text-gray-400">
-                                {t("list.departingPrefix")}{" "}
-                              </span>
-                              <span className="font-semibold text-gray-900 dark:text-white">
+                            <div className="flex flex-wrap items-center gap-1.5 font-medium text-gray-900 dark:text-white">
+                              <span>
                                 {resolveMemberName(
                                   item.departingUserId,
                                   membersById,
                                   "—",
                                 )}
                               </span>
-                            </div>
-                            <div className="break-words">
-                              <span className="font-medium text-gray-500 dark:text-gray-400">
-                                {t("list.coordinatorPrefix")}{" "}
-                              </span>
-                              <span>
-                                {resolveMemberName(
-                                  item.assignedLeaderId,
-                                  membersById,
-                                  "—",
-                                )}
-                              </span>
-                            </div>
-                            <div className="break-words">
-                              <span className="font-medium text-gray-500 dark:text-gray-400">
-                                {t("list.successorPrefix")}{" "}
-                              </span>
+                              <ArrowRightIcon
+                                className="size-3.5 shrink-0 text-gray-400 rtl:rotate-180"
+                                aria-hidden="true"
+                              />
                               <span
                                 className={
                                   item.successorUserId
-                                    ? "font-medium text-gray-900 dark:text-white"
-                                    : "text-warning-700 italic dark:text-warning-300"
+                                    ? "text-gray-900 dark:text-white"
+                                    : "font-normal text-warning-700 italic dark:text-warning-300"
                                 }
                               >
                                 {resolveMemberName(
@@ -892,25 +886,45 @@ export default function HandoverListWorkspace({
                                 )}
                               </span>
                             </div>
+                            <div className="mt-0.5 break-words text-gray-500 dark:text-gray-400">
+                              <span>{t("list.coordinatorPrefix")} </span>
+                              <span>
+                                {resolveMemberName(
+                                  item.assignedLeaderId,
+                                  membersById,
+                                  "—",
+                                )}
+                              </span>
+                            </div>
                           </td>
 
-                          <td className="px-4 py-4 align-top text-xs whitespace-nowrap tabular-nums">
-                            {item.publishedRevisionId ? (
-                              <Badge color="info" size="sm">
-                                {tr(
-                                  t,
-                                  "status.publishedDraft",
-                                  `Published · Draft v${item.draftVersion}`,
-                                  { version: String(item.draftVersion) },
-                                )}
-                              </Badge>
-                            ) : (
-                              <Badge color="warning" size="sm">
-                                {t("status.unpublishedDraft", {
-                                  version: String(item.draftVersion),
-                                })}
-                              </Badge>
-                            )}
+                          <td className="px-4 py-4 align-top text-xs whitespace-nowrap">
+                            <div className="space-y-1.5">
+                              {item.status !== "CANCELLED" && (
+                                <div
+                                  aria-hidden="true"
+                                  className="flex items-center gap-1"
+                                >
+                                  {[1, 2, 3, 4].map((dot) => (
+                                    <span
+                                      key={dot}
+                                      className={`h-1.5 w-5 rounded-full ${
+                                        stepLevel === 4
+                                          ? "bg-success-500"
+                                          : dot < stepLevel
+                                            ? "bg-brand-500"
+                                            : dot === stepLevel
+                                              ? "bg-warning-400"
+                                              : "bg-gray-200 dark:bg-gray-700"
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                              <span className="block font-medium text-gray-700 tabular-nums dark:text-gray-300">
+                                {progressLabel}
+                              </span>
+                            </div>
                           </td>
 
                           <td className="px-4 py-4 align-top text-xs whitespace-nowrap text-gray-700 tabular-nums dark:text-gray-300">
@@ -961,6 +975,16 @@ export default function HandoverListWorkspace({
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:hidden">
                 {filteredItems.map((item) => {
                   const detailHref = `/projects/${encodedProjectId}/handover/${encodeURIComponent(item.id)}${participantRole ? "?view=participant" : ""}`;
+                  const progressLabel =
+                    item.status === "CANCELLED"
+                      ? t("stepper.listStepCancelled")
+                      : item.status === "COMPLETED"
+                        ? t("stepper.listStepDone")
+                        : !item.publishedRevisionId
+                          ? t("stepper.listStepPrepare")
+                          : !item.successorUserId
+                            ? t("stepper.listStepAssignB")
+                            : t("stepper.listStepActive");
                   return (
                     <article
                       key={item.id}
@@ -998,33 +1022,31 @@ export default function HandoverListWorkspace({
                           </Link>
                         </h3>
 
-                        <div className="mt-3 space-y-1 text-xs text-gray-600 dark:text-gray-300">
-                          <p className="[overflow-wrap:anywhere]">
-                            <span className="font-medium text-gray-500 dark:text-gray-400">
-                              {t("list.departingPrefix")}{" "}
-                            </span>
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300">
+                          <span className="font-medium">
                             {resolveMemberName(
                               item.departingUserId,
                               membersById,
                               "—",
                             )}
-                          </p>
-                          <p className="[overflow-wrap:anywhere]">
-                            <span className="font-medium text-gray-500 dark:text-gray-400">
-                              {t("list.successorPrefix")}{" "}
-                            </span>
+                          </span>
+                          <ArrowRightIcon
+                            className="size-3.5 shrink-0 text-gray-400 rtl:rotate-180"
+                            aria-hidden="true"
+                          />
+                          <span>
                             {resolveMemberName(
                               item.successorUserId,
                               membersById,
                               t("status.unassignedSuccessor"),
                             )}
-                          </p>
+                          </span>
                         </div>
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
-                        <span className="text-xs text-gray-500 tabular-nums dark:text-gray-400">
-                          v{item.version} · Draft v{item.draftVersion}
+                        <span className="text-xs font-medium text-gray-600 tabular-nums dark:text-gray-400">
+                          {progressLabel}
                         </span>
                         <Link
                           href={detailHref}

@@ -31,6 +31,8 @@ import {
   AlertIcon,
   ArrowRightIcon,
   CheckCircleIcon,
+  CheckLineIcon,
+  ChevronLeftIcon,
   DocsIcon,
   HandShakeIcon,
   LockIcon,
@@ -48,6 +50,7 @@ import {
   formatHandoverSourceKind,
   formatHandoverTaskStatus,
   formatMemberOptionLabel,
+  formatUtcDate,
 } from "./handover-ui.utils";
 
 interface CreateHandoverModalProps {
@@ -134,6 +137,7 @@ export default function CreateHandoverModal({
 }: CreateHandoverModalProps) {
   const t = useTranslations("handover.createModal");
   const t5 = useTranslations("handover.fiveStep");
+  const tw = useTranslations("handover.wizard");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const createMutation = useCreateHandoverMutation(projectId);
@@ -229,6 +233,7 @@ export default function CreateHandoverModal({
     return coordinatorOptions[0]?.userId ?? "";
   }, [coordinatorOptions, currentUserId]);
 
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [title, setTitle] = useState("");
   const [titleTouched, setTitleTouched] = useState(false);
   const [departingUserId, setDepartingUserId] = useState("");
@@ -358,7 +363,10 @@ export default function CreateHandoverModal({
     setValidationError(null);
     setAutoAddError(null);
     setInvalidField(null);
-    if (!pendingBundle) setBundleError(null);
+    if (!pendingBundle) {
+      setBundleError(null);
+      setWizardStep(1);
+    }
     createMutation.reset();
     addProjectMemberMutation.reset();
     onClose();
@@ -413,6 +421,7 @@ export default function CreateHandoverModal({
     try {
       await autoBundleHandover(projectId, intent.id, intent.etag, intent.input, intent.key);
       setPendingBundle(null);
+      setWizardStep(1);
       setTitle("");
       setTitleTouched(false);
       setDepartingUserId("");
@@ -428,13 +437,7 @@ export default function CreateHandoverModal({
   const previewReady = !isPreviewLoading && !previewError &&
     previewData?.departingUserId === departingUserId.trim();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmitting) return;
-    if (pendingBundle) {
-      await submitBundle(pendingBundle);
-      return;
-    }
+  const validateStep1 = (): boolean => {
     setBundleError(null);
     setValidationError(null);
     setAutoAddError(null);
@@ -444,14 +447,66 @@ export default function CreateHandoverModal({
     if (trimmedTitle.length < 3 || trimmedTitle.length > 200) {
       setInvalidField("title");
       setValidationError(t("validationTitle"));
-      return;
+      setWizardStep(1);
+      return false;
     }
     if (!departingUserId.trim()) {
       setInvalidField("departing");
       setValidationError(t("validationDeparting"));
+      setWizardStep(1);
+      return false;
+    }
+    const parsedDate = new Date(`${targetDate}T00:00:00.000Z`);
+    if (!targetDate || Number.isNaN(parsedDate.getTime())) {
+      setInvalidField("targetDate");
+      setValidationError(t("validationTargetDate"));
+      setWizardStep(1);
+      return false;
+    }
+    if (!previewReady) return false;
+    return true;
+  };
+
+  const handleStepSelect = (targetStep: 1 | 2 | 3) => {
+    if (isSubmitting || pendingBundle) return;
+    if (targetStep <= wizardStep) {
+      setValidationError(null);
+      setInvalidField(null);
+      setWizardStep(targetStep);
       return;
     }
-    if (!previewReady) return;
+    if (!validateStep1()) return;
+    setWizardStep(targetStep);
+  };
+
+  const handleNextStep = () => {
+    if (isSubmitting || pendingBundle) return;
+    if (wizardStep === 1) {
+      if (!validateStep1()) return;
+      setWizardStep(2);
+      return;
+    }
+    if (wizardStep === 2) {
+      setValidationError(null);
+      setInvalidField(null);
+      setWizardStep(3);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (pendingBundle) {
+      await submitBundle(pendingBundle);
+      return;
+    }
+    if (wizardStep < 3) {
+      handleNextStep();
+      return;
+    }
+    if (!validateStep1()) return;
+
+    const trimmedTitle = title.trim();
     if (!effectiveCoordinator.trim()) {
       setInvalidField("coordinator");
       setValidationError(t("validationCoordinator"));
@@ -464,11 +519,6 @@ export default function CreateHandoverModal({
       return;
     }
     const parsedDate = new Date(`${targetDate}T00:00:00.000Z`);
-    if (!targetDate || Number.isNaN(parsedDate.getTime())) {
-      setInvalidField("targetDate");
-      setValidationError(t("validationTargetDate"));
-      return;
-    }
 
     try {
       await ensureProjectMemberBeforeHandover({
@@ -613,6 +663,33 @@ export default function CreateHandoverModal({
     [previewData],
   );
 
+  const allTaskIds = useMemo(
+    () =>
+      (previewData?.tasks ?? [])
+        .map((task) => task.id ?? task.taskId ?? "")
+        .filter(Boolean),
+    [previewData],
+  );
+  const allSourceKeys = useMemo(
+    () =>
+      (previewData?.sources ?? []).map(
+        (src) => `${src.kind}:${src.id}:${String(src.version)}`,
+      ),
+    [previewData],
+  );
+
+  const selectedCoordinatorOption = useMemo(
+    () =>
+      coordinatorOptions.find((m) => m.userId === effectiveCoordinator) ?? null,
+    [coordinatorOptions, effectiveCoordinator],
+  );
+
+  const wizardSteps = [
+    { step: 1 as const, label: tw("step1Label") },
+    { step: 2 as const, label: tw("step2Label") },
+    { step: 3 as const, label: tw("step3Label") },
+  ];
+
   const footerContent = (
     <div className="space-y-2.5">
       {activeAlertMessage && (
@@ -625,13 +702,39 @@ export default function CreateHandoverModal({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="hidden items-center gap-1.5 text-xs text-gray-500 sm:inline-flex dark:text-gray-400">
-          <LockIcon
-            className="size-3.5 shrink-0 text-gray-400"
-            aria-hidden="true"
-          />
-          <span>{t5("autoBundleNotice")}</span>
-        </p>
+        <div className="flex items-center gap-2">
+          {wizardStep > 1 && !pendingBundle ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={
+                <ChevronLeftIcon className="size-3.5 rtl:rotate-180" />
+              }
+              onClick={() => {
+                setValidationError(null);
+                setInvalidField(null);
+                setWizardStep((prev) => (prev === 3 ? 2 : 1));
+              }}
+              disabled={isSubmitting}
+            >
+              {tw("backCta")}
+            </Button>
+          ) : (
+            <span className="hidden items-center gap-1.5 text-xs text-gray-500 sm:inline-flex dark:text-gray-400">
+              <LockIcon
+                className="size-3.5 shrink-0 text-gray-400"
+                aria-hidden="true"
+              />
+              <span>
+                {tw("stepCounter", {
+                  current: String(wizardStep),
+                  total: "3",
+                })}
+              </span>
+            </span>
+          )}
+        </div>
 
         <div className="ms-auto flex flex-wrap items-center gap-2.5">
           <Button
@@ -643,22 +746,41 @@ export default function CreateHandoverModal({
           >
             {t("cancel")}
           </Button>
-          <Button
-            type="submit"
-            form="handover-create-form"
-            variant="primary"
-            size="sm"
-            isLoading={isSubmitting}
-            disabled={Boolean(departingUserId) && !pendingBundle && !previewReady}
-          >
-            {addProjectMemberMutation.isPending
-              ? t("submittingAutoAdd")
-              : isAutoBundling
-                ? t5("autoBundling")
-                : createMutation.isPending
-                  ? t("submitting")
-                  : pendingBundle ? t5("retryBundle") : t("submit")}
-          </Button>
+          {wizardStep < 3 && !pendingBundle ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              endIcon={<ArrowRightIcon className="size-3.5 rtl:rotate-180" />}
+              onClick={handleNextStep}
+              disabled={
+                wizardStep === 1 && Boolean(departingUserId) && !previewReady
+              }
+            >
+              {tw("continueCta")}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              form="handover-create-form"
+              variant="primary"
+              size="sm"
+              isLoading={isSubmitting}
+              disabled={
+                Boolean(departingUserId) && !pendingBundle && !previewReady
+              }
+            >
+              {addProjectMemberMutation.isPending
+                ? t("submittingAutoAdd")
+                : isAutoBundling
+                  ? t5("autoBundling")
+                  : createMutation.isPending
+                    ? t("submitting")
+                    : pendingBundle
+                      ? t5("retryBundle")
+                      : t("submit")}
+            </Button>
+          )}
         </div>
       </div>
     </div>
@@ -680,9 +802,56 @@ export default function CreateHandoverModal({
       <form
         id="handover-create-form"
         onSubmit={handleSubmit}
-        className="space-y-3"
+        className="space-y-4"
         noValidate
       >
+        {/* 3-Step Interactive Progress Header */}
+        <nav
+          aria-label={tw("stepsNavAria")}
+          className="grid grid-cols-3 gap-2 rounded-xl border border-gray-200/80 bg-gray-50/70 p-1.5 dark:border-gray-800 dark:bg-gray-800/40"
+        >
+          {wizardSteps.map((item) => {
+            const isCurrent = wizardStep === item.step;
+            const isComplete = wizardStep > item.step;
+            return (
+              <button
+                key={item.step}
+                type="button"
+                aria-current={isCurrent ? "step" : undefined}
+                disabled={isSubmitting || Boolean(pendingBundle)}
+                onClick={() => handleStepSelect(item.step)}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start transition-all focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isCurrent
+                    ? "bg-white text-brand-700 shadow-theme-xs ring-1 ring-brand-200/90 dark:bg-gray-900 dark:text-brand-300 dark:ring-brand-500/40"
+                    : isComplete
+                      ? "text-gray-800 hover:bg-white/70 dark:text-gray-200 dark:hover:bg-gray-800"
+                      : "text-gray-500 hover:bg-white/60 dark:text-gray-400 dark:hover:bg-gray-800/70"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                    isComplete
+                      ? "bg-success-600 text-white"
+                      : isCurrent
+                        ? "bg-brand-600 text-white"
+                        : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  {isComplete ? (
+                    <CheckLineIcon className="size-3.5" />
+                  ) : (
+                    item.step
+                  )}
+                </span>
+                <span className="truncate text-xs font-semibold sm:text-sm">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
         {activeAlertMessage && (
           <div
             role="alert"
@@ -696,170 +865,279 @@ export default function CreateHandoverModal({
           </div>
         )}
 
-        <fieldset disabled={isSubmitting || Boolean(pendingBundle)} className="min-w-0 space-y-3">
-        {/* 5-Step Streamlined Flow Header Strip */}
-        <div className="rounded-xl border border-brand-200/80 bg-brand-50/50 px-3.5 py-2 dark:border-brand-500/30 dark:bg-brand-500/10">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-wider text-brand-700 uppercase dark:text-brand-300">
-              {t5("bannerEyebrow")}
-            </span>
-            <div
-              aria-hidden="true"
-              className="flex flex-wrap items-center gap-1.5 text-xs font-medium"
-            >
-              <span
-                className={`rounded-md px-2 py-0.5 transition-colors ${
-                  departingUserId
-                    ? "bg-brand-600 text-white"
-                    : "bg-white text-gray-700 ring-1 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700"
-                }`}
-              >
-                {t5("step1Title")}
-              </span>
-              <ArrowRightIcon className="size-3 text-gray-400 rtl:rotate-180" />
-              <span
-                className={`rounded-md px-2 py-0.5 transition-colors ${
-                  previewData
-                    ? "bg-brand-600 text-white"
-                    : "bg-white text-gray-700 ring-1 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700"
-                }`}
-              >
-                {t5("step2Title")}
-              </span>
-              <ArrowRightIcon className="size-3 text-gray-400 rtl:rotate-180" />
-              <span
-                className={`rounded-md px-2 py-0.5 transition-colors ${
-                  successorUserId
-                    ? "bg-success-600 text-white"
-                    : "bg-white text-gray-700 ring-1 ring-dashed ring-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700"
-                }`}
-              >
-                {t5("step3Title")}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Step 1: Select Departing Member (A) */}
-        <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="handover-create-departing"
-              className="text-sm font-semibold text-gray-900 dark:text-white"
-            >
-              1. {t("departingLabel")} <span className="text-error-600">*</span>
-            </label>
-            <span className="text-xs">
-              {selectedDepartingMember?.status === "INACTIVE" ? (
-                <span className="font-medium text-warning-700 dark:text-warning-300">
-                  {t("departingSelectedDepartedHint")}
-                </span>
-              ) : selectedDepartingMember ? (
-                <span className="text-gray-500 dark:text-gray-400">
-                  {t("departingSelectedActiveHint")}
-                </span>
-              ) : (
-                <span className="text-gray-400 dark:text-gray-500">
-                  {t("departingRoleHint")}
-                </span>
-              )}
-            </span>
-          </div>
-
-          {departingOptions.length > 0 || isMembersLoading ? (
-            <HandoverMemberSelect
-              id="handover-create-departing"
-              value={departingUserId}
-              onChange={handleDepartingChange}
-              options={departingOptions}
-              placeholder={
-                isMembersLoading && departingOptions.length === 0
-                  ? t("loadingMembers")
-                  : t("selectDepartingPlaceholder")
-              }
-              disabled={isMembersLoading && departingOptions.length === 0}
-              searchPlaceholder={t("searchMembersPlaceholder")}
-              noMatchesLabel={t("noMatchingMembers")}
-              activeBadgeLabel={t("activeBadge")}
-              departedBadgeLabel={t("departedBadge")}
-              youBadgeLabel={t("youBadge")}
-              invalid={invalidField === "departing"}
-            />
-          ) : (
-            <input
-              id="handover-create-departing"
-              type="text"
-              value={departingUserId}
-              onChange={(e) => handleDepartingChange(e.target.value)}
-              placeholder={t("manualIdPlaceholder")}
-              aria-invalid={invalidField === "departing" || undefined}
-              className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-            />
-          )}
-        </div>
-
-        {/* Step 2: Auto-Aggregated Projects, Tasks, Task Notes, Documents & Work Reports */}
-        <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/70">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-                {t5("step2Title")}
-              </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t5("aggregatedScopeHint")}
-              </p>
-            </div>
-            {previewData && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
-                <Badge color="primary" size="sm">
-                  {t5("statTasks", {
-                    count: String(previewData.tasks.length),
-                  })}
-                </Badge>
-                <Badge color="info" size="sm">
-                  {t5("statNotes", { count: String(noteSourcesCount) })}
-                </Badge>
-                <Badge color="success" size="sm">
-                  {t5("statDocs", { count: String(docSourcesCount) })}
-                </Badge>
-                <Badge color="warning" size="sm">
-                  {t5("statReports", { count: String(reportSourcesCount) })}
-                </Badge>
+        <fieldset
+          disabled={isSubmitting || Boolean(pendingBundle)}
+          className="min-w-0 space-y-4"
+        >
+          {/* STEP 1: Departing Member, Title & Target Date */}
+          {wizardStep === 1 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                  {tw("step1Heading")}
+                </h3>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {tw("step1Hint")}
+                </p>
               </div>
-            )}
-          </div>
 
-          {!departingUserId ? (
-            <p className="mt-2.5 rounded-lg border border-dashed border-gray-200 bg-gray-50/70 px-3 py-2.5 text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-400">
-              {t5("previewPrompt")}
-            </p>
-          ) : isPreviewLoading ? (
-            <p
-              role="status"
-              className="mt-2.5 rounded-lg border border-gray-200 bg-gray-50/70 px-3 py-2.5 text-xs text-gray-600 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-300"
-            >
-              {t5("previewLoading")}
-            </p>
-          ) : previewError ? (
-            <div role="alert" className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-error-700 dark:text-error-300">
-              <span>{t5("previewError")}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => {
-                setPreviewError(false);
-                setIsPreviewLoading(true);
-                setPreviewAttempt((attempt) => attempt + 1);
-              }}>{t5("retryPreview")}</Button>
+              {/* Departing Member (A) */}
+              <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="handover-create-departing"
+                    className="text-sm font-semibold text-gray-900 dark:text-white"
+                  >
+                    {t("departingLabel")}{" "}
+                    <span className="text-error-600">*</span>
+                  </label>
+                  <span className="text-xs">
+                    {selectedDepartingMember?.status === "INACTIVE" ? (
+                      <span className="font-medium text-warning-700 dark:text-warning-300">
+                        {t("departingSelectedDepartedHint")}
+                      </span>
+                    ) : selectedDepartingMember ? (
+                      <span className="text-gray-500 dark:text-gray-400">
+                        {t("departingSelectedActiveHint")}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 dark:text-gray-500">
+                        {t("departingRoleHint")}
+                      </span>
+                    )}
+                  </span>
+                </div>
+
+                {departingOptions.length > 0 || isMembersLoading ? (
+                  <HandoverMemberSelect
+                    id="handover-create-departing"
+                    value={departingUserId}
+                    onChange={handleDepartingChange}
+                    options={departingOptions}
+                    placeholder={
+                      isMembersLoading && departingOptions.length === 0
+                        ? t("loadingMembers")
+                        : t("selectDepartingPlaceholder")
+                    }
+                    disabled={isMembersLoading && departingOptions.length === 0}
+                    searchPlaceholder={t("searchMembersPlaceholder")}
+                    noMatchesLabel={t("noMatchingMembers")}
+                    activeBadgeLabel={t("activeBadge")}
+                    departedBadgeLabel={t("departedBadge")}
+                    youBadgeLabel={t("youBadge")}
+                    invalid={invalidField === "departing"}
+                  />
+                ) : (
+                  <input
+                    id="handover-create-departing"
+                    type="text"
+                    value={departingUserId}
+                    onChange={(e) => handleDepartingChange(e.target.value)}
+                    placeholder={t("manualIdPlaceholder")}
+                    aria-invalid={invalidField === "departing" || undefined}
+                    className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  />
+                )}
+
+                {/* Compact Live Discovery Feedback */}
+                {departingUserId && (
+                  <div className="mt-2.5">
+                    {isPreviewLoading ? (
+                      <p
+                        role="status"
+                        className="rounded-lg bg-white px-3 py-2 text-xs text-gray-600 ring-1 ring-gray-200/80 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700"
+                      >
+                        {t5("previewLoading")}
+                      </p>
+                    ) : previewError ? (
+                      <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-error-50 px-3 py-2 text-xs text-error-700 dark:bg-error-500/10 dark:text-error-300"
+                      >
+                        <span>{t5("previewError")}</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setPreviewError(false);
+                            setIsPreviewLoading(true);
+                            setPreviewAttempt((attempt) => attempt + 1);
+                          }}
+                        >
+                          {t5("retryPreview")}
+                        </Button>
+                      </div>
+                    ) : previewData ? (
+                      <p className="inline-flex items-center gap-1.5 rounded-lg bg-success-50/70 px-3 py-1.5 text-xs font-medium text-success-700 tabular-nums ring-1 ring-success-200/70 dark:bg-success-500/10 dark:text-success-300 dark:ring-success-500/25">
+                        <CheckCircleIcon
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {tw("discoveredSummary", {
+                            tasks: String(previewData.tasks.length),
+                            sources: String(previewData.sources.length),
+                          })}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              {/* Handover Title */}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="handover-create-title"
+                    className="text-sm font-medium text-gray-800 dark:text-gray-200"
+                  >
+                    {t("titleLabel")} <span className="text-error-600">*</span>
+                  </label>
+                  <span
+                    aria-live="polite"
+                    className={`text-xs tabular-nums ${
+                      title.trim().length > 180
+                        ? "font-medium text-warning-600 dark:text-warning-400"
+                        : "text-gray-400 dark:text-gray-500"
+                    }`}
+                  >
+                    {t("charCount", { count: String(title.length) })}
+                  </span>
+                </div>
+                <input
+                  id="handover-create-title"
+                  data-dialog-autofocus-field="true"
+                  type="text"
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setTitleTouched(true);
+                    if (invalidField === "title") {
+                      setInvalidField(null);
+                      setValidationError(null);
+                    }
+                  }}
+                  placeholder={t("titlePlaceholder")}
+                  maxLength={200}
+                  aria-invalid={invalidField === "title" || undefined}
+                  className={`mt-1.5 min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-theme-xs transition-all placeholder:text-gray-400 focus:outline-none dark:bg-gray-800/90 dark:text-white dark:placeholder:text-gray-500 ${
+                    invalidField === "title"
+                      ? "border-error-400 focus:border-error-500 focus:ring-3 focus:ring-error-500/15 dark:border-error-500/70"
+                      : "border-gray-300 hover:border-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 dark:border-gray-700 dark:hover:border-gray-600"
+                  }`}
+                />
+              </div>
+
+              {/* Target Completion Date + Quick Presets */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="handover-create-target-date"
+                    className="text-sm font-medium text-gray-800 dark:text-gray-200"
+                  >
+                    {t("targetDateLabel")}{" "}
+                    <span className="text-error-600">*</span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {PRESET_OFFSETS.map((days) => {
+                      const presetValue = utcDateOffsetIso(days);
+                      const isPresetActive = targetDate === presetValue;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => {
+                            setTargetDate(presetValue);
+                            if (invalidField === "targetDate") {
+                              setInvalidField(null);
+                              setValidationError(null);
+                            }
+                          }}
+                          className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none ${
+                            isPresetActive
+                              ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+                              : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-600"
+                          }`}
+                        >
+                          {t("presetDays", { days: String(days) })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <HandoverDatePicker
+                  id="handover-create-target-date"
+                  value={targetDate}
+                  onChange={(nextIso) => {
+                    setTargetDate(nextIso);
+                    if (invalidField === "targetDate") {
+                      setInvalidField(null);
+                      setValidationError(null);
+                    }
+                  }}
+                  placeholder={t("targetDatePlaceholder")}
+                  dialogLabel={t("calendarDialogLabel")}
+                  todayLabel={t("calendarToday")}
+                  prevMonthLabel={t("calendarPrevMonth")}
+                  nextMonthLabel={t("calendarNextMonth")}
+                  utcNoteLabel={t("calendarUtcNote")}
+                  presets={PRESET_OFFSETS}
+                  formatPresetLabel={(days) =>
+                    t("presetDays", { days: String(days) })
+                  }
+                  relativeBadgeText={dateBadgeText}
+                  relativeBadgeTone={
+                    dayDelta !== null && dayDelta <= 0 ? "warning" : "brand"
+                  }
+                  invalid={invalidField === "targetDate"}
+                />
+              </div>
             </div>
-          ) : previewData ? (
-            <div className="mt-3 space-y-3">
-              {/* Related Projects Strip */}
-              {previewData.relatedProjects.length > 0 && (
+          )}
+
+          {/* STEP 2: Review Auto-Aggregated Tasks & Knowledge Scope */}
+          {wizardStep === 2 && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                    {tw("step2Heading")}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {tw("step2Hint")}
+                  </p>
+                </div>
+                {previewData && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+                    <Badge color="primary" size="sm">
+                      {t5("statTasks", {
+                        count: String(previewData.tasks.length),
+                      })}
+                    </Badge>
+                    <Badge color="info" size="sm">
+                      {t5("statNotes", { count: String(noteSourcesCount) })}
+                    </Badge>
+                    <Badge color="success" size="sm">
+                      {t5("statDocs", { count: String(docSourcesCount) })}
+                    </Badge>
+                    <Badge color="warning" size="sm">
+                      {t5("statReports", { count: String(reportSourcesCount) })}
+                    </Badge>
+                  </div>
+                )}
+              </div>
+
+              {/* Related Projects Strip (if multi-project) */}
+              {previewData && previewData.relatedProjects.length > 0 && (
+                <div className="rounded-xl border border-gray-200/80 bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-800/30">
                   <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
                     {t5("relatedProjectsHeading", {
                       count: String(previewData.relatedProjects.length),
                     })}
                   </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {previewData.relatedProjects.map((proj) => {
                       const isCurrent =
                         proj.projectId.toLowerCase() ===
@@ -870,21 +1148,17 @@ export default function CreateHandoverModal({
                           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs tabular-nums ${
                             isCurrent
                               ? "border-brand-300 bg-brand-50/70 font-semibold text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-200"
-                              : "border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                              : "border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                           }`}
                         >
                           <span>
                             [{proj.key}] {proj.name}
                           </span>
                           <span className="text-gray-400">·</span>
-                          <span>{t5("relatedTaskCount", { count: proj.unfinishedTaskCount })}</span>
-                          <span className="text-gray-400">·</span>
                           <span>
-                            {t5("relatedSourceCount", { count: proj.taskNoteCount +
-                              (proj.documentCount ??
-                                proj.projectDocumentCount ??
-                                0) +
-                              proj.workReportCount })}
+                            {t5("relatedTaskCount", {
+                              count: proj.unfinishedTaskCount,
+                            })}
                           </span>
                           {isCurrent && (
                             <Badge color="primary" size="sm">
@@ -898,333 +1172,347 @@ export default function CreateHandoverModal({
                 </div>
               )}
 
-              {/* Checkable Unfinished Tasks & Sources in Current Project */}
-              {previewData.tasks.length === 0 &&
-              previewData.sources.length === 0 ? (
-                <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500 dark:bg-gray-800/50 dark:text-gray-400">
+              {!previewData ||
+              (previewData.tasks.length === 0 &&
+                previewData.sources.length === 0) ? (
+                <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-6 text-center text-xs leading-5 text-gray-500 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-400">
                   {t5("emptyScopeNotice")}
                 </p>
               ) : (
-                <div className="max-h-44 space-y-1.5 overflow-y-auto pe-1">
-                  {previewData.tasks.map((task) => {
-                    const tid = task.id ?? task.taskId ?? "";
-                    const checked = selectedTaskIds.includes(tid);
-                    return (
-                      <label
-                        key={tid || task.key}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-2.5 py-1.5 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setSelectedTaskIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, tid]
-                                  : prev.filter((id) => id !== tid),
-                              )
-                            }
-                            className="size-3.5 rounded border-gray-300 text-brand-600"
-                          />
-                          <TaskIcon className="size-3.5 shrink-0 text-brand-600 dark:text-brand-400" />
-                          <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-gray-800 tabular-nums dark:text-gray-200">
-                            {task.key}
-                          </span>
-                          <span className="truncate text-gray-900 dark:text-white">
-                            {task.title}
-                          </span>
-                        </div>
-                        <Badge color="warning" size="sm">
-                          {formatHandoverTaskStatus(task.status, localeCode)}
-                        </Badge>
-                      </label>
-                    );
-                  })}
-
-                  {previewData.sources.map((src) => {
-                    const key = `${src.kind}:${src.id}:${String(src.version)}`;
-                    const checked = selectedSourceKeys.includes(key);
-                    return (
-                      <label
-                        key={key}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-2.5 py-1.5 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setSelectedSourceKeys((prev) =>
-                                e.target.checked
-                                  ? [...prev, key]
-                                  : prev.filter((k) => k !== key),
-                              )
-                            }
-                            className="size-3.5 rounded border-gray-300 text-brand-600"
-                          />
-                          <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
-                          <span className="truncate font-medium text-gray-900 dark:text-white">
-                            {src.title}
-                          </span>
-                        </div>
-                        <span className="shrink-0 whitespace-nowrap">
-                          <Badge color="info" size="sm">
-                            {formatHandoverSourceKind(src.kind, localeCode)} · v
-                            {src.version}
-                          </Badge>
+                <div className="space-y-3.5">
+                  {/* Tasks Group */}
+                  {previewData.tasks.length > 0 && (
+                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/70">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-gray-800 tabular-nums dark:text-gray-200">
+                          {tw("tasksGroupTitle", {
+                            selected: String(selectedTaskIds.length),
+                            total: String(previewData.tasks.length),
+                          })}
                         </span>
-                      </label>
-                    );
-                  })}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedTaskIds(
+                              selectedTaskIds.length === allTaskIds.length
+                                ? []
+                                : allTaskIds,
+                            )
+                          }
+                          className="cursor-pointer text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+                        >
+                          {selectedTaskIds.length === allTaskIds.length
+                            ? tw("deselectAll")
+                            : tw("selectAll")}
+                        </button>
+                      </div>
+                      <div className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
+                        {previewData.tasks.map((task) => {
+                          const tid = task.id ?? task.taskId ?? "";
+                          const checked = selectedTaskIds.includes(tid);
+                          return (
+                            <label
+                              key={tid || task.key}
+                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    setSelectedTaskIds((prev) =>
+                                      e.target.checked
+                                        ? [...prev, tid]
+                                        : prev.filter((id) => id !== tid),
+                                    )
+                                  }
+                                  className="size-3.5 rounded border-gray-300 text-brand-600"
+                                />
+                                <TaskIcon className="size-3.5 shrink-0 text-brand-600 dark:text-brand-400" />
+                                <span className="shrink-0 font-mono font-semibold whitespace-nowrap text-gray-800 tabular-nums dark:text-gray-200">
+                                  {task.key}
+                                </span>
+                                <span className="truncate text-gray-900 dark:text-white">
+                                  {task.title}
+                                </span>
+                              </div>
+                              <Badge color="warning" size="sm">
+                                {formatHandoverTaskStatus(
+                                  task.status,
+                                  localeCode,
+                                )}
+                              </Badge>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Knowledge Sources Group */}
+                  {previewData.sources.length > 0 && (
+                    <div className="rounded-xl border border-gray-200/90 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900/70">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-gray-800 tabular-nums dark:text-gray-200">
+                          {tw("sourcesGroupTitle", {
+                            selected: String(selectedSourceKeys.length),
+                            total: String(previewData.sources.length),
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedSourceKeys(
+                              selectedSourceKeys.length === allSourceKeys.length
+                                ? []
+                                : allSourceKeys,
+                            )
+                          }
+                          className="cursor-pointer text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+                        >
+                          {selectedSourceKeys.length === allSourceKeys.length
+                            ? tw("deselectAll")
+                            : tw("selectAll")}
+                        </button>
+                      </div>
+                      <div className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
+                        {previewData.sources.map((src) => {
+                          const key = `${src.kind}:${src.id}:${String(src.version)}`;
+                          const checked = selectedSourceKeys.includes(key);
+                          return (
+                            <label
+                              key={key}
+                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    setSelectedSourceKeys((prev) =>
+                                      e.target.checked
+                                        ? [...prev, key]
+                                        : prev.filter((k) => k !== key),
+                                    )
+                                  }
+                                  className="size-3.5 rounded border-gray-300 text-brand-600"
+                                />
+                                <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                                <span className="truncate font-medium text-gray-900 dark:text-white">
+                                  {src.title}
+                                </span>
+                              </div>
+                              <span className="shrink-0 whitespace-nowrap">
+                                <Badge color="info" size="sm">
+                                  {formatHandoverSourceKind(
+                                    src.kind,
+                                    localeCode,
+                                  )}{" "}
+                                  · v{src.version}
+                                </Badge>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          ) : null}
-        </div>
+          )}
 
-        {/* Step 3: Select Successor (B) (or Pending Successor) + Coordinator (D) */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          {/* Successor Recipient (B) */}
-          <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="handover-create-successor"
-                className="text-sm font-semibold text-gray-900 dark:text-white"
-              >
-                3. {t("successorLabel")}
-              </label>
-              <Badge color={successorUserId ? "success" : "warning"} size="sm">
-                {successorUserId ? t("activeBadge") : t("optionalBadge")}
-              </Badge>
-            </div>
+          {/* STEP 3: Assign Successor (B), Coordinator (D) & Review Summary */}
+          {wizardStep === 3 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                  {tw("step3Heading")}
+                </h3>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {tw("step3Hint")}
+                </p>
+              </div>
 
-            {successorOptions.length > 0 ||
-            activeMembers.length > 0 ||
-            isMembersLoading ||
-            isCandidatesLoading ? (
-              <HandoverMemberSelect
-                id="handover-create-successor"
-                value={successorUserId}
-                onChange={handleSuccessorChange}
-                options={successorOptions}
-                placeholder={t("noSuccessorYet")}
-                allowEmpty
-                emptyOptionLabel={t("noSuccessorYet")}
-                emptyOptionHint={t("successorRoleHint")}
-                alwaysShowSearch={successorOptions.length >= 2}
-                disabled={
-                  isMembersLoading &&
-                  isCandidatesLoading &&
-                  successorOptions.length === 0
-                }
-                searchPlaceholder={t("searchOrgMembersPlaceholder")}
-                noMatchesLabel={t("noMatchingOrgMembers")}
-                activeBadgeLabel={t("activeBadge")}
-                departedBadgeLabel={t("departedBadge")}
-                youBadgeLabel={t("youBadge")}
-                inProjectBadgeLabel={t("inProjectBadge")}
-                orgCandidateBadgeLabel={t("orgCandidateBadge")}
-                projectGroupLabel={t("projectGroupHeading")}
-                orgCandidateGroupLabel={t("orgCandidateGroupHeading")}
-                invalid={invalidField === "successor"}
-              />
-            ) : (
-              <input
-                id="handover-create-successor"
-                type="text"
-                value={successorUserId}
-                onChange={(e) => handleSuccessorChange(e.target.value)}
-                placeholder={t("noSuccessorYet")}
-                aria-invalid={invalidField === "successor" || undefined}
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            )}
-
-            {isSelectedSuccessorOrgCandidate && (
-              <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-blue-light-50/70 px-3 py-2 text-xs text-blue-light-700 ring-1 ring-blue-light-200/70 dark:bg-blue-light-500/10 dark:text-blue-light-300 dark:ring-blue-light-500/25">
-                <CheckCircleIcon
-                  className="mt-0.5 size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{t("autoAddProjectNotice")}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Coordinator Leader (D) */}
-          <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="handover-create-coordinator"
-                className="text-sm font-medium text-gray-800 dark:text-gray-200"
-              >
-                {t("coordinatorLabel")}{" "}
-                <span className="text-error-600">*</span>
-              </label>
-              <span className="text-xs">
-                {isVerifiedLeaderSelected ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-success-700 dark:text-success-400">
-                    <CheckCircleIcon
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    {t("verifiedLeaderHint")}
-                  </span>
-                ) : (
-                  <span className="text-gray-400 dark:text-gray-500">
-                    {t("coordinatorRoleHint")}
-                  </span>
-                )}
-              </span>
-            </div>
-
-            {coordinatorOptions.length > 0 || isMembersLoading ? (
-              <HandoverMemberSelect
-                id="handover-create-coordinator"
-                value={effectiveCoordinator}
-                onChange={handleCoordinatorChange}
-                options={coordinatorOptions}
-                placeholder={
-                  isMembersLoading && coordinatorOptions.length === 0
-                    ? t("loadingMembers")
-                    : t("selectCoordinatorPlaceholder")
-                }
-                disabled={isMembersLoading && coordinatorOptions.length === 0}
-                searchPlaceholder={t("searchMembersPlaceholder")}
-                noMatchesLabel={t("noMatchingMembers")}
-                activeBadgeLabel={t("activeBadge")}
-                departedBadgeLabel={t("departedBadge")}
-                youBadgeLabel={t("youBadge")}
-                invalid={invalidField === "coordinator"}
-              />
-            ) : (
-              <input
-                id="handover-create-coordinator"
-                type="text"
-                value={assignedLeaderId}
-                onChange={(e) => handleCoordinatorChange(e.target.value)}
-                placeholder={t("manualLeaderIdPlaceholder")}
-                aria-invalid={invalidField === "coordinator" || undefined}
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Handover Title & Target Date */}
-        <div className="grid grid-cols-1 gap-3.5 border-t border-gray-200/80 pt-3.5 sm:grid-cols-2 dark:border-gray-800">
-          {/* Handover Title */}
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="handover-create-title"
-                className="text-sm font-medium text-gray-800 dark:text-gray-200"
-              >
-                {t("titleLabel")} <span className="text-error-600">*</span>
-              </label>
-              <span
-                aria-live="polite"
-                className={`text-xs tabular-nums ${
-                  title.trim().length > 180
-                    ? "font-medium text-warning-600 dark:text-warning-400"
-                    : "text-gray-400 dark:text-gray-500"
-                }`}
-              >
-                {t("charCount", { count: String(title.length) })}
-              </span>
-            </div>
-            <input
-              id="handover-create-title"
-              data-dialog-autofocus-field="true"
-              type="text"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setTitleTouched(true);
-                if (invalidField === "title") {
-                  setInvalidField(null);
-                  setValidationError(null);
-                }
-              }}
-              placeholder={t("titlePlaceholder")}
-              maxLength={200}
-              aria-invalid={invalidField === "title" || undefined}
-              className={`mt-1.5 min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-theme-xs transition-all placeholder:text-gray-400 focus:outline-none dark:bg-gray-800/90 dark:text-white dark:placeholder:text-gray-500 ${
-                invalidField === "title"
-                  ? "border-error-400 focus:border-error-500 focus:ring-3 focus:ring-error-500/15 dark:border-error-500/70"
-                  : "border-gray-300 hover:border-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 dark:border-gray-700 dark:hover:border-gray-600"
-              }`}
-            />
-          </div>
-
-          {/* Interactive Calendar Date Picker + Quick Presets */}
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="handover-create-target-date"
-                className="text-sm font-medium text-gray-800 dark:text-gray-200"
-              >
-                {t("targetDateLabel")} <span className="text-error-600">*</span>
-              </label>
-
-              <div className="flex flex-wrap items-center gap-1">
-                {PRESET_OFFSETS.map((days) => {
-                  const presetValue = utcDateOffsetIso(days);
-                  const isPresetActive = targetDate === presetValue;
-                  return (
-                    <button
-                      key={days}
-                      type="button"
-                      onClick={() => {
-                        setTargetDate(presetValue);
-                        if (invalidField === "targetDate") {
-                          setInvalidField(null);
-                          setValidationError(null);
-                        }
-                      }}
-                      className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none ${
-                        isPresetActive
-                          ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
-                          : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-600"
-                      }`}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {/* Successor Recipient (B) */}
+                <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="handover-create-successor"
+                      className="text-sm font-semibold text-gray-900 dark:text-white"
                     >
-                      {t("presetDays", { days: String(days) })}
-                    </button>
-                  );
-                })}
+                      {t("successorLabel")}
+                    </label>
+                    <Badge
+                      color={successorUserId ? "success" : "warning"}
+                      size="sm"
+                    >
+                      {successorUserId ? t("activeBadge") : t("optionalBadge")}
+                    </Badge>
+                  </div>
+
+                  {successorOptions.length > 0 ||
+                  activeMembers.length > 0 ||
+                  isMembersLoading ||
+                  isCandidatesLoading ? (
+                    <HandoverMemberSelect
+                      id="handover-create-successor"
+                      value={successorUserId}
+                      onChange={handleSuccessorChange}
+                      options={successorOptions}
+                      placeholder={t("noSuccessorYet")}
+                      allowEmpty
+                      emptyOptionLabel={t("noSuccessorYet")}
+                      emptyOptionHint={t("successorRoleHint")}
+                      alwaysShowSearch={successorOptions.length >= 2}
+                      disabled={
+                        isMembersLoading &&
+                        isCandidatesLoading &&
+                        successorOptions.length === 0
+                      }
+                      searchPlaceholder={t("searchOrgMembersPlaceholder")}
+                      noMatchesLabel={t("noMatchingOrgMembers")}
+                      activeBadgeLabel={t("activeBadge")}
+                      departedBadgeLabel={t("departedBadge")}
+                      youBadgeLabel={t("youBadge")}
+                      inProjectBadgeLabel={t("inProjectBadge")}
+                      orgCandidateBadgeLabel={t("orgCandidateBadge")}
+                      projectGroupLabel={t("projectGroupHeading")}
+                      orgCandidateGroupLabel={t("orgCandidateGroupHeading")}
+                      invalid={invalidField === "successor"}
+                    />
+                  ) : (
+                    <input
+                      id="handover-create-successor"
+                      type="text"
+                      value={successorUserId}
+                      onChange={(e) => handleSuccessorChange(e.target.value)}
+                      placeholder={t("noSuccessorYet")}
+                      aria-invalid={invalidField === "successor" || undefined}
+                      className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    />
+                  )}
+
+                  {isSelectedSuccessorOrgCandidate && (
+                    <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-blue-light-50/70 px-3 py-2 text-xs text-blue-light-700 ring-1 ring-blue-light-200/70 dark:bg-blue-light-500/10 dark:text-blue-light-300 dark:ring-blue-light-500/25">
+                      <CheckCircleIcon
+                        className="mt-0.5 size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{t("autoAddProjectNotice")}</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* Coordinator Leader (D) */}
+                <div className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="handover-create-coordinator"
+                      className="text-sm font-medium text-gray-800 dark:text-gray-200"
+                    >
+                      {t("coordinatorLabel")}{" "}
+                      <span className="text-error-600">*</span>
+                    </label>
+                    <span className="text-xs">
+                      {isVerifiedLeaderSelected ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-success-700 dark:text-success-400">
+                          <CheckCircleIcon
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {t("verifiedLeaderHint")}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {t("coordinatorRoleHint")}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  {coordinatorOptions.length > 0 || isMembersLoading ? (
+                    <HandoverMemberSelect
+                      id="handover-create-coordinator"
+                      value={effectiveCoordinator}
+                      onChange={handleCoordinatorChange}
+                      options={coordinatorOptions}
+                      placeholder={
+                        isMembersLoading && coordinatorOptions.length === 0
+                          ? t("loadingMembers")
+                          : t("selectCoordinatorPlaceholder")
+                      }
+                      disabled={
+                        isMembersLoading && coordinatorOptions.length === 0
+                      }
+                      searchPlaceholder={t("searchMembersPlaceholder")}
+                      noMatchesLabel={t("noMatchingMembers")}
+                      activeBadgeLabel={t("activeBadge")}
+                      departedBadgeLabel={t("departedBadge")}
+                      youBadgeLabel={t("youBadge")}
+                      invalid={invalidField === "coordinator"}
+                    />
+                  ) : (
+                    <input
+                      id="handover-create-coordinator"
+                      type="text"
+                      value={assignedLeaderId}
+                      onChange={(e) => handleCoordinatorChange(e.target.value)}
+                      placeholder={t("manualLeaderIdPlaceholder")}
+                      aria-invalid={invalidField === "coordinator" || undefined}
+                      className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 font-mono text-sm text-gray-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Crisp 4-Row Confirmation Summary */}
+              <div className="rounded-xl border border-brand-200/80 bg-brand-50/40 p-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+                <p className="text-xs font-semibold tracking-wide text-brand-800 uppercase dark:text-brand-200">
+                  {tw("summaryTitle")}
+                </p>
+                <dl className="mt-2.5 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                    <dt className="text-gray-500 dark:text-gray-400">
+                      {tw("summaryFlow")}
+                    </dt>
+                    <dd className="truncate font-semibold text-gray-900 dark:text-white">
+                      {selectedDepartingMember?.fullName ?? "—"} →{" "}
+                      {selectedSuccessorOption?.fullName ?? t("noSuccessorYet")}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                    <dt className="text-gray-500 dark:text-gray-400">
+                      {tw("summaryScope")}
+                    </dt>
+                    <dd className="font-semibold text-gray-900 tabular-nums dark:text-white">
+                      {tw("summaryScopeValue", {
+                        tasks: String(selectedTaskIds.length),
+                        sources: String(selectedSourceKeys.length),
+                      })}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                    <dt className="text-gray-500 dark:text-gray-400">
+                      {tw("summaryTargetDate")}
+                    </dt>
+                    <dd className="font-semibold text-gray-900 tabular-nums dark:text-white">
+                      {formatUtcDate(`${targetDate}T00:00:00.000Z`, localeCode)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 dark:bg-gray-900/60">
+                    <dt className="text-gray-500 dark:text-gray-400">
+                      {tw("summaryCoordinator")}
+                    </dt>
+                    <dd className="truncate font-semibold text-gray-900 dark:text-white">
+                      {selectedCoordinatorOption?.fullName ?? "—"}
+                    </dd>
+                  </div>
+                </dl>
               </div>
             </div>
-
-            <HandoverDatePicker
-              id="handover-create-target-date"
-              value={targetDate}
-              onChange={(nextIso) => {
-                setTargetDate(nextIso);
-                if (invalidField === "targetDate") {
-                  setInvalidField(null);
-                  setValidationError(null);
-                }
-              }}
-              placeholder={t("targetDatePlaceholder")}
-              dialogLabel={t("calendarDialogLabel")}
-              todayLabel={t("calendarToday")}
-              prevMonthLabel={t("calendarPrevMonth")}
-              nextMonthLabel={t("calendarNextMonth")}
-              utcNoteLabel={t("calendarUtcNote")}
-              presets={PRESET_OFFSETS}
-              formatPresetLabel={(days) =>
-                t("presetDays", { days: String(days) })
-              }
-              relativeBadgeText={dateBadgeText}
-              relativeBadgeTone={
-                dayDelta !== null && dayDelta <= 0 ? "warning" : "brand"
-              }
-              invalid={invalidField === "targetDate"}
-            />
-          </div>
-        </div>
-
+          )}
         </fieldset>
       </form>
     </HandoverDialogShell>
