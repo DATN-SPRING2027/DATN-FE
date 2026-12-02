@@ -6346,6 +6346,11 @@
       "openAction": "Open workspace",
       "emptyTitle": "No knowledge handovers yet",
       "emptyBody": "Start a structured handover when a member rotates or departs so critical domain knowledge, runbooks, and active tasks are verified before transition.",
+      "emptyDepartingTitle": "No handovers from you",
+      "emptyDepartingBody": "There are no knowledge handovers in this project where you are listed as the departing member.",
+      "emptySuccessorTitle": "No assigned handovers",
+      "emptySuccessorBody": "You are not currently assigned as the successor for any knowledge handover in this project.",
+      "viewAllHandovers": "View all handovers",
       "noMatchesTitle": "No handovers match your filters",
       "noMatchesBody": "Try clearing the search query or switching the status filter to inspect other handover records.",
       "loadingTitle": "Loading knowledge handovers…"

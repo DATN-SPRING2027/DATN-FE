@@ -488,6 +488,86 @@ export default function HandoverListWorkspace({
         ))}
       </nav>
 
+      {/* Persistent Filter Toolbar — stays mounted across search/filter reloads so input never loses focus */}
+      {!isAccessDenied && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-theme-xs sm:flex-row sm:flex-wrap sm:items-center dark:border-gray-800 dark:bg-gray-900">
+          <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
+            <SearchIcon
+              aria-hidden="true"
+              className="inset-s-3.5 pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="search"
+              aria-label={t("filters.searchLabel")}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCursors([]);
+              }}
+              placeholder={t("filters.searchPlaceholder")}
+              className="w-full rounded-xl border border-gray-300 bg-gray-50/50 py-2 ps-10 pe-3.5 text-sm text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label={t("filters.statusLabel")}
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as HandoverStatus | "ALL");
+                setCursors([]);
+              }}
+              className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+            >
+              <option value="ALL">{t("filters.statusAll")}</option>
+              <option value="OPEN">{t("filters.statusOpen")}</option>
+              <option value="COMPLETED">
+                {t("filters.statusCompleted")}
+              </option>
+              <option value="CANCELLED">
+                {t("filters.statusCancelled")}
+              </option>
+            </select>
+
+            {members.length > 0 && (
+              <select
+                aria-label={t("filters.departingLabel")}
+                value={departingFilter}
+                onChange={(e) => {
+                  setDepartingFilter(e.target.value);
+                  setCursors([]);
+                }}
+                className="max-w-[220px] rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              >
+                <option value="">{t("filters.allMembers")}</option>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {formatMemberOptionLabel(m)}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setDebouncedSearch("");
+                  setStatusFilter("ALL");
+                  setDepartingFilter("");
+                  setCursors([]);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+              >
+                <CloseLineIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("filters.clearFilters")}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Background Refresh Error */}
       {handoversQuery.isError && handoversQuery.data && (
         <BackgroundRefreshError
@@ -668,86 +748,8 @@ export default function HandoverListWorkspace({
             </div>
           </dl>
 
-          {/* Filter Toolbar */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-theme-xs sm:flex-row sm:flex-wrap sm:items-center dark:border-gray-800 dark:bg-gray-900">
-            <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
-              <SearchIcon
-                aria-hidden="true"
-                className="inset-s-3.5 pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                type="search"
-                aria-label={t("filters.searchLabel")}
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setCursors([]);
-                }}
-                placeholder={t("filters.searchPlaceholder")}
-                className="w-full rounded-xl border border-gray-300 bg-gray-50/50 py-2 ps-10 pe-3.5 text-sm text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <select
-                aria-label={t("filters.statusLabel")}
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as HandoverStatus | "ALL");
-                  setCursors([]);
-                }}
-                className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-              >
-                <option value="ALL">{t("filters.statusAll")}</option>
-                <option value="OPEN">{t("filters.statusOpen")}</option>
-                <option value="COMPLETED">
-                  {t("filters.statusCompleted")}
-                </option>
-                <option value="CANCELLED">
-                  {t("filters.statusCancelled")}
-                </option>
-              </select>
-
-              {members.length > 0 && (
-                <select
-                  aria-label={t("filters.departingLabel")}
-                  value={departingFilter}
-                  onChange={(e) => {
-                    setDepartingFilter(e.target.value);
-                    setCursors([]);
-                  }}
-                  className="max-w-[220px] rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-                >
-                  <option value="">{t("filters.allMembers")}</option>
-                  {members.map((m) => (
-                    <option key={m.userId} value={m.userId}>
-                      {formatMemberOptionLabel(m)}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setDebouncedSearch("");
-                    setStatusFilter("ALL");
-                    setDepartingFilter("");
-                    setCursors([]);
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
-                >
-                  <CloseLineIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t("filters.clearFilters")}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Empty State / Filter Zero Matches / List */}
-          {allItems.length === 0 && !hasActiveFilters ? (
+          {/* Empty State / Participant View Empty State / Filter Zero Matches / List */}
+          {allItems.length === 0 && !hasActiveFilters && !participantRole ? (
             <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
                 <HandShakeIcon className="h-6 w-6" aria-hidden="true" />
@@ -772,6 +774,33 @@ export default function HandoverListWorkspace({
                 </div>
               )}
             </section>
+          ) : allItems.length === 0 && participantRole && !hasActiveFilters ? (
+            <section className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                {participantRole === "SUCCESSOR"
+                  ? t("list.emptySuccessorTitle")
+                  : t("list.emptyDepartingTitle")}
+              </h2>
+              <p className="mx-auto mt-1 max-w-md text-sm text-gray-600 dark:text-gray-400">
+                {participantRole === "SUCCESSOR"
+                  ? t("list.emptySuccessorBody")
+                  : t("list.emptyDepartingBody")}
+              </p>
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setParticipantRole(undefined);
+                    setCursors([]);
+                    setDepartingFilter("");
+                  }}
+                >
+                  {t("list.viewAllHandovers")}
+                </Button>
+              </div>
+            </section>
           ) : filteredItems.length === 0 ? (
             <section className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
               <h2 className="text-base font-semibold text-gray-900 dark:text-white">
@@ -780,21 +809,37 @@ export default function HandoverListWorkspace({
               <p className="mx-auto mt-1 max-w-md text-sm text-gray-600 dark:text-gray-400">
                 {t("list.noMatchesBody")}
               </p>
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSearch("");
-                    setDebouncedSearch("");
-                    setStatusFilter("ALL");
-                    setDepartingFilter("");
-                    setCursors([]);
-                  }}
-                >
-                  {t("filters.clearFilters")}
-                </Button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearch("");
+                      setDebouncedSearch("");
+                      setStatusFilter("ALL");
+                      setDepartingFilter("");
+                      setCursors([]);
+                    }}
+                  >
+                    {t("filters.clearFilters")}
+                  </Button>
+                )}
+                {participantRole && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setParticipantRole(undefined);
+                      setCursors([]);
+                      setDepartingFilter("");
+                    }}
+                  >
+                    {t("list.viewAllHandovers")}
+                  </Button>
+                )}
               </div>
             </section>
           ) : (
