@@ -3,6 +3,7 @@
 import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 import {
+  AlertCircleIcon,
   BookOpenIcon,
   CpuIcon,
   ExternalLinkIcon,
@@ -268,10 +269,17 @@ export default function JavisRichTurnCard({
             }
 
             if (block.kind === "receipt_list" && block.items.length > 0) {
+              const allOk = block.items.every((item) => item.ok);
+              const allFailed = block.items.every((item) => !item.ok);
+              const containerTone = allOk
+                ? "border-success-200 bg-success-25 dark:border-success-500/30 dark:bg-success-500/10"
+                : allFailed
+                  ? "border-error-200 bg-error-25 dark:border-error-500/30 dark:bg-error-500/10"
+                  : "border-warning-200 bg-warning-25 dark:border-warning-500/30 dark:bg-warning-500/10";
               return (
                 <div
                   key={`receipts-${bIdx}`}
-                  className="min-w-0 space-y-1.5 rounded-lg border border-success-200 bg-success-25 p-2.5 dark:border-success-500/30 dark:bg-success-500/10"
+                  className={`min-w-0 space-y-1.5 rounded-lg border p-2.5 ${containerTone}`}
                 >
                   {block.items.map((receipt, rIdx) => {
                     const href =
@@ -284,9 +292,19 @@ export default function JavisRichTurnCard({
                         className="flex min-w-0 items-center justify-between gap-2 text-xs"
                       >
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <TaskCheckIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                          {receipt.ok ? (
+                            <TaskCheckIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                          ) : (
+                            <AlertCircleIcon className="size-3.5 shrink-0 text-error-600 dark:text-error-400" />
+                          )}
                           {receipt.key && (
-                            <span className="shrink-0 font-semibold tabular-nums text-success-800 dark:text-success-200">
+                            <span
+                              className={`shrink-0 font-semibold tabular-nums ${
+                                receipt.ok
+                                  ? "text-success-800 dark:text-success-200"
+                                  : "text-error-800 dark:text-error-200"
+                              }`}
+                            >
                               {receipt.key}
                             </span>
                           )}
@@ -294,7 +312,11 @@ export default function JavisRichTurnCard({
                             {receipt.title}
                           </span>
                         </div>
-                        {href ? (
+                        {!receipt.ok ? (
+                          <span className="shrink-0 rounded border border-error-200 bg-error-50 px-1.5 py-0.5 font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300">
+                            {t("javisActionFailed")}
+                          </span>
+                        ) : href ? (
                           <a
                             href={href}
                             target="_blank"

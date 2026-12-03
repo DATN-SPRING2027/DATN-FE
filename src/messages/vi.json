@@ -7895,6 +7895,7 @@
     "javisOpenWorkBoard": "Mở bảng công việc",
     "javisOpenDocument": "Mở tài liệu",
     "javisActionCompleted": "Đã thực hiện",
+    "javisActionFailed": "Thất bại",
     "javisPinToNote": "Tạo Work Note nháp",
     "javisPinPromptPrefix": "Tạo ghi chú công việc từ nội dung này: ",
     "javisSourceDocument": "Tài liệu dự án",

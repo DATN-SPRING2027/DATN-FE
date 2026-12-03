@@ -7895,6 +7895,7 @@
     "javisOpenWorkBoard": "Open work board",
     "javisOpenDocument": "Open document",
     "javisActionCompleted": "Completed",
+    "javisActionFailed": "Failed",
     "javisPinToNote": "Draft work note",
     "javisPinPromptPrefix": "Create a work note summarizing this update: ",
     "javisSourceDocument": "Project document",

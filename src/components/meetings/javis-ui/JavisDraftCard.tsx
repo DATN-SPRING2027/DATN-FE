@@ -24,7 +24,26 @@ import type {
 const INPUT_CLASS =
   "w-full min-w-0 rounded-lg border border-warning-300 bg-white px-2.5 py-1.5 text-xs text-gray-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-warning-500/40 dark:bg-gray-950 dark:text-gray-100";
 
-function formatRemainingSeconds(expiresAt: string, nowMs: number): string | null {
+type DirtyFields = {
+  title: boolean;
+  priority: boolean;
+  itemType: boolean;
+  dueDate: boolean;
+  reason: boolean;
+};
+
+const CLEAN_DIRTY: DirtyFields = {
+  title: false,
+  priority: false,
+  itemType: false,
+  dueDate: false,
+  reason: false,
+};
+
+function formatRemainingSeconds(
+  expiresAt: string,
+  nowMs: number,
+): string | null {
   const target = Date.parse(expiresAt);
   if (!Number.isFinite(target)) return null;
   const sec = Math.max(0, Math.floor((target - nowMs) / 1000));
@@ -41,6 +60,22 @@ function priorityTone(priority: string): string {
     return "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700";
   }
   return "bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30";
+}
+
+function readWriteFormValues(write: JavisStagedWrite | undefined) {
+  const args = write?.args ?? {};
+  return {
+    title: typeof args.title === "string" ? args.title : "",
+    priority: typeof args.priority === "string" ? args.priority : "",
+    itemType: typeof args.type === "string" ? args.type : "",
+    dueDate: typeof args.dueDate === "string" ? args.dueDate.slice(0, 10) : "",
+    reason:
+      typeof args.reason === "string"
+        ? args.reason
+        : typeof args.description === "string"
+          ? args.description
+          : "",
+  };
 }
 
 export default function JavisDraftCard({
@@ -62,9 +97,33 @@ export default function JavisDraftCard({
   ) => Promise<boolean>;
 }) {
   const t = useTranslations("meetings");
+  const [selectedIndices, setSelectedIndices] = useState<number[]>(() =>
+    proposal.writes.map((_, i) => i),
+  );
+  const [editing, setEditing] = useState(false);
+  // Pin edits to the exact original write index so deselecting item 0 never
+  // mutates item 1 with item 0's fields.
+  const [editedIndex, setEditedIndex] = useState<number>(0);
+
+  const initialForm = readWriteFormValues(proposal.writes[0]);
+  const [title, setTitle] = useState(initialForm.title);
+  const [priority, setPriority] = useState(initialForm.priority);
+  const [itemType, setItemType] = useState(initialForm.itemType);
+  const [dueDate, setDueDate] = useState(initialForm.dueDate);
+  const [reason, setReason] = useState(initialForm.reason);
+  const [dirty, setDirty] = useState<DirtyFields>(CLEAN_DIRTY);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const primaryWrite = proposal.writes[0];
-  const toolName = primaryWrite?.name ?? "";
-  const rawArgs = primaryWrite?.args ?? {};
+  const editedWrite = proposal.writes[editedIndex] ?? primaryWrite;
+  const activeWrite = editing ? editedWrite : primaryWrite;
+  const toolName = activeWrite?.name ?? "";
+  const rawArgs = activeWrite?.args ?? {};
 
   const isTaskCreateOrUpdate =
     toolName === "continuum_create_task" ||
@@ -73,38 +132,18 @@ export default function JavisDraftCard({
   const isWorkNote = toolName === "continuum_create_work_note";
   const isReport = toolName === "continuum_save_work_report_draft";
 
-  const initialTitle =
-    typeof rawArgs.title === "string" && rawArgs.title.trim()
-      ? rawArgs.title.trim()
-      : proposal.summary;
-  const initialPriority =
-    typeof rawArgs.priority === "string" ? rawArgs.priority : "MEDIUM";
-  const initialType =
-    typeof rawArgs.type === "string" ? rawArgs.type : "TASK";
-  const initialDue =
-    typeof rawArgs.dueDate === "string" ? rawArgs.dueDate.slice(0, 10) : "";
-  const initialReason =
-    typeof rawArgs.reason === "string"
-      ? rawArgs.reason
-      : typeof rawArgs.description === "string"
-        ? rawArgs.description
-        : "";
+  const hasAnyDirtyField =
+    dirty.title ||
+    dirty.priority ||
+    dirty.itemType ||
+    dirty.dueDate ||
+    dirty.reason;
 
-  const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(initialTitle);
-  const [priority, setPriority] = useState(initialPriority);
-  const [itemType, setItemType] = useState(initialType);
-  const [dueDate, setDueDate] = useState(initialDue);
-  const [reason, setReason] = useState(initialReason);
-  const [selectedIndices, setSelectedIndices] = useState<number[]>(() =>
-    proposal.writes.map((_, i) => i),
-  );
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
-    return () => window.clearInterval(id);
-  }, []);
+  const isEmptyBatchSelection =
+    proposal.writes.length > 1 && selectedIndices.length === 0;
+  const isPartialBatchSelection =
+    proposal.writes.length > 1 &&
+    selectedIndices.length < proposal.writes.length;
 
   const remaining = formatRemainingSeconds(proposal.expiresAt, nowMs);
   const badgeLabel = isTaskCreateOrUpdate
@@ -117,33 +156,109 @@ export default function JavisDraftCard({
           ? t("javisDraftReportBadge")
           : t("javisProposalTitle");
 
+  const displayTitle =
+    editedIndex === 0 && dirty.title && title.trim()
+      ? title.trim()
+      : typeof primaryWrite?.args.title === "string" &&
+          primaryWrite.args.title.trim()
+        ? primaryWrite.args.title.trim()
+        : proposal.summary;
+
+  const displayType =
+    editedIndex === 0 && dirty.itemType
+      ? itemType
+      : typeof primaryWrite?.args.type === "string"
+        ? primaryWrite.args.type
+        : "";
+  const displayPriority =
+    editedIndex === 0 && dirty.priority
+      ? priority
+      : typeof primaryWrite?.args.priority === "string"
+        ? primaryWrite.args.priority
+        : "";
+  const displayDue =
+    editedIndex === 0 && dirty.dueDate
+      ? dueDate
+      : typeof primaryWrite?.args.dueDate === "string"
+        ? primaryWrite.args.dueDate.slice(0, 10)
+        : "";
+
+  const openQuickEdit = () => {
+    if (disabled || isEmptyBatchSelection) return;
+    const targetIdx =
+      proposal.writes.length > 1 ? (selectedIndices[0] ?? 0) : 0;
+    if (targetIdx !== editedIndex) {
+      const nextVals = readWriteFormValues(proposal.writes[targetIdx]);
+      setEditedIndex(targetIdx);
+      setTitle(nextVals.title);
+      setPriority(nextVals.priority);
+      setItemType(nextVals.itemType);
+      setDueDate(nextVals.dueDate);
+      setReason(nextVals.reason);
+      setDirty(CLEAN_DIRTY);
+    }
+    setEditing(true);
+  };
+
   const buildPatchedWrites = (): JavisStagedWrite[] | undefined => {
     if (proposal.writes.length === 0) return undefined;
-    const chosen =
-      proposal.writes.length > 1
-        ? proposal.writes.filter((_, idx) => selectedIndices.includes(idx))
-        : [...proposal.writes];
-    if (chosen.length === 0) return undefined;
+    if (isEmptyBatchSelection) return [];
 
-    return chosen.map((w, idx) => {
-      if (idx !== 0) return w;
-      const nextArgs: Record<string, unknown> = { ...w.args };
-      if (isTaskCreateOrUpdate) {
-        if (title.trim()) nextArgs.title = title.trim();
-        nextArgs.priority = priority;
-        nextArgs.type = itemType;
-        nextArgs.dueDate = dueDate.trim() || null;
-        if (reason.trim()) nextArgs.description = reason.trim();
-      } else if (isTransition && reason.trim()) {
+    // Plain confirmation with untouched fields and full batch sends undefined so the
+    // backend executes the exact staged arguments without inventing defaults.
+    const editedItemSelected =
+      proposal.writes.length === 1 || selectedIndices.includes(editedIndex);
+    if (!isPartialBatchSelection && !(hasAnyDirtyField && editedItemSelected)) {
+      return undefined;
+    }
+
+    const result: JavisStagedWrite[] = [];
+    for (let origIdx = 0; origIdx < proposal.writes.length; origIdx++) {
+      if (proposal.writes.length > 1 && !selectedIndices.includes(origIdx)) {
+        continue;
+      }
+      const orig = proposal.writes[origIdx];
+      if (origIdx !== editedIndex || !hasAnyDirtyField) {
+        result.push({ name: orig.name, args: { ...orig.args } });
+        continue;
+      }
+
+      const nextArgs: Record<string, unknown> = { ...orig.args };
+      const origIsTask =
+        orig.name === "continuum_create_task" ||
+        orig.name === "continuum_update_task";
+      const origIsTransition = orig.name === "continuum_transition_task";
+      const origIsNote = orig.name === "continuum_create_work_note";
+
+      if (origIsTask) {
+        if (dirty.title && title.trim()) nextArgs.title = title.trim();
+        if (dirty.priority && priority) nextArgs.priority = priority;
+        if (dirty.itemType && itemType) nextArgs.type = itemType;
+        if (dirty.dueDate) nextArgs.dueDate = dueDate.trim() || null;
+        if (dirty.reason) {
+          nextArgs.description = reason.trim();
+        }
+      } else if (origIsTransition && dirty.reason) {
         nextArgs.reason = reason.trim();
-      } else if (isWorkNote && title.trim()) {
+      } else if (origIsNote && dirty.title && title.trim()) {
         nextArgs.title = title.trim();
       }
-      return { name: w.name, args: nextArgs };
-    });
+      result.push({ name: orig.name, args: nextArgs });
+    }
+    return result;
   };
 
   const disabled = !connected || !isOwner || proposal.status === "submitted";
+  const editRequiresTitle =
+    dirty.title && (isTaskCreateOrUpdate || isWorkNote) && !title.trim();
+
+  const submitConfirm = () => {
+    if (disabled || isEmptyBatchSelection || editRequiresTitle) return;
+    const patched = buildPatchedWrites();
+    if (Array.isArray(patched) && patched.length === 0) return;
+    setEditing(false);
+    void onDecide(activeScope, proposal.proposalId, "confirm", patched);
+  };
 
   return (
     <section
@@ -158,7 +273,7 @@ export default function JavisDraftCard({
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-warning-900 dark:text-warning-100">
-          {itemType === "BUG" ? (
+          {displayType === "BUG" ? (
             <BugIcon className="size-3.5 shrink-0 text-error-600 dark:text-error-400" />
           ) : isWorkNote ? (
             <FilePlusIcon className="size-3.5 shrink-0 text-warning-700 dark:text-warning-300" />
@@ -180,7 +295,7 @@ export default function JavisDraftCard({
       {!editing ? (
         <div className="mt-2.5 min-w-0 space-y-2">
           <p className="text-sm leading-5 font-semibold break-words text-gray-900 dark:text-gray-100">
-            {title}
+            {displayTitle}
           </p>
 
           {isTransition && typeof rawArgs.toStatus === "string" && (
@@ -199,25 +314,30 @@ export default function JavisDraftCard({
             </div>
           )}
 
-          {isTaskCreateOrUpdate && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="rounded border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
-                {itemType}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium ${priorityTone(priority)}`}
-              >
-                <FlagIcon className="size-3" />
-                {priority}
-              </span>
-              {dueDate && (
-                <span className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 tabular-nums text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-                  <CalenderIcon className="size-3" />
-                  {dueDate}
-                </span>
-              )}
-            </div>
-          )}
+          {isTaskCreateOrUpdate &&
+            (displayType || displayPriority || displayDue) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {displayType && (
+                  <span className="rounded border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                    {displayType}
+                  </span>
+                )}
+                {displayPriority && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium ${priorityTone(displayPriority)}`}
+                  >
+                    <FlagIcon className="size-3" />
+                    {displayPriority}
+                  </span>
+                )}
+                {displayDue && (
+                  <span className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 tabular-nums text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                    <CalenderIcon className="size-3" />
+                    {displayDue}
+                  </span>
+                )}
+              </div>
+            )}
 
           {proposal.writes.length > 1 && (
             <div className="space-y-1.5 pt-1">
@@ -226,9 +346,11 @@ export default function JavisDraftCard({
               </p>
               {proposal.writes.map((w, idx) => {
                 const label =
-                  typeof w.args.title === "string"
-                    ? w.args.title
-                    : `${w.name} #${idx + 1}`;
+                  idx === editedIndex && dirty.title && title.trim()
+                    ? title.trim()
+                    : typeof w.args.title === "string"
+                      ? w.args.title
+                      : `${w.name} #${idx + 1}`;
                 const checked = selectedIndices.includes(idx);
                 return (
                   <label
@@ -270,7 +392,10 @@ export default function JavisDraftCard({
                 type="text"
                 maxLength={255}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setDirty((prev) => ({ ...prev, title: true }));
+                }}
                 className={INPUT_CLASS}
               />
             </div>
@@ -288,9 +413,13 @@ export default function JavisDraftCard({
                 <select
                   id={`draft-type-${proposal.proposalId}`}
                   value={itemType}
-                  onChange={(e) => setItemType(e.target.value)}
+                  onChange={(e) => {
+                    setItemType(e.target.value);
+                    setDirty((prev) => ({ ...prev, itemType: true }));
+                  }}
                   className={INPUT_CLASS}
                 >
+                  {!itemType && <option value="">—</option>}
                   <option value="TASK">TASK</option>
                   <option value="BUG">BUG</option>
                   <option value="STORY">STORY</option>
@@ -306,9 +435,13 @@ export default function JavisDraftCard({
                 <select
                   id={`draft-priority-${proposal.proposalId}`}
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
+                  onChange={(e) => {
+                    setPriority(e.target.value);
+                    setDirty((prev) => ({ ...prev, priority: true }));
+                  }}
                   className={INPUT_CLASS}
                 >
+                  {!priority && <option value="">—</option>}
                   <option value="LOW">LOW</option>
                   <option value="MEDIUM">MEDIUM</option>
                   <option value="HIGH">HIGH</option>
@@ -329,7 +462,10 @@ export default function JavisDraftCard({
                 id={`draft-due-${proposal.proposalId}`}
                 type="date"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  setDirty((prev) => ({ ...prev, dueDate: true }));
+                }}
                 className={`${INPUT_CLASS} tabular-nums`}
               />
             </div>
@@ -348,7 +484,10 @@ export default function JavisDraftCard({
                 rows={2}
                 maxLength={500}
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setDirty((prev) => ({ ...prev, reason: true }));
+                }}
                 className={`${INPUT_CLASS} resize-none`}
               />
             </div>
@@ -371,23 +510,16 @@ export default function JavisDraftCard({
             <Button
               type="button"
               size="sm"
-              disabled={disabled || (proposal.writes.length > 1 && selectedIndices.length === 0)}
-              onClick={() =>
-                void onDecide(
-                  activeScope,
-                  proposal.proposalId,
-                  "confirm",
-                  buildPatchedWrites(),
-                )
-              }
+              disabled={disabled || isEmptyBatchSelection}
+              onClick={submitConfirm}
             >
               {t("javisConfirmAction")}
             </Button>
             {isOwner && primaryWrite && (
               <button
                 type="button"
-                disabled={disabled}
-                onClick={() => setEditing(true)}
+                disabled={disabled || isEmptyBatchSelection}
+                onClick={openQuickEdit}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-warning-300 bg-white px-2.5 text-xs font-medium text-warning-900 hover:bg-warning-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40 dark:border-warning-500/40 dark:bg-gray-900 dark:text-warning-100 dark:hover:bg-gray-800"
               >
                 <PencilIcon className="size-3.5" />
@@ -411,16 +543,8 @@ export default function JavisDraftCard({
             <Button
               type="button"
               size="sm"
-              disabled={disabled || !title.trim()}
-              onClick={() => {
-                setEditing(false);
-                void onDecide(
-                  activeScope,
-                  proposal.proposalId,
-                  "confirm",
-                  buildPatchedWrites(),
-                );
-              }}
+              disabled={disabled || isEmptyBatchSelection || editRequiresTitle}
+              onClick={submitConfirm}
             >
               {t("javisSaveAndConfirm")}
             </Button>

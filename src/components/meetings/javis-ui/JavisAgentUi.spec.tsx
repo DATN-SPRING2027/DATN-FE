@@ -371,4 +371,240 @@ describe("Phase U2 & U3 JARVIS Rich Agent UI, Editable Drafts & Zero Cross-Impac
     fireEvent.click(screen.getByRole("button", { name: /review draft/i }));
     expect(onOpenJavis).toHaveBeenCalledOnce();
   });
+
+  it("PR #176 P1a: preserves untouched task fields on plain confirmation (priority-only update never invents title/TASK/null dueDate)", async () => {
+    const { room, local, emitJson } = createRoomFixture(`user:${HOST_ID}`);
+    const { result } = renderHook(() => useJavisVoice(room));
+
+    emitJson({
+      v: 1,
+      type: "javis.proposal.pending",
+      turnId: "t-prio-only",
+      scope: "ROOM",
+      proposalId: "prop-prio-only",
+      actorId: HOST_ID,
+      speakerName: "Host User",
+      summary: "continuum_update_task(HIGH)",
+      writes: [
+        {
+          name: "continuum_update_task",
+          args: {
+            projectId: PROJECT_ID,
+            taskId: "6ad88b71ed7cd148fcd0e688",
+            priority: "HIGH",
+          },
+        },
+      ],
+      expiresAt: new Date(Date.now() + 540_000).toISOString(),
+      tsMs: 4000,
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingSidePanel
+          panel="javis"
+          projectId={PROJECT_ID}
+          participants={[] as Participant[]}
+          messages={[]}
+          localIdentity={`user:${HOST_ID}`}
+          hostIdentity={`user:${HOST_ID}`}
+          connected
+          onClose={() => {}}
+          onSend={async () => true}
+          canManage
+          javisPresent
+          javisBrainConnected
+          javisPending={false}
+          javisError={false}
+          onJavis={() => {}}
+          javisVoice={result.current}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /confirm action/i }));
+    });
+
+    expect(local.publishData).toHaveBeenCalledTimes(1);
+    const [rawBytes] = local.publishData.mock.calls[0] as [Uint8Array];
+    const sent = JSON.parse(new TextDecoder().decode(rawBytes)) as Record<
+      string,
+      unknown
+    >;
+    expect(sent).toEqual({
+      v: 1,
+      type: "javis.cmd.proposal_action",
+      scope: "ROOM",
+      proposalId: "prop-prio-only",
+      action: "confirm",
+    });
+    expect("patchedWrites" in sent).toBe(false);
+  });
+
+  it("PR #176 P1b & P1c: blocks empty batch selection in Quick edit and keeps edits pinned to their original batch index", async () => {
+    const { room, local, emitJson } = createRoomFixture(`user:${HOST_ID}`);
+    const { result } = renderHook(() => useJavisVoice(room));
+
+    emitJson({
+      v: 1,
+      type: "javis.proposal.pending",
+      turnId: "t-batch",
+      scope: "ROOM",
+      proposalId: "prop-batch-2",
+      actorId: HOST_ID,
+      speakerName: "Host User",
+      summary: "2 tasks",
+      writes: [
+        {
+          name: "continuum_create_task",
+          args: {
+            projectId: PROJECT_ID,
+            title: "First task A",
+            priority: "LOW",
+          },
+        },
+        {
+          name: "continuum_create_task",
+          args: {
+            projectId: PROJECT_ID,
+            title: "Second task B",
+            priority: "HIGH",
+          },
+        },
+      ],
+      expiresAt: new Date(Date.now() + 540_000).toISOString(),
+      tsMs: 5000,
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingSidePanel
+          panel="javis"
+          projectId={PROJECT_ID}
+          participants={[] as Participant[]}
+          messages={[]}
+          localIdentity={`user:${HOST_ID}`}
+          hostIdentity={`user:${HOST_ID}`}
+          connected
+          onClose={() => {}}
+          onSend={async () => true}
+          canManage
+          javisPresent
+          javisBrainConnected
+          javisPending={false}
+          javisError={false}
+          onJavis={() => {}}
+          javisVoice={result.current}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(2);
+
+    // Edit item 0 title, go back, then deselect BOTH -> both Confirm and Quick edit are disabled!
+    fireEvent.click(screen.getByRole("button", { name: /quick edit/i }));
+    fireEvent.change(screen.getByLabelText(/draft title/i), {
+      target: { value: "Edited item 0 only" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^back$/i }));
+
+    const liveCheckboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(liveCheckboxes[0]);
+    fireEvent.click(liveCheckboxes[1]);
+    expect(screen.getByRole("button", { name: /confirm action/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /quick edit/i })).toBeDisabled();
+
+    // Re-select ONLY item 1 (item 0 stays deselected) -> item 1 MUST keep its own original title & priority!
+    fireEvent.click(liveCheckboxes[1]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /confirm action/i }));
+    });
+
+    expect(local.publishData).toHaveBeenCalledTimes(1);
+    const [rawBytes] = local.publishData.mock.calls[0] as [Uint8Array];
+    const sent = JSON.parse(new TextDecoder().decode(rawBytes)) as {
+      patchedWrites?: Array<{ name: string; args: Record<string, unknown> }>;
+    };
+    expect(sent.patchedWrites).toEqual([
+      {
+        name: "continuum_create_task",
+        args: {
+          projectId: PROJECT_ID,
+          title: "Second task B",
+          priority: "HIGH",
+        },
+      },
+    ]);
+  });
+
+  it("PR #176 P2: renders failed writes in receipt_list as Failed instead of completed green checks", () => {
+    const { room, emitJson } = createRoomFixture(`user:${HOST_ID}`);
+    const { result } = renderHook(() => useJavisVoice(room));
+
+    emitJson({
+      v: 1,
+      type: "javis.turn.final",
+      turnId: "t-receipt-mixed",
+      scope: "ROOM",
+      speakerId: HOST_ID,
+      speakerName: "Host User",
+      output: "Batch finished with 1 success and 1 failure [R1].",
+      uiBlocks: [
+        {
+          kind: "receipt_list",
+          items: [
+            {
+              tool: "continuum_create_task",
+              ok: true,
+              entityKind: "task",
+              key: "BE-201",
+              title: "Created cleanly",
+            },
+            {
+              tool: "continuum_transition_task",
+              ok: false,
+              entityKind: "task",
+              key: "BE-202",
+              title: "Invalid transition",
+            },
+          ],
+        },
+      ],
+      citationMap: {},
+      citations: [],
+      tsMs: 6000,
+    });
+
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingSidePanel
+          panel="javis"
+          projectId={PROJECT_ID}
+          participants={[] as Participant[]}
+          messages={[]}
+          localIdentity={`user:${HOST_ID}`}
+          hostIdentity={`user:${HOST_ID}`}
+          connected
+          onClose={() => {}}
+          onSend={async () => true}
+          canManage
+          javisPresent
+          javisBrainConnected
+          javisPending={false}
+          javisError={false}
+          onJavis={() => {}}
+          javisVoice={result.current}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("Created cleanly")).toBeVisible();
+    expect(screen.getByText("Invalid transition")).toBeVisible();
+    expect(screen.getByText("Failed")).toBeVisible();
+    // Only the successful item should get an external link; the failed item must not!
+    const anchors = container.querySelectorAll("a");
+    expect(anchors).toHaveLength(1);
+  });
 });
