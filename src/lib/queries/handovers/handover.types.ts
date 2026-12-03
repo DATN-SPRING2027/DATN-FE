@@ -90,6 +90,13 @@ export interface ReceiptDto {
   replayed: boolean;
 }
 
+export interface HandoverWorkflowProgressDto {
+  step: 1 | 2 | 3 | 4;
+  packageAccepted: boolean;
+  selectedTaskCount: number;
+  verifiedTaskCount: number;
+}
+
 export interface HandoverSummaryDto {
   id: string;
   projectId: string;
@@ -107,6 +114,7 @@ export interface HandoverSummaryDto {
   overdue: boolean;
   createdAt: string;
   updatedAt: string;
+  progress?: HandoverWorkflowProgressDto;
 }
 
 export interface AvailableItemDto {
@@ -144,6 +152,11 @@ export interface RevisionProjectionDto {
   isCurrent: boolean;
 }
 
+export interface HandoverQaSourceScopeDto {
+  officialReadableCount: number;
+  taskNoteReadableCount: number;
+}
+
 export interface HandoverDetailDto {
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
@@ -151,7 +164,13 @@ export interface HandoverDetailDto {
   requiredPendingCount: number;
   canComplete: boolean;
   participantView?: HandoverParticipantView;
-  taskTransfer?: { selectedCount: number; verifiedCount: number };
+  taskTransfer?: {
+    selectedCount: number;
+    verifiedCount: number;
+    blockingCount?: number;
+    isComplete?: boolean;
+  };
+  qaSourceScope?: HandoverQaSourceScopeDto;
 }
 
 export interface HandoverParticipantView {

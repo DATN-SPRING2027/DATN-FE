@@ -514,7 +514,7 @@ export default function HandoverDatePicker({
               {weekdayLabels.map((wd, i) => (
                 <span
                   key={`${wd}-${i}`}
-                  className="py-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase dark:text-gray-500"
+                  className="py-1 text-[11px] font-semibold tracking-wide text-gray-600 uppercase dark:text-gray-400"
                 >
                   {wd}
                 </span>
@@ -523,43 +523,50 @@ export default function HandoverDatePicker({
 
             {/* 6x7 Day Grid */}
             <div role="grid" className="grid grid-cols-7 gap-1 px-3 pb-2.5">
-              {calendarCells.map((cell) => {
-                const isFocused = cell.isoDate === focusedIso;
-                return (
-                  <button
-                    key={cell.isoDate}
-                    ref={(el) => {
-                      if (el) {
-                        dayRefs.current.set(cell.isoDate, el);
-                      } else {
-                        dayRefs.current.delete(cell.isoDate);
-                      }
-                    }}
-                    type="button"
-                    tabIndex={isFocused ? 0 : -1}
-                    aria-label={cell.ariaLabel}
-                    aria-pressed={cell.isSelected}
-                    onClick={() => commitDate(cell.isoDate)}
-                    className={`relative inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-all focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
-                      cell.isSelected
-                        ? "bg-brand-500 font-semibold text-white shadow-theme-xs hover:bg-brand-600 dark:bg-brand-500 dark:hover:bg-brand-400"
-                        : cell.isToday
-                          ? "bg-brand-50/75 font-semibold text-brand-700 ring-1 ring-brand-300/80 hover:bg-brand-100/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/40"
-                          : cell.inCurrentMonth
-                            ? "font-medium text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
-                            : "text-gray-400/75 hover:bg-gray-50 hover:text-gray-600 dark:text-gray-600 dark:hover:bg-gray-800/50 dark:hover:text-gray-400"
-                    }`}
-                  >
-                    <span>{cell.dayNumber}</span>
-                    {cell.isToday && !cell.isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-1 size-1 rounded-full bg-brand-500 dark:bg-brand-400"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+              {Array.from({ length: 6 }, (_, weekIdx) => (
+                <div key={weekIdx} role="row" className="contents">
+                  {calendarCells
+                    .slice(weekIdx * 7, weekIdx * 7 + 7)
+                    .map((cell) => {
+                      const isFocused = cell.isoDate === focusedIso;
+                      return (
+                        <div key={cell.isoDate} role="gridcell" className="min-w-0">
+                          <button
+                            ref={(el) => {
+                              if (el) {
+                                dayRefs.current.set(cell.isoDate, el);
+                              } else {
+                                dayRefs.current.delete(cell.isoDate);
+                              }
+                            }}
+                            type="button"
+                            tabIndex={isFocused ? 0 : -1}
+                            aria-label={cell.ariaLabel}
+                            aria-pressed={cell.isSelected}
+                            onClick={() => commitDate(cell.isoDate)}
+                            className={`relative inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
+                              cell.isSelected
+                                ? "bg-brand-500 font-semibold text-white shadow-theme-xs hover:bg-brand-600 dark:bg-brand-500 dark:hover:bg-brand-400"
+                                : cell.isToday
+                                  ? "bg-brand-50/75 font-semibold text-brand-700 ring-1 ring-brand-300/80 hover:bg-brand-100/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/40"
+                                  : cell.inCurrentMonth
+                                    ? "font-medium text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800/50 dark:hover:text-gray-200"
+                            }`}
+                          >
+                            <span>{cell.dayNumber}</span>
+                            {cell.isToday && !cell.isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute bottom-1 size-1 rounded-full bg-brand-500 dark:bg-brand-400"
+                              />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              ))}
             </div>
 
             {/* Footer UTC Meta */}
@@ -596,7 +603,7 @@ export default function HandoverDatePicker({
           }
         }}
         onKeyDown={handleTriggerKeyDown}
-        className={`mt-1.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-start shadow-theme-xs transition-all focus:outline-none sm:gap-2.5 sm:px-3 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800/90 ${borderClass}`}
+        className={`mt-1.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-start shadow-theme-xs transition-colors focus:outline-none sm:gap-2.5 sm:px-3 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800/90 ${borderClass}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           <span
@@ -611,7 +618,7 @@ export default function HandoverDatePicker({
               {displayDateText}
             </span>
           ) : (
-            <span className="truncate text-sm text-gray-400 dark:text-gray-500">
+            <span className="truncate text-sm text-gray-600 dark:text-gray-400">
               {placeholder}
             </span>
           )}

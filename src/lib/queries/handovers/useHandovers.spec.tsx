@@ -2,10 +2,13 @@ import { type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient, type ApiRequestOptions } from "@/lib/api-client";
+import { apiClient, ApiError, type ApiRequestOptions } from "@/lib/api-client";
 import {
+  handoverKeys,
   useAskHandoverQuestionMutation,
+  useAutoBundleHandoverMutation,
   useCreateHandoverMutation,
+  useQuickAcceptHandoverMutation,
   useReplaceHandoverDraftMutation,
 } from "./useHandovers";
 
@@ -213,5 +216,133 @@ describe("useHandovers command idempotency key stability (F09)", () => {
 
     const qaHeaders = mockedApiClient.mock.calls[2]?.[1]?.headers as Headers;
     expect(qaHeaders.get("Idempotency-Key")).toBeNull();
+  });
+
+  it("hydrates detail cache directly from autoBundle and quickAccept responses and rotates Idempotency-Key on definitive 4xx errors", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result: bundleMut } = renderHook(
+      () => useAutoBundleHandoverMutation("proj-101", "ho-1"),
+      { wrapper },
+    );
+    const { result: acceptMut } = renderHook(
+      () => useQuickAcceptHandoverMutation("proj-101", "ho-1"),
+      { wrapper },
+    );
+
+    mockedApiClient.mockRejectedValueOnce(
+      new ApiError(422, "INVALID_SELECTION", "Selection invalid"),
+    );
+    await act(async () => {
+      await expect(
+        bundleMut.current.mutateAsync({
+          etag: '"handover:ho-1:1"',
+          input: { taskIds: ["t-1"] },
+        }),
+      ).rejects.toThrow("Selection invalid");
+    });
+    const firstKey = (
+      mockedApiClient.mock.calls[0]?.[1]?.headers as Headers
+    ).get("Idempotency-Key");
+
+    mockedApiClient.mockImplementationOnce(
+      async (_endpoint: string, options?: ApiRequestOptions) => {
+        options?.onResponseHeaders?.(new Headers({ etag: '"handover:ho-1:2"' }));
+        return {
+          handover: {
+            id: "ho-1",
+            projectId: "proj-101",
+            teamId: null,
+            departingUserId: "u-a",
+            assignedLeaderId: "u-d",
+            successorUserId: "u-b",
+            assignmentVersion: 1,
+            title: "Hydrated Handover",
+            version: 2,
+            status: "OPEN",
+            publishedRevisionId: "rev-1",
+            draftVersion: 1,
+            targetCompletionDate: "2026-12-01T00:00:00.000Z",
+            overdue: false,
+            createdAt: "2026-11-01T00:00:00.000Z",
+            updatedAt: "2026-11-01T01:00:00.000Z",
+          },
+          publishedRevision: null,
+          capabilities: ["READ", "MANAGE"],
+          requiredPendingCount: 0,
+          canComplete: false,
+        };
+      },
+    );
+
+    await act(async () => {
+      await bundleMut.current.mutateAsync({
+        etag: '"handover:ho-1:1"',
+        input: { taskIds: ["t-1"] },
+      });
+    });
+
+    const secondKey = (
+      mockedApiClient.mock.calls[1]?.[1]?.headers as Headers
+    ).get("Idempotency-Key");
+    expect(secondKey).not.toBe(firstKey);
+    expect(
+      queryClient.getQueryData(handoverKeys.detail("proj-101", "ho-1")),
+    ).toMatchObject({
+      etag: '"handover:ho-1:2"',
+      detail: { handover: { id: "ho-1", version: 2 } },
+    });
+
+    mockedApiClient.mockImplementationOnce(
+      async (_endpoint: string, options?: ApiRequestOptions) => {
+        options?.onResponseHeaders?.(new Headers({ etag: '"handover:ho-1:3"' }));
+        return {
+          handover: {
+            id: "ho-1",
+            projectId: "proj-101",
+            teamId: null,
+            departingUserId: "u-a",
+            assignedLeaderId: "u-d",
+            successorUserId: "u-b",
+            assignmentVersion: 1,
+            title: "Hydrated Handover",
+            version: 3,
+            status: "OPEN",
+            publishedRevisionId: "rev-1",
+            draftVersion: 1,
+            targetCompletionDate: "2026-12-01T00:00:00.000Z",
+            overdue: false,
+            createdAt: "2026-11-01T00:00:00.000Z",
+            updatedAt: "2026-11-01T02:00:00.000Z",
+          },
+          publishedRevision: null,
+          capabilities: ["READ", "MANAGE", "TRANSFER"],
+          requiredPendingCount: 0,
+          canComplete: true,
+        };
+      },
+    );
+
+    await act(async () => {
+      await acceptMut.current.mutateAsync({
+        etag: '"handover:ho-1:2"',
+        input: { note: "Accepted" },
+      });
+    });
+
+    expect(
+      queryClient.getQueryData(handoverKeys.detail("proj-101", "ho-1")),
+    ).toMatchObject({
+      etag: '"handover:ho-1:3"',
+      detail: { handover: { id: "ho-1", version: 3 }, canComplete: true },
+    });
   });
 });

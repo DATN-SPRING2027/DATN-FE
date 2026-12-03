@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { Modal } from "@/components/ui/modal";
@@ -55,6 +55,8 @@ function buildInitialReviews(
   draftItems: readonly DraftItemDto[],
   publishedRevision: RevisionProjectionDto | null,
   defaultOwnerUserId: string,
+  defaultReasonUnchanged: string,
+  defaultReasonChanged: string,
 ): Record<string, ItemReviewState> {
   const pubMap = new Map<string, AvailableItemDto>();
   for (const item of publishedRevision?.items ?? []) {
@@ -80,9 +82,7 @@ function buildInitialReviews(
       contentVersion: serverContentVersion,
       decision: "CONTENT_APPROVED",
       impact: unchanged ? "UNCHANGED" : "CHANGED",
-      reason: unchanged
-        ? "Unchanged from previous snapshot."
-        : "Verified source citations and readiness requirement.",
+      reason: unchanged ? defaultReasonUnchanged : defaultReasonChanged,
       gapOwnerUserId: defaultOwnerUserId,
       gapDueDate: defaultGapDate(),
       gapReason: "",
@@ -92,6 +92,7 @@ function buildInitialReviews(
 }
 
 function PublishModalForm({
+  titleId,
   onClose,
   projectId,
   handoverId,
@@ -103,6 +104,7 @@ function PublishModalForm({
   members,
   onPublished,
 }: {
+  titleId: string;
   onClose: () => void;
   projectId: string;
   handoverId: string;
@@ -127,11 +129,19 @@ function PublishModalForm({
 
   const [reviewNote, setReviewNote] = useState(() =>
     publishedRevision
-      ? `Published Revision #${publishedRevision.number + 1} snapshot.`
-      : "Initial published handover package snapshot.",
+      ? t("defaultReviewNoteRevision", {
+          number: String(publishedRevision.number + 1),
+        })
+      : t("defaultReviewNoteInitial"),
   );
   const [reviews, setReviews] = useState<Record<string, ItemReviewState>>(() =>
-    buildInitialReviews(draftItems, publishedRevision, defaultOwnerUserId),
+    buildInitialReviews(
+      draftItems,
+      publishedRevision,
+      defaultOwnerUserId,
+      t("defaultReasonUnchanged"),
+      t("defaultReasonChanged"),
+    ),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -214,14 +224,17 @@ function PublishModalForm({
   const serverError = publishMutation.isError
     ? extractHandoverErrorMessage(
         publishMutation.error,
-        "Could not publish handover revision.",
+        t("publishErrorFallback"),
       )
     : null;
 
   return (
     <>
       <div className="pe-8">
-        <h2 className="text-lg font-semibold text-gray-900 sm:text-xl dark:text-white">
+        <h2
+          id={titleId}
+          className="text-lg font-semibold text-gray-900 sm:text-xl dark:text-white"
+        >
           {t("title")}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-gray-600 dark:text-gray-400">
@@ -244,7 +257,8 @@ function PublishModalForm({
             htmlFor="publish-review-note"
             className="block text-sm font-medium text-gray-700 dark:text-gray-300"
           >
-            {t("reviewNoteLabel")} <span className="text-error-600">*</span>
+            {t("reviewNoteLabel")}{" "}
+            <span className="text-error-600 dark:text-error-400">*</span>
           </label>
           <textarea
             id="publish-review-note"
@@ -267,7 +281,7 @@ function PublishModalForm({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-white">
-                    <span className="me-1.5 text-gray-500 tabular-nums">
+                    <span className="me-1.5 text-gray-500 tabular-nums dark:text-gray-400">
                       #{idx + 1}
                     </span>
                     {item.title}
@@ -282,10 +296,14 @@ function PublishModalForm({
 
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <label
+                      htmlFor={`publish-item-${item.itemId}-decision`}
+                      className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
                       {t("decisionLabel")}
                     </label>
                     <select
+                      id={`publish-item-${item.itemId}-decision`}
                       value={state.decision}
                       onChange={(e) =>
                         updateItemReview(item.itemId, {
@@ -302,10 +320,14 @@ function PublishModalForm({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <label
+                      htmlFor={`publish-item-${item.itemId}-impact`}
+                      className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
                       {t("impactLabel")}
                     </label>
                     <select
+                      id={`publish-item-${item.itemId}-impact`}
                       value={state.impact}
                       onChange={(e) =>
                         updateItemReview(item.itemId, {
@@ -320,10 +342,14 @@ function PublishModalForm({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <label
+                      htmlFor={`publish-item-${item.itemId}-version`}
+                      className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
                       {t("contentVersionLabel")}
                     </label>
                     <input
+                      id={`publish-item-${item.itemId}-version`}
                       type="number"
                       min={1}
                       readOnly
@@ -334,10 +360,14 @@ function PublishModalForm({
                 </div>
 
                 <div className="mt-3">
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  <label
+                    htmlFor={`publish-item-${item.itemId}-reason`}
+                    className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+                  >
                     {t("itemReasonLabel")}
                   </label>
                   <input
+                    id={`publish-item-${item.itemId}-reason`}
                     type="text"
                     value={state.reason}
                     onChange={(e) =>
@@ -352,11 +382,15 @@ function PublishModalForm({
                   <div className="mt-3 space-y-3 rounded-xl border border-warning-200 bg-warning-50/60 p-3.5 dark:border-warning-500/30 dark:bg-warning-500/10">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-medium text-warning-800 dark:text-warning-300">
+                        <label
+                          htmlFor={`publish-item-${item.itemId}-gap-owner`}
+                          className="block text-xs font-medium text-warning-800 dark:text-warning-300"
+                        >
                           {t("gapOwnerLabel")} *
                         </label>
                         {activeMembers.length > 0 ? (
                           <select
+                            id={`publish-item-${item.itemId}-gap-owner`}
                             value={state.gapOwnerUserId}
                             onChange={(e) =>
                               updateItemReview(item.itemId, {
@@ -374,6 +408,7 @@ function PublishModalForm({
                           </select>
                         ) : (
                           <input
+                            id={`publish-item-${item.itemId}-gap-owner`}
                             type="text"
                             value={state.gapOwnerUserId}
                             onChange={(e) =>
@@ -381,17 +416,21 @@ function PublishModalForm({
                                 gapOwnerUserId: e.target.value,
                               })
                             }
-                            placeholder="24-char user ID"
+                            placeholder={t("gapOwnerIdPlaceholder")}
                             className="mt-1 w-full rounded-xl border border-warning-300 bg-white px-3 py-2 font-mono text-xs text-gray-900 dark:bg-gray-900 dark:text-white"
                           />
                         )}
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-warning-800 dark:text-warning-300">
+                        <label
+                          htmlFor={`publish-item-${item.itemId}-gap-due`}
+                          className="block text-xs font-medium text-warning-800 dark:text-warning-300"
+                        >
                           {t("gapDueLabel")} *
                         </label>
                         <input
+                          id={`publish-item-${item.itemId}-gap-due`}
                           type="date"
                           value={state.gapDueDate}
                           onChange={(e) =>
@@ -405,10 +444,14 @@ function PublishModalForm({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-warning-800 dark:text-warning-300">
+                      <label
+                        htmlFor={`publish-item-${item.itemId}-gap-reason`}
+                        className="block text-xs font-medium text-warning-800 dark:text-warning-300"
+                      >
                         {t("gapReasonLabel")} *
                       </label>
                       <input
+                        id={`publish-item-${item.itemId}-gap-reason`}
                         type="text"
                         value={state.gapReason}
                         onChange={(e) =>
@@ -476,15 +519,18 @@ export default function HandoverPublishModal({
   members: readonly ProjectMembership[];
   onPublished: (revisionId: string | null) => void;
 }) {
+  const titleId = useId();
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      ariaLabelledBy={titleId}
       className="max-h-[90vh] max-w-3xl overflow-y-auto border border-gray-200/90 p-6 shadow-theme-xl ring-1 ring-gray-950/5 sm:p-8 dark:border-gray-800 dark:ring-white/10"
     >
       {isOpen && (
         <PublishModalForm
           key={`${handoverId}:${draftVersion}`}
+          titleId={titleId}
           onClose={onClose}
           projectId={projectId}
           handoverId={handoverId}

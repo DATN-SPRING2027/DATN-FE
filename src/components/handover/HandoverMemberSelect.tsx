@@ -86,6 +86,8 @@ function MemberAvatar({
       <img
         src={validAvatar}
         alt=""
+        width={size === "md" ? 32 : 26}
+        height={size === "md" ? 32 : 26}
         onError={() => setFailedUrl(validAvatar)}
         className={`${size === "md" ? "size-8" : "size-6.5"} shrink-0 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700`}
       />
@@ -438,7 +440,7 @@ export default function HandoverMemberSelect({
                     onKeyDown={handleNavigationKey}
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50/80 py-1.5 ps-8 pe-2.5 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:bg-gray-900"
+                    className="w-full rounded-lg border border-gray-200 bg-gray-50/80 py-1.5 ps-8 pe-2.5 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400 dark:focus:bg-gray-900"
                   />
                 </div>
               </div>
@@ -522,7 +524,7 @@ export default function HandoverMemberSelect({
                       {showProjectGroupHeading && (
                         <div
                           role="presentation"
-                          className="mt-1 px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-gray-400 uppercase first:mt-0 dark:text-gray-500"
+                          className="mt-1 px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-gray-600 uppercase first:mt-0 dark:text-gray-400"
                         >
                           {projectGroupLabel}
                         </div>
@@ -530,7 +532,7 @@ export default function HandoverMemberSelect({
                       {showOrgGroupHeading && (
                         <div
                           role="presentation"
-                          className="mt-1.5 border-t border-gray-100 px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-gray-400 uppercase first:mt-0 first:border-t-0 dark:border-gray-800 dark:text-gray-500"
+                          className="mt-1.5 border-t border-gray-100 px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-gray-600 uppercase first:mt-0 first:border-t-0 dark:border-gray-800 dark:text-gray-400"
                         >
                           {orgCandidateGroupLabel}
                         </div>
@@ -635,7 +637,7 @@ export default function HandoverMemberSelect({
           }
         }}
         onKeyDown={handleNavigationKey}
-        className={`mt-1.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border bg-white px-3 py-2 text-start shadow-theme-xs transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800/90 ${borderClass}`}
+        className={`mt-1.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border bg-white px-3 py-2 text-start shadow-theme-xs transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800/90 ${borderClass}`}
       >
         {selectedOption ? (
           <span className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -689,7 +691,7 @@ export default function HandoverMemberSelect({
               className="size-5 shrink-0 text-gray-400 dark:text-gray-500"
               aria-hidden="true"
             />
-            <span className="min-w-0 flex-1 truncate text-sm text-gray-400 dark:text-gray-500">
+            <span className="min-w-0 flex-1 truncate text-sm text-gray-600 dark:text-gray-400">
               {placeholder}
             </span>
           </span>

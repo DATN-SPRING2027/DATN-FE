@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
+import { ApiError } from "@/lib/api-client";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import { useProjectQuery } from "@/lib/queries/projects/useProjects";
 import {
@@ -93,6 +94,9 @@ vi.mock("@/lib/queries/handovers/useHandovers", () => ({
   useRetryHandoverJobMutation: vi.fn(),
   usePublishHandoverRevisionMutation: vi.fn(),
   useAskHandoverQuestionMutation: vi.fn(),
+  useAutoBundleHandoverMutation: vi.fn(),
+  useQuickAcceptHandoverMutation: vi.fn(),
+  useQuickTransferHandoverTasksMutation: vi.fn(),
 }));
 
 const mockedCurrentUser = vi.mocked(useCurrentUserQuery);
@@ -142,7 +146,7 @@ function renderDetail() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <HandoverDetailWorkspace
@@ -152,6 +156,20 @@ function renderDetail() {
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
+  return {
+    ...result,
+    rerenderDetail: () =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="en" messages={messages}>
+            <HandoverDetailWorkspace
+              projectId={PROJECT_ID}
+              handoverId={HANDOVER_ID}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>,
+      ),
+  };
 }
 
 describe("HandoverDetailWorkspace", () => {
@@ -383,9 +401,18 @@ describe("HandoverDetailWorkspace", () => {
       isPending: false,
       isError: false,
     } as never);
-    vi.mocked(useHandoversModule.useRetryHandoverJobMutation).mockReturnValue(
-      idleMutation() as never,
-    );
+    vi.mocked(
+      useHandoversModule.useRetryHandoverJobMutation,
+    ).mockReturnValue(idleMutation() as never);
+    vi.mocked(
+      useHandoversModule.useAutoBundleHandoverMutation,
+    ).mockReturnValue(idleMutation() as never);
+    vi.mocked(
+      useHandoversModule.useQuickAcceptHandoverMutation,
+    ).mockReturnValue(idleMutation() as never);
+    vi.mocked(
+      useHandoversModule.useQuickTransferHandoverTasksMutation,
+    ).mockReturnValue(idleMutation() as never);
     vi.mocked(
       useHandoversModule.usePublishHandoverRevisionMutation,
     ).mockReturnValue({
@@ -451,6 +478,9 @@ describe("HandoverDetailWorkspace", () => {
       isError: false,
     } as never);
     renderDetail();
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
     expect(screen.getByText("Partial source coverage.")).toBeVisible();
     expect(
       screen.getByText(/Some source content was skipped or shortened/),
@@ -525,6 +555,9 @@ describe("HandoverDetailWorkspace", () => {
     } as never);
 
     renderDetail();
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
 
     expect(screen.getByText("Partial source coverage.")).toBeVisible();
     expect(screen.queryAllByText(/Sources (used|skipped|shortened)/)).toHaveLength(0);
@@ -579,7 +612,7 @@ describe("HandoverDetailWorkspace", () => {
       }),
     } as never);
     renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: /cited q&a/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "What should I know?" },
     });
@@ -768,7 +801,9 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: /task transfers/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /open detailed reconciliation/i }),
+    );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       /unresolved task transfer fence active/i,
@@ -968,6 +1003,9 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
+    fireEvent.click(
+      screen.getByRole("button", { name: /^advanced mode$/i }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /draft & ai assist/i }));
     fireEvent.click(
       screen.getByRole("button", { name: /review & publish revision/i }),
@@ -1387,6 +1425,10 @@ describe("HandoverDetailWorkspace", () => {
 
     renderDetail();
 
+    fireEvent.click(
+      screen.getByRole("button", { name: /open draft & ai assist/i }),
+    );
+
     expect(
       await screen.findByText(/design core handover workspace/i),
     ).toBeInTheDocument();
@@ -1603,6 +1645,13 @@ describe("HandoverDetailWorkspace", () => {
         refetch: vi.fn(),
       } as never);
       renderDetail();
+      if (canReadContent) {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: /^advanced mode$/i,
+          }),
+        );
+      }
       const nav = screen.getByRole("navigation", {
         name: /handover workspace sections/i,
       });
@@ -1616,4 +1665,835 @@ describe("HandoverDetailWorkspace", () => {
       }
     },
   );
+
+  it("renders the minimalist 4-step stepper by default, locks Step 3 until B accepts, and shows Task-Note-only notice inside the Q&A drawer", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        projectId: PROJECT_ID,
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "task-open-1",
+            key: "FE-10",
+            title: "Finish handover checklist",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+          },
+        ],
+        sources: [
+          {
+            kind: "TASK_NOTE",
+            id: "note-only-1",
+            version: "1",
+            title: "Informal task note only",
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE"],
+          requiredPendingCount: 1,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    // Default Simple Mode shows the 4-step stepper and hides technical Epoch noise
+    const stepperNav = screen.getByRole("navigation", {
+      name: /handover progress steps/i,
+    });
+    expect(within(stepperNav).getAllByRole("button")).toHaveLength(4);
+    expect(screen.queryByText(/epoch #2/i)).not.toBeInTheDocument();
+
+    // Navigating to Step 3 before B accepts displays the SEC-AUTH-009 lock card and hides Quick Transfer
+    fireEvent.click(
+      within(stepperNav).getByRole("button", { name: /transfer tasks/i }),
+    );
+    expect(screen.getByText(/locked until step 2 is confirmed/i)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /confirm transfer of/i }),
+    ).not.toBeInTheDocument();
+
+    // Opening the single Ask AI drawer renders the Task-Note-only guidance banner
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
+    const drawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(drawer).getByText(/only contains task notes/i),
+    ).toBeVisible();
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /close ai assistant/i }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: /ask ai about this handover/i }),
+    ).not.toBeInTheDocument();
+
+    // Toggling Advanced mode reveals full Governance V2 tabs + Epoch metadata
+    fireEvent.click(
+      screen.getByRole("button", { name: /^advanced mode$/i }),
+    );
+    expect(screen.getByText(/epoch #2/i)).toBeVisible();
+    expect(
+      screen.getByRole("navigation", { name: /handover workspace sections/i }),
+    ).toBeVisible();
+  });
+
+  it("unlocks Step 3 Quick Transfer once TRANSFER capability is granted after B accepts", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        projectId: PROJECT_ID,
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "task-open-1",
+            key: "FE-10",
+            title: "Finish handover checklist",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+          },
+        ],
+        sources: [],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE", "TRANSFER"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          taskTransfer: {
+            selectedCount: 1,
+            verifiedCount: 0,
+            blockingCount: 0,
+            isComplete: false,
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:6"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    // Auto-lands directly on Step 3 because Step 1 & Step 2 are done and 1 task remains!
+    expect(
+      screen.getByRole("button", {
+        name: /confirm transfer of 1 unfinished task/i,
+      }),
+    ).toBeVisible();
+  });
+
+  it("bases the Task-Notes-only Q&A drawer banner on the viewer's qaSourceScope and never falsely warns Leader when WORK_REPORT is readable", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    const makeDetailWithScope = (
+      qaSourceScope?: HandoverDetailDto["qaSourceScope"],
+    ): HandoverResource => ({
+      detail: {
+        handover: makeSummary(),
+        capabilities: ["READ", "MANAGE", "REVIEW", "FOLLOW_UP"],
+        requiredPendingCount: 0,
+        canComplete: false,
+        qaSourceScope,
+        publishedRevision: {
+          id: "rev-001",
+          handoverId: HANDOVER_ID,
+          number: 1,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [
+            {
+              itemId: "item-1",
+              access: "AVAILABLE",
+              contentVersion: 1,
+              title: "Successor-safe Auto Summary",
+              body: "Summary omitting leader-only report",
+              isRequired: true,
+              evidenceRequired: false,
+              requirement: "Confirm receipt",
+              sources: [
+                {
+                  kind: "TASK_NOTE",
+                  id: "69e923c77859fd1c702d4f01",
+                  version: "1",
+                },
+              ],
+              citations: [],
+              contentReview: "CONTENT_APPROVED",
+              acknowledgement: "PENDING",
+              evidenceReview: "NOT_REQUIRED",
+              optionalExceptionAccepted: false,
+              sourceState: "CURRENT",
+            },
+          ],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:5"`,
+    });
+
+    // 1. Leader CAN read WORK_REPORT in revision.selectedSources -> qaSourceScope.officialReadableCount === 1 -> banner MUST NOT show
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope({
+        officialReadableCount: 1,
+        taskNoteReadableCount: 1,
+      }),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const first = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
+    const firstDrawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(firstDrawer).queryByText(/only contains task notes/i),
+    ).not.toBeInTheDocument();
+    first.unmount();
+
+    // 2. When viewer has 0 official readable sources and >=1 readable TASK_NOTE -> banner DOES show
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope({
+        officialReadableCount: 0,
+        taskNoteReadableCount: 1,
+      }),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const second = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
+    const secondDrawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(secondDrawer).getByText(/only contains task notes/i),
+    ).toBeVisible();
+    second.unmount();
+
+    // 3. Legacy fallback (no qaSourceScope) when preview includes a WORK_REPORT -> banner MUST NOT show
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [],
+        sources: [
+          {
+            kind: "TASK_NOTE",
+            id: "69e923c77859fd1c702d4f01",
+            version: "1",
+            title: "Task Note",
+            summary: "",
+          },
+          {
+            kind: "WORK_REPORT",
+            id: "69e923c77859fd1c702d4f02",
+            version: "1",
+            title: "Weekly Executive Report",
+            summary: "",
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailWithScope(undefined),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
+    const thirdDrawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(thirdDrawer).queryByText(/only contains task notes/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("disables live departing-member preview after publish and renders immutable snapshot items in Step 2", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["MEMBER"],
+      },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCurrentUserQuery>);
+
+    vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue({
+      data: {
+        departingUserId: "user-a",
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "live-task-999",
+            key: "LIVE-999",
+            title: "Post-publish live drift task should never appear",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+            version: 1,
+            updatedAt: "2026-11-01T00:00:00.000Z",
+          },
+        ],
+        sources: [
+          {
+            kind: "PROJECT_DOCUMENT",
+            id: "live-doc-999",
+            version: "9",
+            title: "Live unpinned doc should never appear",
+            summary: "",
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary({ publishedRevisionId: "rev-pinned-1" }),
+          capabilities: ["READ", "MANAGE"],
+          requiredPendingCount: 1,
+          canComplete: false,
+          taskTransfer: { selectedCount: 1, verifiedCount: 0 },
+          publishedRevision: {
+            id: "rev-pinned-1",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [
+              {
+                access: "AVAILABLE",
+                itemId: "item-pinned-1",
+                title: "Pinned OAuth Rotation Snapshot",
+                body: "Immutable body text",
+                requirement: "Review pinned rotation runbook",
+                isRequired: true,
+                evidenceRequired: false,
+                contentVersion: 1,
+                contentReview: "CONTENT_APPROVED",
+                sourceState: "UNCHANGED",
+                acknowledgement: "PENDING",
+                evidenceReview: "NOT_REQUIRED",
+                optionalExceptionAccepted: false,
+                sources: [
+                  { kind: "PROJECT_DOCUMENT", id: "doc-pinned-1", version: "2" },
+                ],
+                citations: [
+                  {
+                    source: { kind: "PROJECT_DOCUMENT", id: "doc-pinned-1", version: "2" },
+                    locator: { kind: "SECTION", value: "Rotation" },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    expect(
+      vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery),
+    ).toHaveBeenCalledWith(PROJECT_ID, "user-a", { enabled: false });
+    expect(
+      screen.getByText("Pinned OAuth Rotation Snapshot"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/live unpinned doc should never appear/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/post-publish live drift task should never appear/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("preserves Ask AI Q&A answer across drawer close/reopen for same scope, supports Retry on error, resets on revision change, traps focus, and returns focus on Escape", async () => {
+    const askMutate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Gateway timed out"))
+      .mockResolvedValueOnce({
+        data: {
+          revisionId: "rev-001",
+          answerStatus: "ANSWERED",
+          message: "Use the pinned rotation runbook in section 2.",
+          sections: [
+            {
+              title: "Key Rotation",
+              text: "Rotate signing keys every 30 days.",
+              citations: [
+                {
+                  source: { kind: "PROJECT_DOCUMENT", id: "doc-01", version: "1" },
+                  locator: { kind: "SECTION", value: "Key Rotation" },
+                },
+              ],
+            },
+          ],
+        },
+      });
+    vi.mocked(useHandoversModule.useAskHandoverQuestionMutation).mockReturnValue({
+      mutateAsync: askMutate,
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    const makeDetailForRevision = (revisionId: string): HandoverResource => ({
+      detail: {
+        handover: makeSummary({ publishedRevisionId: revisionId }),
+        capabilities: ["READ", "MANAGE"],
+        requiredPendingCount: 0,
+        canComplete: false,
+        qaSourceScope: { officialReadableCount: 1, taskNoteReadableCount: 0 },
+        publishedRevision: {
+          id: revisionId,
+          handoverId: HANDOVER_ID,
+          number: revisionId === "rev-001" ? 1 : 2,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:5"`,
+    });
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailForRevision("rev-001"),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { rerenderDetail } = renderDetail();
+
+    const askBtn = screen.getByRole("button", { name: /^ask ai$/i });
+    askBtn.focus();
+    fireEvent.click(askBtn);
+
+    const drawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    const textarea = within(drawer).getByLabelText(/your question/i);
+    fireEvent.change(textarea, {
+      target: { value: "How often should signing keys rotate?" },
+    });
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /ask grounded question/i }),
+    );
+
+    // 1st attempt fails -> explicit Retry button appears inside alert
+    const errorAlert = await within(drawer).findByRole("alert");
+    expect(errorAlert).toHaveTextContent(/gateway timed out/i);
+    fireEvent.click(within(errorAlert).getByRole("button", { name: /retry/i }));
+
+    // 2nd attempt succeeds -> answer is displayed
+    expect(
+      await within(drawer).findByText(/rotate signing keys every 30 days/i),
+    ).toBeVisible();
+
+    // Tab & Shift+Tab stay trapped inside the open Q&A drawer dialog
+    const closeDrawerBtn = within(drawer).getByRole("button", {
+      name: /close ai assistant/i,
+    });
+    closeDrawerBtn.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).not.toBe(closeDrawerBtn);
+    const lastFocusable = document.activeElement as HTMLElement;
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: false });
+    expect(document.activeElement).toBe(closeDrawerBtn);
+    expect(lastFocusable).not.toBe(closeDrawerBtn);
+
+    // Close via Escape -> drawer unmounts AND focus returns to opener button
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: /ask ai about this handover/i }),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(askBtn);
+
+    // Reopen drawer within same revision+epoch -> answer is STILL preserved!
+    fireEvent.click(askBtn);
+    const reopenedDrawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      within(reopenedDrawer).getByText(/rotate signing keys every 30 days/i),
+    ).toBeVisible();
+
+    // Revision changes -> previous revision's answer is automatically cleared
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: makeDetailForRevision("rev-002"),
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    rerenderDetail();
+    expect(
+      within(
+        screen.getByRole("dialog", { name: /ask ai about this handover/i }),
+      ).queryByText(/rotate signing keys every 30 days/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("fails closed on 403 refresh, hides Ask AI on CANCELLED handovers, and restricts Follow-up Resolve CTA to owner or MANAGE", () => {
+    const resource: HandoverResource = {
+      detail: {
+        handover: makeSummary({ status: "COMPLETED" }),
+        capabilities: ["READ", "FOLLOW_UP"],
+        requiredPendingCount: 0,
+        canComplete: false,
+        publishedRevision: {
+          id: "rev-001",
+          handoverId: HANDOVER_ID,
+          number: 1,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:6"`,
+    };
+
+    // user-b is signed in, but follow-up is owned by user-other (NOT user-b) and user-b does NOT have MANAGE
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: resource,
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
+      data: {
+        data: [
+          {
+            id: "fu-other",
+            handoverId: HANDOVER_ID,
+            revisionId: "rev-001",
+            itemId: "item-1",
+            ownerUserId: "user-other",
+            dueAt: "2026-12-05T00:00:00.000Z",
+            reason: "Owned by another member",
+            status: "OPEN",
+            version: 1,
+          },
+        ],
+        nextCursor: null,
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { rerenderDetail } = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+    fireEvent.click(screen.getByRole("button", { name: /follow-ups/i }));
+    expect(screen.getByText("Owned by another member")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /resolve follow-up/i }),
+    ).not.toBeInTheDocument();
+
+    // CANCELLED handover hides Ask AI CTA completely
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        ...resource,
+        detail: {
+          ...resource.detail,
+          handover: makeSummary({ status: "CANCELLED" }),
+        },
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    rerenderDetail();
+    expect(
+      screen.queryByRole("button", { name: /^ask ai$/i }),
+    ).not.toBeInTheDocument();
+
+    // Refresh fails with 403 while stale detail data exists -> fail closed and hide stale handover title!
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: resource,
+      isPending: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(403, "FORBIDDEN", "Access revoked"),
+      refetch: vi.fn(),
+    } as never);
+    rerenderDetail();
+    expect(
+      screen.queryByText("Distributed Auth & Token Rotation Handover"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /access restricted/i }),
+    ).toBeVisible();
+  });
+
+  it("renders error alerts with Retry triggers when FollowUps or TaskTransfers queries fail", () => {
+    const refetchFollowUps = vi.fn();
+    const refetchTransfers = vi.fn();
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE", "TRANSFER"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: new Error("Follow-ups service unavailable"),
+      refetch: refetchFollowUps,
+    } as never);
+    vi.mocked(useHandoversModule.useHandoverTransfersQuery).mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: new Error("Transfers service unavailable"),
+      refetch: refetchTransfers,
+    } as never);
+
+    renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: /follow-ups/i }));
+    const fuAlert = screen.getByRole("alert");
+    expect(fuAlert).toHaveTextContent(/follow-ups service unavailable/i);
+    fireEvent.click(within(fuAlert).getByRole("button", { name: /retry/i }));
+    expect(refetchFollowUps).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /task transfers/i }));
+    const trAlert = screen.getByRole("alert");
+    expect(trAlert).toHaveTextContent(/transfers service unavailable/i);
+    fireEvent.click(within(trAlert).getByRole("button", { name: /retry/i }));
+    expect(refetchTransfers).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Ask AI CTA and Q&A tab from follow-up-only owners while permitting Resolve only on their owned follow-up", () => {
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-fu-owner",
+        name: "FollowUp Specialist",
+        email: "fu@continuum.local",
+        organizationId: "org-1",
+        roles: ["MEMBER"],
+      },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCurrentUserQuery>);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary({ status: "OPEN" }),
+          capabilities: ["READ", "FOLLOW_UP"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:7"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
+      data: {
+        data: [
+          {
+            id: "fu-owned",
+            handoverId: HANDOVER_ID,
+            revisionId: "rev-001",
+            itemId: "item-1",
+            ownerUserId: "user-fu-owner",
+            dueAt: "2026-12-05T00:00:00.000Z",
+            reason: "Verify DNS cutover",
+            status: "OPEN",
+            version: 1,
+          },
+          {
+            id: "fu-other",
+            handoverId: HANDOVER_ID,
+            revisionId: "rev-001",
+            itemId: "item-2",
+            ownerUserId: "user-someone-else",
+            dueAt: "2026-12-06T00:00:00.000Z",
+            reason: "Someone else task",
+            status: "OPEN",
+            version: 1,
+          },
+        ],
+        nextCursor: null,
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    // Follow-up-only owner MUST NOT see Ask AI CTA
+    expect(
+      screen.queryByRole("button", { name: /^ask ai$/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+    // Q&A tab MUST NOT be rendered for follow-up-only owner
+    expect(
+      screen.queryByRole("button", { name: /cited q&a/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /follow-ups/i }));
+    const ownedCard = screen.getByText("Verify DNS cutover").closest("article")!;
+    const otherCard = screen.getByText("Someone else task").closest("article")!;
+    expect(
+      within(ownedCard).getByRole("button", { name: /resolve follow-up/i }),
+    ).toBeVisible();
+    expect(
+      within(otherCard).queryByRole("button", { name: /resolve follow-up/i }),
+    ).not.toBeInTheDocument();
+  });
 });

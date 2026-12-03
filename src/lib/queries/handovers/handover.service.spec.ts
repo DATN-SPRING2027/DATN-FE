@@ -365,12 +365,11 @@ describe("handover.service", () => {
         async (_endpoint: string, options?: ApiRequestOptions) => {
           options?.onResponseHeaders?.(new Headers({ etag: '"handover:ho-1:2"' }));
           return {
-            operationId: "op-ab-1",
-            handoverId: "ho-1",
-            version: 2,
-            status: "OPEN",
-            revisionId: "rev-1",
-            replayed: false,
+            handover: makeSummary({ id: "ho-1", version: 2 }),
+            publishedRevision: null,
+            capabilities: ["READ", "MANAGE"],
+            requiredPendingCount: 0,
+            canComplete: false,
           };
         },
       )
@@ -378,12 +377,11 @@ describe("handover.service", () => {
         async (_endpoint: string, options?: ApiRequestOptions) => {
           options?.onResponseHeaders?.(new Headers({ etag: '"handover:ho-1:3"' }));
           return {
-            operationId: "op-qa-1",
-            handoverId: "ho-1",
-            version: 3,
-            status: "OPEN",
-            revisionId: "rev-1",
-            replayed: false,
+            handover: makeSummary({ id: "ho-1", version: 3 }),
+            publishedRevision: null,
+            capabilities: ["READ", "MANAGE", "TRANSFER"],
+            requiredPendingCount: 0,
+            canComplete: true,
           };
         },
       )
@@ -415,6 +413,7 @@ describe("handover.service", () => {
       "idem-ab-1",
     );
     expect(abRes.etag).toBe('"handover:ho-1:2"');
+    expect(abRes.data.handover.version).toBe(2);
     expect(mockedApiClient.mock.calls[1]?.[0]).toBe(
       "/handover/projects/proj-1/handovers/ho-1/auto-bundle",
     );
@@ -427,6 +426,8 @@ describe("handover.service", () => {
       "idem-qa-1",
     );
     expect(qaRes.etag).toBe('"handover:ho-1:3"');
+    expect(qaRes.data.handover.version).toBe(3);
+    expect(qaRes.data.canComplete).toBe(true);
     expect(mockedApiClient.mock.calls[2]?.[0]).toBe(
       "/handover/projects/proj-1/handovers/ho-1/quick-accept",
     );
