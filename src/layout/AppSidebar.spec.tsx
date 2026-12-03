@@ -117,7 +117,11 @@ vi.mock("@/lib/queries/auth/useAccountOnboarding", () => ({
   }),
 }));
 vi.mock("@/lib/queries/projects/useProjects", () => ({
-  useProjectQuery: () => ({ data: undefined, isPending: false, isError: false }),
+  useProjectQuery: () => ({
+    data: undefined,
+    isPending: false,
+    isError: false,
+  }),
   useProjectsQuery: () => projectsData,
   useInfiniteProjectsQuery: () => ({
     data: { pages: [projectsData.data] },
@@ -151,6 +155,7 @@ vi.mock("@/icons/index", () => {
     DocsIcon: Icon,
     FileIcon: Icon,
     TaskIcon: Icon,
+    VideoIcon: Icon,
   };
 });
 vi.mock("next-intl", () => ({
@@ -172,6 +177,7 @@ vi.mock("next-intl", () => ({
         "sidebar.items.workspace": "Workspace",
         "sidebar.items.projectWorkNotes": "Work Notes",
         "sidebar.items.projectHandover": "Handover",
+        "sidebar.items.projectMeetings": "Meet",
         "sidebar.items.projectSettings": "Settings",
         "sidebar.items.chat": "Chat",
         "sidebar.items.workNotes": "Work Notes",
@@ -248,9 +254,15 @@ describe("AppSidebar navigation", () => {
     currentUser.error = new ApiError(403, "FORBIDDEN", "Membership revoked");
     render(<AppSidebar />);
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Members" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Integrations" })).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Members" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Integrations" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Project navigation" }),
     ).not.toBeInTheDocument();
@@ -483,7 +495,9 @@ describe("AppSidebar navigation", () => {
       "Integrations",
       "Settings",
     ]);
-    expect(within(nav).getByRole("region", { name: "Organization" })).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("region", { name: "Organization" }),
+    ).toBeInTheDocument();
     expect(
       within(nav).queryByRole("button", { name: "Work Notes" }),
     ).not.toBeInTheDocument();
@@ -511,7 +525,18 @@ describe("AppSidebar navigation", () => {
       within(projectActions)
         .getAllByRole("link")
         .map((link) => link.textContent?.trim()),
-    ).toEqual(["Overview", "Members", "Workspace", "Work Notes", "Handover", "Settings"]);
+    ).toEqual([
+      "Overview",
+      "Members",
+      "Workspace",
+      "Work Notes",
+      "Handover",
+      "Meet",
+      "Settings",
+    ]);
+    expect(
+      within(projectActions).getByRole("link", { name: "Meet" }),
+    ).toHaveAttribute("href", "/projects/69e923c77859fd1c702d4c21/meetings");
 
     expect(
       within(projectActions).getByRole("link", { name: "Overview" }),
@@ -593,7 +618,10 @@ describe("AppSidebar navigation", () => {
   it("keeps the user on /knowledge?projectId=<id> and dispatches workspace-project-switch when switching project from /knowledge", () => {
     routeState.pathname = "/knowledge";
     const switchListener = vi.fn();
-    window.addEventListener("continuum:workspace-project-switch", switchListener);
+    window.addEventListener(
+      "continuum:workspace-project-switch",
+      switchListener,
+    );
     try {
       render(<AppSidebar />);
 
@@ -738,7 +766,13 @@ describe("AppSidebar navigation", () => {
     try {
       render(<AppSidebar />);
       const nav = screen.getByRole("navigation", { name: "Main navigation" });
-      for (const name of ["Dashboard", "Projects", "Chat", "Members", "Settings"]) {
+      for (const name of [
+        "Dashboard",
+        "Projects",
+        "Chat",
+        "Members",
+        "Settings",
+      ]) {
         const item = within(nav).getByRole("link", { name }).closest("li")!;
         fireEvent.mouseEnter(item);
         act(() => {
@@ -807,8 +841,12 @@ describe("AppSidebar navigation", () => {
     });
 
     expect(dashboardLink).toHaveAttribute("data-active", "true");
-    expect(within(dashboardLink).getByTestId("sidebar-active-pill")).toBeInTheDocument();
-    expect(within(dashboardLink).getByTestId("sidebar-active-bar")).toBeInTheDocument();
+    expect(
+      within(dashboardLink).getByTestId("sidebar-active-pill"),
+    ).toBeInTheDocument();
+    expect(
+      within(dashboardLink).getByTestId("sidebar-active-bar"),
+    ).toBeInTheDocument();
 
     fireEvent.mouseEnter(handoverLink);
     expect(
@@ -822,7 +860,9 @@ describe("AppSidebar navigation", () => {
     expect(within(handoverLink).getByTestId("sidebar-active-pill")).toHaveClass(
       "sidebar-item-pending-shimmer",
     );
-    expect(within(handoverLink).getByTestId("sidebar-active-bar")).toBeInTheDocument();
+    expect(
+      within(handoverLink).getByTestId("sidebar-active-bar"),
+    ).toBeInTheDocument();
   });
 
   it("recovers from a hung router transition via the watchdog without requiring a manual F5 reload", () => {

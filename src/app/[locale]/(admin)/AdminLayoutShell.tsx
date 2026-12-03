@@ -8,7 +8,10 @@ import SessionRecoveryPanel from "@/components/auth/SessionRecoveryPanel";
 import AdminSessionLoadingShell from "@/components/auth/AdminSessionLoadingShell";
 import ContinuumAiCompanion from "@/components/ai-companion/ContinuumAiCompanion";
 import FloatingChatDock from "@/components/chat/floating/FloatingChatDock";
-import { BackgroundRefreshError, UpdatingStatus } from "@/components/ui/loading/AsyncStatus";
+import {
+  BackgroundRefreshError,
+  UpdatingStatus,
+} from "@/components/ui/loading/AsyncStatus";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   ApiError,
@@ -17,7 +20,12 @@ import {
 } from "@/lib/api-client";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import { useTranslations } from "next-intl";
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 export function resolveAdminPageTransitionKey(pathname: string): string {
   const workRouteMatch = pathname.match(
@@ -37,11 +45,11 @@ export default function AdminLayoutShell({
   const pathname = usePathname();
   const common = useTranslations("common");
   const locale = common("localeCode") === "vi" ? "vi" : "en";
-  const isAiChat =
-    pathname === "/ai-chat" || pathname.startsWith("/ai-chat/");
-  const isHumanChat =
-    pathname === "/chat" || pathname.startsWith("/chat/");
-  const isKnowledge = pathname === "/knowledge" || pathname.startsWith("/knowledge/");
+  const isAiChat = pathname === "/ai-chat" || pathname.startsWith("/ai-chat/");
+  const isHumanChat = pathname === "/chat" || pathname.startsWith("/chat/");
+  const isKnowledge =
+    pathname === "/knowledge" || pathname.startsWith("/knowledge/");
+  const isMeet = /^\/projects\/[^/]+\/meetings(?:\/|$)/.test(pathname);
   const isChat = isHumanChat || isAiChat || isKnowledge;
   const hasPlatformContextHint = useSyncExternalStore(
     subscribeAuthContextHint,
@@ -175,7 +183,7 @@ export default function AdminLayoutShell({
       className={
         isChat
           ? "flex h-dvh flex-col overflow-hidden"
-          : "flex min-h-screen flex-col"
+          : "flex min-h-screen flex-col has-[[data-meeting-room]]:h-dvh has-[[data-meeting-room]]:min-h-0 has-[[data-meeting-room]]:overflow-hidden"
       }
     >
       {/* Full-width Top Header */}
@@ -193,7 +201,7 @@ export default function AdminLayoutShell({
         className={
           isChat
             ? "relative flex min-h-0 flex-1 overflow-hidden"
-            : "relative flex min-h-0 flex-1"
+            : "relative flex min-h-0 flex-1 has-[[data-meeting-room]]:overflow-hidden"
         }
       >
         <AppSidebar />
@@ -206,14 +214,14 @@ export default function AdminLayoutShell({
               "--sidebar-offset": `${desktopSidebarOffsetPx}px`,
             } as React.CSSProperties
           }
-          className={`${isChat ? "flex h-full min-h-0 flex-col" : ""} min-w-0 flex-1 ${isResizing ? "transition-none" : "transition-[margin-inline] duration-200 ease-in-out"} ${mainContentMargin} ${helpContentMargin}`}
+          className={`${isChat ? "flex h-full min-h-0 flex-col" : "has-[[data-meeting-room]]:flex has-[[data-meeting-room]]:min-h-0 has-[[data-meeting-room]]:flex-col"} min-w-0 flex-1 ${isResizing ? "transition-none" : "transition-[margin-inline] duration-200 ease-in-out"} ${mainContentMargin} ${helpContentMargin}`}
         >
           {/* Page Content */}
           <div
             className={
               isChat
                 ? "continuum-page-enter flex min-h-0 flex-1 flex-col overflow-hidden"
-                : "continuum-page-enter mx-auto max-w-(--breakpoint-2xl) p-4 pb-24 md:p-6 md:pb-28"
+                : "continuum-page-enter mx-auto max-w-(--breakpoint-2xl) p-4 pb-24 has-[[data-meeting-room]]:m-0 has-[[data-meeting-room]]:flex has-[[data-meeting-room]]:min-h-0 has-[[data-meeting-room]]:max-w-none has-[[data-meeting-room]]:flex-1 has-[[data-meeting-room]]:flex-col has-[[data-meeting-room]]:p-0 md:p-6 md:pb-28"
             }
           >
             {currentUser.data && currentUser.isRefetchError && (
@@ -229,8 +237,10 @@ export default function AdminLayoutShell({
           </div>
         </div>
       </div>
-      {!isHumanChat && !isAiChat && <FloatingChatDock />}
-      {!isHumanChat && !isAiChat && <ContinuumAiCompanion locale={locale} />}
+      {!isHumanChat && !isAiChat && !isMeet && <FloatingChatDock />}
+      {!isHumanChat && !isAiChat && !isMeet && (
+        <ContinuumAiCompanion locale={locale} />
+      )}
     </div>
   );
 }

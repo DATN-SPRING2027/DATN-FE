@@ -59,6 +59,7 @@ export const ADMIN_NAMESPACES = [
   "organizationIntegrations",
   "organizationSettings",
   "projects",
+  "meetings",
   "projectMembers",
   "projectLeaders",
   "projectVisibility",
