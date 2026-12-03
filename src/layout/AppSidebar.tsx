@@ -34,6 +34,7 @@ import {
   SettingsIcon,
   ShootingStarIcon,
   TaskIcon,
+  VideoIcon,
 } from "@/icons/index";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
@@ -179,6 +180,7 @@ function resolveProjectSwitchDestination(
       subSection === "work" ||
       subSection === "work-notes" ||
       subSection === "documents" ||
+      subSection === "meetings" ||
       subSection === "work-reports" ||
       subSection === "teams" ||
       subSection === "handover" ||
@@ -818,6 +820,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     const projectWorkPath = `${projectBasePath}/work`;
     const projectWorkNotesPath = `${projectBasePath}/work-notes`;
     const projectHandoverPath = `${projectBasePath}/handover`;
+    const projectMeetingsPath = `${projectBasePath}/meetings`;
     const projectSettingsPath = `${projectBasePath}/settings`;
 
     const isThisProjectInPath = activeProjectIdFromPath === activeProject.id;
@@ -904,6 +907,14 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         isActive: isProjectHandoverActive,
         icon: HandShakeIcon,
         viewBox: "0 0 24 24",
+      },
+      {
+        key: "meetings",
+        label: t("items.projectMeetings"),
+        href: projectMeetingsPath,
+        isActive: isThisProjectInPath && (pathname === projectMeetingsPath || pathname.startsWith(`${projectMeetingsPath}/`)),
+        icon: VideoIcon,
+        viewBox: "0.75 0 25 24",
       },
       {
         key: "settings",

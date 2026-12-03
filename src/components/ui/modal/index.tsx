@@ -238,5 +238,5 @@ export const Modal: React.FC<ModalProps> = ({
     return modalContent;
   }
 
-  return createPortal(modalContent, document.body);
+  return createPortal(modalContent, document.fullscreenElement ?? document.body);
 };
