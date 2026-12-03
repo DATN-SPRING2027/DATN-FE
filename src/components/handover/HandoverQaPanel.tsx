@@ -76,6 +76,8 @@ export default function HandoverQaPanel({
   handover,
   sourceTitles,
   hasOnlyTaskNoteSources = false,
+  queuedPrompt = null,
+  compact = false,
   sessionState,
   onSessionStateChange,
 }: {
@@ -83,6 +85,8 @@ export default function HandoverQaPanel({
   handover: HandoverSummaryDto;
   sourceTitles?: Record<string, string>;
   hasOnlyTaskNoteSources?: boolean;
+  queuedPrompt?: { id: number; text: string } | null;
+  compact?: boolean;
   sessionState?: HandoverQaSessionState;
   onSessionStateChange?: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -129,18 +133,11 @@ export default function HandoverQaPanel({
     activeScopeRef.current = scopeKey;
   }, [scopeKey]);
 
+  const lastQueuedPromptIdRef = useRef<number | null>(null);
+  const submitQuestionRef = useRef<(raw: string) => Promise<void>>(async () => {});
+
   const { question, history, expandedSections, localError, lastFailedQuestion } =
     activeSession;
-
-  if (!handover.publishedRevisionId) {
-    return (
-      <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          {t("noRevisionNotice")}
-        </p>
-      </section>
-    );
-  }
 
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
@@ -175,6 +172,33 @@ export default function HandoverQaPanel({
       }));
     }
   };
+  submitQuestionRef.current = submitQuestion;
+
+  useEffect(() => {
+    if (
+      !queuedPrompt ||
+      !handover.publishedRevisionId ||
+      lastQueuedPromptIdRef.current === queuedPrompt.id
+    ) {
+      return;
+    }
+    lastQueuedPromptIdRef.current = queuedPrompt.id;
+    const text = queuedPrompt.text.trim();
+    if (!text) return;
+    updateSession((prev) => ({ ...prev, question: text }));
+    void submitQuestionRef.current(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPrompt?.id, handover.publishedRevisionId]);
+
+  if (!handover.publishedRevisionId) {
+    return (
+      <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          {t("noRevisionNotice")}
+        </p>
+      </section>
+    );
+  }
 
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,9 +206,18 @@ export default function HandoverQaPanel({
   };
 
   const starterPrompts = [
-    t5("qaPrompt1"),
-    t5("qaPrompt2"),
-    t5("qaPrompt3"),
+    {
+      label: compact ? t("compactPrompt1Label") : t5("qaPrompt1"),
+      prompt: t5("qaPrompt1"),
+    },
+    {
+      label: compact ? t("compactPrompt2Label") : t5("qaPrompt2"),
+      prompt: t5("qaPrompt2"),
+    },
+    {
+      label: compact ? t("compactPrompt3Label") : t5("qaPrompt3"),
+      prompt: t5("qaPrompt3"),
+    },
   ];
 
   const resolveSummaryMessage = (answer: HandoverAnswerDto): string => {
@@ -208,18 +241,24 @@ export default function HandoverQaPanel({
   return (
     <div className="space-y-4">
       {/* Question Composer Card */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+      <section
+        className={
+          compact
+            ? "rounded-xl border border-gray-200 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
+            : "rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
+        }
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/60 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30">
-              <ChatIcon className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/60 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30">
+              <ChatIcon className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                {t("title")}
+                {compact ? t("compactTitle") : t("title")}
               </h2>
               <p className="mt-0.5 text-xs leading-5 text-gray-600 dark:text-gray-400">
-                {t("subtitle")}
+                {compact ? t("compactSubtitle") : t("subtitle")}
               </p>
             </div>
           </div>
@@ -244,7 +283,7 @@ export default function HandoverQaPanel({
         {hasOnlyTaskNoteSources && (
           <div
             role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/75 px-3.5 py-2.5 text-xs leading-5 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"
+            className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/75 px-3.5 py-2.5 text-xs leading-5 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"
           >
             <AlertIcon
               className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
@@ -254,29 +293,31 @@ export default function HandoverQaPanel({
           </div>
         )}
 
-        <div className="mt-4 space-y-2">
-          <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
-            {t5("qaQuickPromptsLabel")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {starterPrompts.map((promptText, idx) => (
+        <div className="mt-3.5 space-y-2">
+          {!compact && (
+            <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
+              {t5("qaQuickPromptsLabel")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {starterPrompts.map((item, idx) => (
               <button
                 key={idx}
                 type="button"
                 disabled={askMutation.isPending}
                 onClick={() => {
-                  updateSession((prev) => ({ ...prev, question: promptText }));
-                  void submitQuestion(promptText);
+                  updateSession((prev) => ({ ...prev, question: item.prompt }));
+                  void submitQuestion(item.prompt);
                 }}
-                className="cursor-pointer rounded-xl border border-brand-200/80 bg-brand-50/60 px-3 py-1.5 text-start text-xs font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                className="cursor-pointer rounded-lg border border-brand-200/80 bg-brand-50/60 px-2.5 py-1.5 text-start text-xs font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
               >
-                {promptText}
+                {item.label}
               </button>
             ))}
           </div>
         </div>
 
-        <form onSubmit={handleAsk} className="mt-4 space-y-3">
+        <form onSubmit={handleAsk} className="mt-3.5 space-y-2.5">
           {localError && (
             <div
               role="alert"
@@ -317,7 +358,9 @@ export default function HandoverQaPanel({
                   }
                 }
               }}
-              placeholder={t("questionPlaceholder")}
+              placeholder={
+                compact ? t("compactPlaceholder") : t("questionPlaceholder")
+              }
               className="w-full resize-none rounded-xl border border-gray-300 bg-gray-50/40 px-3.5 py-2.5 text-sm text-gray-900 transition-colors placeholder:text-gray-500 focus:border-brand-500 focus:bg-white focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800/60 dark:text-white dark:placeholder:text-gray-400 dark:focus:border-brand-400 dark:focus:bg-gray-800"
             />
             <div className="flex items-center justify-start">
@@ -328,7 +371,11 @@ export default function HandoverQaPanel({
                 disabled={!question.trim()}
                 isLoading={askMutation.isPending}
               >
-                {askMutation.isPending ? t("asking") : t("askCta")}
+                {askMutation.isPending
+                  ? t("asking")
+                  : compact
+                    ? t("compactAskCta")
+                    : t("askCta")}
               </Button>
             </div>
           </div>

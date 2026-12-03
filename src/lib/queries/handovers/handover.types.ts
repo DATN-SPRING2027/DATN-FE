@@ -130,6 +130,8 @@ export interface AvailableItemDto {
   citations: CitationDto[];
   contentReview: PublishReviewDecision;
   acknowledgement: ItemAcknowledgementState;
+  acknowledgementNote?: string | null;
+  acknowledgementAt?: string | null;
   evidenceReview: ItemEvidenceReviewState;
   optionalExceptionAccepted: boolean;
   sourceState: ItemSourceState;
@@ -157,6 +159,19 @@ export interface HandoverQaSourceScopeDto {
   taskNoteReadableCount: number;
 }
 
+export interface HandoverReadinessSummaryDto {
+  selectedTaskCount: number;
+  tasksWithNotesCount: number;
+  verifiedTaskCount: number;
+  totalItemCount: number;
+  understoodItemCount: number;
+  clarificationItemCount: number;
+  pendingItemCount: number;
+  openFollowUpCount: number;
+  driftedSourceCount: number;
+  revokedSourceCount: number;
+}
+
 export interface HandoverDetailDto {
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
@@ -171,6 +186,7 @@ export interface HandoverDetailDto {
     isComplete?: boolean;
   };
   qaSourceScope?: HandoverQaSourceScopeDto;
+  readinessSummary?: HandoverReadinessSummaryDto;
 }
 
 export interface HandoverParticipantView {
@@ -182,11 +198,14 @@ export interface HandoverParticipantView {
     key: string;
     title: string;
     status: string;
+    priority?: string | null;
     dueDate: string | null;
     disposition: "DEPARTING" | "TRANSFERRED" | "ALREADY_ASSIGNED";
     canAddNote: boolean;
+    hasNote?: boolean;
+    noteCount?: number;
   }>;
-  sources: Array<SourceRefDto & { title: string }>;
+  sources: Array<SourceRefDto & { title: string; isCurrent?: boolean }>;
 }
 
 export interface HandoverResource {
@@ -309,7 +328,10 @@ export interface FollowUpDto {
   reason: string;
   status: "OPEN" | "RESOLVED";
   version: number;
+  createdBy?: string;
   resolvedAt: string | null;
+  resolvedBy?: string | null;
+  resolutionNote?: string | null;
 }
 
 export interface FollowUpListDto {
