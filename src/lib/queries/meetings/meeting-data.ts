@@ -21,7 +21,7 @@ export type Meeting = Readonly<{
   javis: Readonly<{
     name: "Javis";
     state: "ABSENT" | "CONNECTING" | "CONNECTED" | "ERROR";
-    brainConnected: false;
+    brainConnected: boolean;
   }>;
 }>;
 

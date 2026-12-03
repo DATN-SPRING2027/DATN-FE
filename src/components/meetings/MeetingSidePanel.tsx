@@ -16,11 +16,19 @@ import {
   type ReceivedMeetingMessage,
 } from "@/lib/queries/meetings/meeting-data";
 import Button from "@/components/ui/button/Button";
+import JavisCitationPeek from "./javis-ui/JavisCitationPeek";
+import JavisDraftCard from "./javis-ui/JavisDraftCard";
+import JavisRichTurnCard from "./javis-ui/JavisRichTurnCard";
+import type {
+  JavisCompactCitation,
+  JavisVoiceController,
+} from "./useJavisVoice";
 
 export type MeetingPanel = "participants" | "chat" | "javis";
 
 export default function MeetingSidePanel({
   panel,
+  projectId,
   participants,
   messages,
   localIdentity,
@@ -30,11 +38,14 @@ export default function MeetingSidePanel({
   onSend,
   canManage,
   javisPresent,
+  javisBrainConnected = false,
   javisPending,
   javisError,
   onJavis,
+  javisVoice,
 }: {
   panel: MeetingPanel;
+  projectId?: string;
   participants: Participant[];
   messages: ReceivedMeetingMessage[];
   localIdentity: string;
@@ -44,9 +55,11 @@ export default function MeetingSidePanel({
   onSend: (content: string) => Promise<boolean>;
   canManage: boolean;
   javisPresent: boolean;
+  javisBrainConnected?: boolean;
   javisPending: boolean;
   javisError: boolean;
   onJavis: () => void;
+  javisVoice?: JavisVoiceController;
 }) {
   const t = useTranslations("meetings");
   const format = useFormatter();
@@ -54,8 +67,31 @@ export default function MeetingSidePanel({
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   const [privateMode, setPrivateMode] = useState(false);
+  const [javisDraft, setJavisDraft] = useState("");
+  const [javisSending, setJavisSending] = useState(false);
+  const [javisSendFailed, setJavisSendFailed] = useState(false);
+  const [inspectedCitation, setInspectedCitation] =
+    useState<JavisCompactCitation | null>(null);
   const log = useRef<HTMLDivElement>(null);
+  const javisLog = useRef<HTMLDivElement>(null);
+  const javisComposerRef = useRef<HTMLTextAreaElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+
+  const activeScope = privateMode ? "PRIVATE" : "ROOM";
+  const javisLiveReady = Boolean(
+    javisBrainConnected && javisPresent && javisVoice,
+  );
+  const visibleTurns = javisVoice
+    ? privateMode
+      ? javisVoice.privateTurns
+      : javisVoice.roomTurns
+    : [];
+  const activeProposal =
+    javisVoice?.pendingProposal &&
+    javisVoice.pendingProposal.scope === activeScope
+      ? javisVoice.pendingProposal
+      : null;
+
   useEffect(() => {
     const previous = document.activeElement;
     close.current?.focus();
@@ -64,9 +100,28 @@ export default function MeetingSidePanel({
         previous.focus();
     };
   }, [panel]);
+
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, panel]);
+
+  useEffect(() => {
+    if (javisLog.current)
+      javisLog.current.scrollTop = javisLog.current.scrollHeight;
+  }, [visibleTurns.length, activeProposal?.proposalId, panel, privateMode]);
+
+  const voiceStateLabel = () => {
+    switch (javisVoice?.voiceState) {
+      case "LISTENING":
+        return t("javisStatusListening");
+      case "THINKING":
+        return t("javisStatusThinking");
+      case "SPEAKING":
+        return t("javisStatusSpeaking");
+      default:
+        return t("javisStatusIdle");
+    }
+  };
 
   return (
     <aside
@@ -74,10 +129,14 @@ export default function MeetingSidePanel({
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
+          if (inspectedCitation) {
+            setInspectedCitation(null);
+            return;
+          }
           onClose();
         }
       }}
-      className="absolute inset-y-0 end-0 z-20 flex min-h-0 w-full flex-col overflow-y-auto border-s border-gray-200 bg-white sm:w-80 xl:relative xl:z-auto xl:shrink-0 dark:border-gray-800 dark:bg-gray-900"
+      className="absolute inset-y-0 end-0 z-20 flex min-h-0 w-full flex-col overflow-hidden border-s border-gray-200 bg-white sm:w-80 xl:relative xl:z-auto xl:w-80 xl:max-w-80 xl:shrink-0 [contain:inline-size] dark:border-gray-800 dark:bg-gray-900"
     >
       <header className="flex min-h-16 items-center justify-between gap-3 border-b border-gray-100 px-5 dark:border-gray-800">
         <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
@@ -132,7 +191,11 @@ export default function MeetingSidePanel({
                     )}
                     <span>
                       {isJavis
-                        ? t("brainDisconnectedShort")
+                        ? t(
+                            javisBrainConnected
+                              ? "brainConnectedShort"
+                              : "brainDisconnectedShort",
+                          )
                         : t(
                             participant.isMicrophoneEnabled
                               ? "microphoneOn"
@@ -151,7 +214,7 @@ export default function MeetingSidePanel({
                 {!participant.isMicrophoneEnabled && (
                   <MeetingMicOffIcon
                     aria-label={t("microphoneOff")}
-                    className="size-4 text-gray-400"
+                    className="size-4 text-gray-400 dark:text-gray-500"
                   />
                 )}
               </div>
@@ -186,7 +249,7 @@ export default function MeetingSidePanel({
                       : ""}
                   </span>
                   <time
-                    className="shrink-0 text-xs text-gray-400"
+                    className="shrink-0 text-xs text-gray-400 dark:text-gray-500"
                     dateTime={new Date(message.sentAt).toISOString()}
                   >
                     {format.dateTime(new Date(message.sentAt), {
@@ -235,7 +298,7 @@ export default function MeetingSidePanel({
                 aria-label={t("send")}
                 title={t("send")}
                 disabled={!connected || !draft.trim() || sending}
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-brand-500 dark:hover:bg-brand-600"
               >
                 <PaperPlaneIcon className="size-5" />
               </button>
@@ -254,70 +317,254 @@ export default function MeetingSidePanel({
         </>
       )}
       {panel === "javis" && (
-        <div className="flex min-h-0 flex-1 flex-col px-5 py-5">
-          <div
-            role="group"
-            aria-label={t("javisScope")}
-            className="mb-7 flex gap-5 border-b border-gray-200 dark:border-gray-700"
-          >
-            {[false, true].map((value) => (
-              <button
-                key={String(value)}
-                type="button"
-                onClick={() => setPrivateMode(value)}
-                aria-pressed={privateMode === value}
-                className={`min-h-11 border-b-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500 ${privateMode === value ? "border-brand-500 text-brand-600 dark:text-brand-300" : "border-transparent text-gray-500 dark:text-gray-400"}`}
-              >
-                {t(value ? "privateAi" : "sharedAi")}
-              </button>
-            ))}
-          </div>
-          <MeetingBotIcon
-            className="mb-4 size-8 text-gray-400 dark:text-gray-500"
-            strokeWidth={1.5}
-          />
-          <h3 className="text-base font-medium text-gray-900 dark:text-gray-100">
-            {t("brainDisconnectedTitle")}
-          </h3>
-          <p className="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
-            {t(privateMode ? "privateAiUnavailable" : "sharedAiUnavailable")}
-          </p>
-          {!privateMode && canManage && (
-            <div className="mt-6">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={javisPending || !connected}
-                isLoading={javisPending}
-                onClick={onJavis}
-              >
-                {t(javisPresent ? "removeJavis" : "inviteJavis")}
-              </Button>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="shrink-0 px-5 pt-4">
+            <div
+              role="group"
+              aria-label={t("javisScope")}
+              className="flex gap-5 border-b border-gray-200 dark:border-gray-700"
+            >
+              {[false, true].map((value) => (
+                <button
+                  key={String(value)}
+                  type="button"
+                  onClick={() => {
+                    setPrivateMode(value);
+                    setInspectedCitation(null);
+                  }}
+                  aria-pressed={privateMode === value}
+                  className={`min-h-11 border-b-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500 ${privateMode === value ? "border-brand-500 text-brand-600 dark:text-brand-300" : "border-transparent text-gray-500 dark:text-gray-400"}`}
+                >
+                  {t(value ? "privateAi" : "sharedAi")}
+                </button>
+              ))}
             </div>
-          )}
-          {javisError && (
-            <p
-              role="alert"
-              className="mt-3 text-sm text-error-700 dark:text-error-300"
-            >
-              {t("javisFailed")}
-            </p>
-          )}
-          <div className="mt-auto pt-8">
-            <label
-              htmlFor="javis-draft"
-              className="mb-2 block text-xs text-gray-500 dark:text-gray-400"
-            >
-              {t(privateMode ? "privateAiHint" : "sharedAiHint")}
-            </label>
-            <textarea
-              id="javis-draft"
-              rows={2}
-              disabled
-              placeholder={t("aiNotAvailable")}
-              className="w-full resize-none rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-500 disabled:cursor-not-allowed dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
-            />
           </div>
+
+          {!javisLiveReady ? (
+            <div className="flex min-h-0 flex-1 flex-col px-5 py-5">
+              <MeetingBotIcon
+                className="mb-4 size-8 text-gray-400 dark:text-gray-500"
+                strokeWidth={1.5}
+              />
+              <h3 className="text-base font-medium text-gray-900 dark:text-gray-100">
+                {t("brainDisconnectedTitle")}
+              </h3>
+              <p className="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
+                {t(privateMode ? "privateAiUnavailable" : "sharedAiUnavailable")}
+              </p>
+              {!privateMode && canManage && (
+                <div className="mt-6">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={javisPending || !connected}
+                    isLoading={javisPending}
+                    onClick={onJavis}
+                  >
+                    {t(javisPresent ? "removeJavis" : "inviteJavis")}
+                  </Button>
+                </div>
+              )}
+              {javisError && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm text-error-700 dark:text-error-300"
+                >
+                  {t("javisFailed")}
+                </p>
+              )}
+              <div className="mt-auto pt-8">
+                <label
+                  htmlFor="javis-draft"
+                  className="mb-2 block text-xs text-gray-500 dark:text-gray-400"
+                >
+                  {t(privateMode ? "privateAiHint" : "sharedAiHint")}
+                </label>
+                <textarea
+                  id="javis-draft"
+                  rows={2}
+                  disabled
+                  placeholder={t("aiNotAvailable")}
+                  className="w-full resize-none rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-500 disabled:cursor-not-allowed dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-5 py-3 dark:border-gray-800">
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-200"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 rounded-full ${
+                      javisVoice?.voiceState === "SPEAKING" ||
+                      javisVoice?.voiceState === "LISTENING"
+                        ? "bg-success-500 dark:bg-success-400"
+                        : javisVoice?.voiceState === "THINKING"
+                          ? "bg-warning-500 dark:bg-warning-400"
+                          : "bg-gray-400 dark:bg-gray-500"
+                    }`}
+                  />
+                  {voiceStateLabel()}
+                </span>
+                <div className="flex items-center gap-2">
+                  {javisVoice?.voiceState === "SPEAKING" && !privateMode && (
+                    <button
+                      type="button"
+                      onClick={() => void javisVoice.stopJavis()}
+                      className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                    >
+                      {t("javisStopSpeaking")}
+                    </button>
+                  )}
+                  {!privateMode && canManage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={javisPending || !connected}
+                      isLoading={javisPending}
+                      onClick={onJavis}
+                    >
+                      {t("removeJavis")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div
+                ref={javisLog}
+                role="log"
+                aria-live="polite"
+                className="min-h-20 flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
+              >
+                {!visibleTurns.length && !activeProposal && (
+                  <div className="space-y-4 py-6">
+                    <p className="text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
+                      {t(privateMode ? "javisEmptyPrivate" : "javisEmptyRoom")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {(privateMode
+                        ? [
+                            t("javisQuickPromptMyWork"),
+                            t("javisQuickPromptUnread"),
+                          ]
+                        : [
+                            t("javisQuickPromptSprint"),
+                            t("javisQuickPromptBlocked"),
+                            t("javisQuickPromptCreateTask"),
+                          ]
+                      ).map((promptLabel) => (
+                        <button
+                          key={promptLabel}
+                          type="button"
+                          onClick={() => {
+                            setJavisDraft(promptLabel);
+                            javisComposerRef.current?.focus();
+                          }}
+                          className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                        >
+                          {promptLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {visibleTurns.map((turn) => (
+                  <JavisRichTurnCard
+                    key={turn.turnId}
+                    turn={turn}
+                    projectId={projectId}
+                    onInspectCitation={setInspectedCitation}
+                    onPrefillDraft={(text) => {
+                      setJavisDraft(text);
+                      javisComposerRef.current?.focus();
+                    }}
+                  />
+                ))}
+
+                {activeProposal && javisVoice && (
+                  <JavisDraftCard
+                    key={activeProposal.proposalId}
+                    proposal={activeProposal}
+                    isOwner={localIdentity === `user:${activeProposal.actorId}`}
+                    connected={connected}
+                    activeScope={activeScope}
+                    onDecide={javisVoice.decideProposal}
+                  />
+                )}
+              </div>
+
+              <form
+                className="shrink-0 border-t border-gray-100 p-4 dark:border-gray-800"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!javisDraft.trim() || javisSending || !javisVoice) return;
+                  setJavisSending(true);
+                  setJavisSendFailed(false);
+                  void javisVoice
+                    .askJavis(activeScope, javisDraft)
+                    .then((sent) => {
+                      if (sent) setJavisDraft("");
+                      else setJavisSendFailed(true);
+                    })
+                    .finally(() => setJavisSending(false));
+                }}
+              >
+                <label
+                  htmlFor="javis-live-draft"
+                  className="mb-1.5 block text-xs text-gray-500 dark:text-gray-400"
+                >
+                  {t(privateMode ? "privateAiHint" : "sharedAiHint")}
+                </label>
+                <div className="flex items-end gap-2">
+                  <textarea
+                    ref={javisComposerRef}
+                    id="javis-live-draft"
+                    rows={2}
+                    maxLength={2000}
+                    value={javisDraft}
+                    onChange={(event) => setJavisDraft(event.target.value)}
+                    disabled={!connected || javisSending}
+                    placeholder={t(
+                      privateMode
+                        ? "javisPlaceholderPrivate"
+                        : "javisPlaceholderRoom",
+                    )}
+                    className="min-h-16 min-w-0 flex-1 resize-none rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm leading-6 text-gray-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-brand-500/20"
+                  />
+                  <button
+                    type="submit"
+                    aria-label={t("send")}
+                    title={t("send")}
+                    disabled={!connected || !javisDraft.trim() || javisSending}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-brand-500 dark:hover:bg-brand-600"
+                  >
+                    <PaperPlaneIcon className="size-5" />
+                  </button>
+                </div>
+                {javisSendFailed && (
+                  <p
+                    role="alert"
+                    className="mt-2 text-xs text-error-700 dark:text-error-300"
+                  >
+                    {t("chatFailed")}
+                  </p>
+                )}
+              </form>
+
+              {inspectedCitation && (
+                <JavisCitationPeek
+                  citation={inspectedCitation}
+                  projectId={projectId}
+                  onClose={() => setInspectedCitation(null)}
+                />
+              )}
+            </>
+          )}
         </div>
       )}
     </aside>
