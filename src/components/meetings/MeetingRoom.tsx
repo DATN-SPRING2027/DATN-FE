@@ -53,6 +53,7 @@ import MeetingGrid, { useMeetingGrid } from "./MeetingGrid";
 import useMeetingSubscriptions from "./useMeetingSubscriptions";
 import MeetingPresence from "./MeetingPresence";
 import MeetingReactions, { MeetingReactionOverlay } from "./MeetingReactions";
+import useJavisVoice from "./useJavisVoice";
 
 type MeetingRoomProps = {
   meeting: Meeting;
@@ -132,6 +133,7 @@ function ConnectedMeetingRoom({
   const settings = useModal();
   const ending = useModal();
   const actions = useMeetingActions(meeting.organizationId, meeting.projectId);
+  const javisVoice = useJavisVoice(room);
   const local = room.localParticipant;
   const messageKey = (message: (typeof messages)[number]) =>
     `${message.senderIdentity}:${message.id}`;
@@ -472,9 +474,11 @@ function ConnectedMeetingRoom({
             onSend={sendMessage}
             canManage={meeting.canManage}
             javisPresent={javisPresent}
+            javisBrainConnected={meeting.javis.brainConnected}
             javisPending={actions.javis.isPending}
             javisError={actions.javis.isError}
             onJavis={inviteJavis}
+            javisVoice={javisVoice}
           />
         )}
       </div>
