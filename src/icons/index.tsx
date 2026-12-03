@@ -331,3 +331,20 @@ export const UploadFileSheetSvgIcon = createIcon(RawUploadFileSheetSvgIcon, "0 0
 export const UploadFileCodeSvgIcon = createIcon(RawUploadFileCodeSvgIcon, "0 0 24 24");
 export const UploadFileTextSvgIcon = createIcon(RawUploadFileTextSvgIcon, "0 0 24 24");
 export const UploadChunkSearchSvgIcon = createIcon(RawUploadChunkSearchSvgIcon, "0 0 24 24");
+
+// Meeting controls use the existing Lucide dependency for the missing device glyphs.
+export {
+  Mic as MeetingMicIcon,
+  MicOff as MeetingMicOffIcon,
+  Video as MeetingCameraIcon,
+  VideoOff as MeetingCameraOffIcon,
+  PhoneOff as MeetingLeaveIcon,
+  Hand as MeetingHandIcon,
+  ScreenShare as MeetingShareIcon,
+  ScreenShareOff as MeetingShareOffIcon,
+  Bot as MeetingBotIcon,
+  LayoutGrid as MeetingGridIcon,
+  PanelTop as MeetingSpeakerIcon,
+  Headphones as MeetingHeadphonesIcon,
+  WifiOff as MeetingOfflineIcon,
+} from "lucide-react";
