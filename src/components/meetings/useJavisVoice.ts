@@ -15,6 +15,56 @@ const MAX_VOICE_PACKET_BYTES = 16_384;
 export type JavisVoiceState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
 export type JavisScope = "ROOM" | "PRIVATE";
 
+export type JavisUiKpiMetric = {
+  key: "total" | "done" | "in_progress" | "blocked" | "overdue";
+  count: number;
+};
+
+export type JavisUiTaskRow = {
+  id: string;
+  key: string;
+  title: string;
+  status: string;
+  priority?: string;
+  dueDate?: string | null;
+};
+
+export type JavisUiReceiptItem = {
+  tool: string;
+  ok: boolean;
+  entityKind: "task" | "work_note" | "work_report" | "document" | "other";
+  id?: string;
+  key?: string;
+  title: string;
+  status?: string;
+  priority?: string;
+};
+
+export type JavisUiBlock =
+  | { kind: "kpi_strip"; metrics: ReadonlyArray<JavisUiKpiMetric> }
+  | {
+      kind: "task_list";
+      totalShown: number;
+      totalAvailable: number;
+      items: ReadonlyArray<JavisUiTaskRow>;
+    }
+  | { kind: "receipt_list"; items: ReadonlyArray<JavisUiReceiptItem> };
+
+export type JavisCompactCitation = {
+  ref: string;
+  kind: "document" | "operational" | "session";
+  title: string;
+  subtitle?: string;
+  snippet: string;
+  documentId?: string;
+  tool?: string;
+};
+
+export type JavisStagedWrite = {
+  name: string;
+  args: Record<string, unknown>;
+};
+
 export type JavisTurnItem = {
   turnId: string;
   scope: JavisScope;
@@ -22,6 +72,8 @@ export type JavisTurnItem = {
   speakerName: string;
   query?: string;
   output?: string;
+  uiBlocks: ReadonlyArray<JavisUiBlock>;
+  citationMap: Readonly<Record<string, JavisCompactCitation>>;
   citations: ReadonlyArray<Record<string, unknown>>;
   toolName?: string;
   tsMs: number;
@@ -34,6 +86,7 @@ export type JavisProposalCardItem = {
   actorId: string;
   speakerName: string;
   summary: string;
+  writes: ReadonlyArray<JavisStagedWrite>;
   expiresAt: string;
   status: "pending" | "submitted";
 };
@@ -49,9 +102,14 @@ export type JavisVoiceController = {
     scope: JavisScope,
     proposalId: string,
     action: "confirm" | "cancel",
+    patchedWrites?: ReadonlyArray<JavisStagedWrite>,
   ) => Promise<boolean>;
   stopJavis: () => Promise<boolean>;
 };
+
+function isObj(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
 
 function decodeJavisPacket(
   payload: Uint8Array,
@@ -63,10 +121,9 @@ function decodeJavisPacket(
     const raw: unknown = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(payload),
     );
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    const obj = raw as Record<string, unknown>;
-    if (obj.v !== 1 || typeof obj.type !== "string") return null;
-    return obj;
+    if (!isObj(raw)) return null;
+    if (raw.v !== 1 || typeof raw.type !== "string") return null;
+    return raw;
   } catch {
     return null;
   }
@@ -93,6 +150,8 @@ function upsertTurn(
         speakerName: patch.speakerName,
         query: patch.query,
         output: patch.output,
+        uiBlocks: patch.uiBlocks ?? [],
+        citationMap: patch.citationMap ?? {},
         citations: patch.citations ?? [],
         toolName: patch.toolName,
         tsMs: patch.tsMs,
@@ -105,6 +164,10 @@ function upsertTurn(
     ...existing,
     ...(patch.query !== undefined ? { query: patch.query } : {}),
     ...(patch.output !== undefined ? { output: patch.output } : {}),
+    ...(patch.uiBlocks !== undefined ? { uiBlocks: patch.uiBlocks } : {}),
+    ...(patch.citationMap !== undefined
+      ? { citationMap: patch.citationMap }
+      : {}),
     ...(patch.citations !== undefined ? { citations: patch.citations } : {}),
     ...(patch.toolName !== undefined ? { toolName: patch.toolName } : {}),
     tsMs: Math.max(existing.tsMs, patch.tsMs),
@@ -133,7 +196,6 @@ export default function useJavisVoice(
       _kind?: unknown,
       topic?: string,
     ) => {
-      // O5.2: Reject any packet not originating from SFU-verified remote participant "javis"!
       if (
         disposed ||
         topic !== JAVIS_VOICE_TOPIC ||
@@ -205,7 +267,9 @@ export default function useJavisVoice(
 
       if (type === "javis.tool.status") {
         const toolName =
-          typeof packet.toolName === "string" ? packet.toolName : "execute_code";
+          typeof packet.toolName === "string"
+            ? packet.toolName
+            : "execute_code";
         setTarget((curr) =>
           upsertTurn(curr, turnId, {
             scope,
@@ -230,6 +294,17 @@ export default function useJavisVoice(
         const expiresAt =
           typeof packet.expiresAt === "string" ? packet.expiresAt : "";
         if (!proposalId || !actorId) return;
+        const writes: JavisStagedWrite[] = Array.isArray(packet.writes)
+          ? packet.writes
+              .filter(
+                (w): w is Record<string, unknown> =>
+                  isObj(w) && typeof w.name === "string" && isObj(w.args),
+              )
+              .map((w) => ({
+                name: String(w.name),
+                args: w.args as Record<string, unknown>,
+              }))
+          : [];
         setPendingProposal({
           proposalId,
           turnId,
@@ -237,6 +312,7 @@ export default function useJavisVoice(
           actorId,
           speakerName,
           summary,
+          writes,
           expiresAt,
           status: submittedProposalsRef.current.has(proposalId)
             ? "submitted"
@@ -250,17 +326,54 @@ export default function useJavisVoice(
           typeof packet.output === "string" ? packet.output.slice(0, 8000) : "";
         if (!output) return;
         const citations = Array.isArray(packet.citations)
-          ? (packet.citations.filter(
-              (c): c is Record<string, unknown> =>
-                Boolean(c) && typeof c === "object" && !Array.isArray(c),
-            ) as ReadonlyArray<Record<string, unknown>>)
+          ? (packet.citations.filter(isObj) as ReadonlyArray<
+              Record<string, unknown>
+            >)
           : [];
+        const uiBlocks = Array.isArray(packet.uiBlocks)
+          ? (packet.uiBlocks.filter(
+              (b): b is JavisUiBlock =>
+                isObj(b) &&
+                (b.kind === "kpi_strip" ||
+                  b.kind === "task_list" ||
+                  b.kind === "receipt_list"),
+            ) as ReadonlyArray<JavisUiBlock>)
+          : [];
+        const citationMap: Record<string, JavisCompactCitation> = {};
+        if (isObj(packet.citationMap)) {
+          for (const [key, val] of Object.entries(packet.citationMap)) {
+            if (
+              isObj(val) &&
+              typeof val.ref === "string" &&
+              typeof val.title === "string" &&
+              (val.kind === "document" ||
+                val.kind === "operational" ||
+                val.kind === "session")
+            ) {
+              citationMap[key] = {
+                ref: val.ref,
+                kind: val.kind,
+                title: val.title,
+                ...(typeof val.subtitle === "string"
+                  ? { subtitle: val.subtitle }
+                  : {}),
+                snippet: typeof val.snippet === "string" ? val.snippet : "",
+                ...(typeof val.documentId === "string"
+                  ? { documentId: val.documentId }
+                  : {}),
+                ...(typeof val.tool === "string" ? { tool: val.tool } : {}),
+              };
+            }
+          }
+        }
         setTarget((curr) =>
           upsertTurn(curr, turnId, {
             scope,
             speakerId,
             speakerName,
             output,
+            uiBlocks,
+            citationMap,
             citations,
             toolName: undefined,
             tsMs,
@@ -314,6 +427,7 @@ export default function useJavisVoice(
       scope: JavisScope,
       proposalId: string,
       action: "confirm" | "cancel",
+      patchedWrites?: ReadonlyArray<JavisStagedWrite>,
     ): Promise<boolean> => {
       if (!proposalId || submittedProposalsRef.current.has(proposalId)) {
         return false;
@@ -329,6 +443,9 @@ export default function useJavisVoice(
         scope,
         proposalId,
         action,
+        ...(patchedWrites && patchedWrites.length > 0
+          ? { patchedWrites }
+          : {}),
       });
       if (!sent) {
         submittedProposalsRef.current.delete(proposalId);

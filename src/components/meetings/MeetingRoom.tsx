@@ -53,6 +53,7 @@ import MeetingGrid, { useMeetingGrid } from "./MeetingGrid";
 import useMeetingSubscriptions from "./useMeetingSubscriptions";
 import MeetingPresence from "./MeetingPresence";
 import MeetingReactions, { MeetingReactionOverlay } from "./MeetingReactions";
+import JavisFloatingHud from "./javis-ui/JavisFloatingHud";
 import useJavisVoice from "./useJavisVoice";
 
 type MeetingRoomProps = {
@@ -412,6 +413,8 @@ function ConnectedMeetingRoom({
                   fill
                   compact={Boolean(focused)}
                   participant={participant}
+                  javisBrainConnected={meeting.javis.brainConnected}
+                  javisVoiceState={javisVoice.voiceState}
                   pinned={!screenSharer && identity === pinnedIdentity}
                   onPin={
                     screenSharer
@@ -429,6 +432,8 @@ function ConnectedMeetingRoom({
                 <MeetingVideoTile
                   fill
                   participant={focused}
+                  javisBrainConnected={meeting.javis.brainConnected}
+                  javisVoiceState={javisVoice.voiceState}
                   source={
                     screenSharer
                       ? Track.Source.ScreenShare
@@ -449,6 +454,14 @@ function ConnectedMeetingRoom({
               ) : undefined
             }
           />
+          <JavisFloatingHud
+            visible={
+              panel !== "javis" && javisPresent && meeting.javis.brainConnected
+            }
+            localIdentity={local.identity}
+            javisVoice={javisVoice}
+            onOpenPanel={() => setPanel("javis")}
+          />
           <MeetingReactionOverlay reactions={reactions} />
           {participants
             .filter((participant) => !participant.isLocal)
@@ -462,6 +475,7 @@ function ConnectedMeetingRoom({
         {panel && (
           <MeetingSidePanel
             panel={panel}
+            projectId={meeting.projectId}
             participants={participants}
             messages={messages}
             localIdentity={local.identity}
@@ -609,7 +623,17 @@ function ConnectedMeetingRoom({
           active={panel === "javis"}
           onClick={() => togglePanel("javis")}
         >
-          <MeetingBotIcon className="size-5" />
+          <span className="relative flex size-5 items-center justify-center">
+            <MeetingBotIcon className="size-5" />
+            {panel !== "javis" &&
+              javisVoice.pendingProposal?.status === "pending" &&
+              local.identity === `user:${javisVoice.pendingProposal.actorId}` && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -end-1 -top-1 size-2.5 rounded-full bg-warning-500 ring-2 ring-white dark:bg-warning-400 dark:ring-gray-900"
+                />
+              )}
+          </span>
         </MeetingControl>
         <MeetingControl label={t("settings")} onClick={settings.openModal}>
           <SettingsIcon className="size-5" />

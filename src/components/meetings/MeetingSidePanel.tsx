@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { Participant } from "livekit-client";
 import {
@@ -16,31 +16,19 @@ import {
   type ReceivedMeetingMessage,
 } from "@/lib/queries/meetings/meeting-data";
 import Button from "@/components/ui/button/Button";
-import type { JavisVoiceController } from "./useJavisVoice";
+import JavisCitationPeek from "./javis-ui/JavisCitationPeek";
+import JavisDraftCard from "./javis-ui/JavisDraftCard";
+import JavisRichTurnCard from "./javis-ui/JavisRichTurnCard";
+import type {
+  JavisCompactCitation,
+  JavisVoiceController,
+} from "./useJavisVoice";
 
 export type MeetingPanel = "participants" | "chat" | "javis";
 
-const CITATION_SPLIT_RE = /(\[(?:[RS]?\d+(?:\s*,\s*[RS]?\d+)*)\])/g;
-
-function renderCitedText(text: string) {
-  const parts = text.split(CITATION_SPLIT_RE);
-  return parts.map((part, idx) => {
-    if (part.startsWith("[") && part.endsWith("]") && part.length <= 16) {
-      return (
-        <span
-          key={idx}
-          className="mx-0.5 inline-flex items-center rounded bg-brand-50 px-1.5 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-        >
-          {part}
-        </span>
-      );
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
-}
-
 export default function MeetingSidePanel({
   panel,
+  projectId,
   participants,
   messages,
   localIdentity,
@@ -57,6 +45,7 @@ export default function MeetingSidePanel({
   javisVoice,
 }: {
   panel: MeetingPanel;
+  projectId?: string;
   participants: Participant[];
   messages: ReceivedMeetingMessage[];
   localIdentity: string;
@@ -81,8 +70,11 @@ export default function MeetingSidePanel({
   const [javisDraft, setJavisDraft] = useState("");
   const [javisSending, setJavisSending] = useState(false);
   const [javisSendFailed, setJavisSendFailed] = useState(false);
+  const [inspectedCitation, setInspectedCitation] =
+    useState<JavisCompactCitation | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const javisLog = useRef<HTMLDivElement>(null);
+  const javisComposerRef = useRef<HTMLTextAreaElement>(null);
   const close = useRef<HTMLButtonElement>(null);
 
   const activeScope = privateMode ? "PRIVATE" : "ROOM";
@@ -137,10 +129,14 @@ export default function MeetingSidePanel({
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
+          if (inspectedCitation) {
+            setInspectedCitation(null);
+            return;
+          }
           onClose();
         }
       }}
-      className="absolute inset-y-0 end-0 z-20 flex min-h-0 w-full flex-col overflow-y-auto border-s border-gray-200 bg-white sm:w-80 xl:relative xl:z-auto xl:shrink-0 dark:border-gray-800 dark:bg-gray-900"
+      className="absolute inset-y-0 end-0 z-20 flex min-h-0 w-full flex-col overflow-hidden border-s border-gray-200 bg-white sm:w-80 xl:relative xl:z-auto xl:w-80 xl:max-w-80 xl:shrink-0 [contain:inline-size] dark:border-gray-800 dark:bg-gray-900"
     >
       <header className="flex min-h-16 items-center justify-between gap-3 border-b border-gray-100 px-5 dark:border-gray-800">
         <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
@@ -321,7 +317,7 @@ export default function MeetingSidePanel({
         </>
       )}
       {panel === "javis" && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="shrink-0 px-5 pt-4">
             <div
               role="group"
@@ -332,7 +328,10 @@ export default function MeetingSidePanel({
                 <button
                   key={String(value)}
                   type="button"
-                  onClick={() => setPrivateMode(value)}
+                  onClick={() => {
+                    setPrivateMode(value);
+                    setInspectedCitation(null);
+                  }}
                   aria-pressed={privateMode === value}
                   className={`min-h-11 border-b-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500 ${privateMode === value ? "border-brand-500 text-brand-600 dark:text-brand-300" : "border-transparent text-gray-500 dark:text-gray-400"}`}
                 >
@@ -439,101 +438,63 @@ export default function MeetingSidePanel({
                 ref={javisLog}
                 role="log"
                 aria-live="polite"
-                className="min-h-20 flex-1 space-y-4 overflow-y-auto px-5 py-4"
+                className="min-h-20 flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
               >
                 {!visibleTurns.length && !activeProposal && (
-                  <p className="py-8 text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
-                    {t(privateMode ? "javisEmptyPrivate" : "javisEmptyRoom")}
-                  </p>
+                  <div className="space-y-4 py-6">
+                    <p className="text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
+                      {t(privateMode ? "javisEmptyPrivate" : "javisEmptyRoom")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {(privateMode
+                        ? [
+                            t("javisQuickPromptMyWork"),
+                            t("javisQuickPromptUnread"),
+                          ]
+                        : [
+                            t("javisQuickPromptSprint"),
+                            t("javisQuickPromptBlocked"),
+                            t("javisQuickPromptCreateTask"),
+                          ]
+                      ).map((promptLabel) => (
+                        <button
+                          key={promptLabel}
+                          type="button"
+                          onClick={() => {
+                            setJavisDraft(promptLabel);
+                            javisComposerRef.current?.focus();
+                          }}
+                          className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                        >
+                          {promptLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {visibleTurns.map((turn) => (
-                  <div
+                  <JavisRichTurnCard
                     key={turn.turnId}
-                    className="space-y-2 rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-800/50"
-                  >
-                    {turn.query && (
-                      <div className="text-start">
-                        <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-                          {turn.speakerName}
-                        </p>
-                        <p className="mt-0.5 text-sm text-gray-800 dark:text-gray-100">
-                          {turn.query}
-                        </p>
-                      </div>
-                    )}
-                    {turn.toolName && !turn.output && (
-                      <p className="text-xs text-brand-600 dark:text-brand-300">
-                        {t("javisStatusThinking")} ({turn.toolName})
-                      </p>
-                    )}
-                    {turn.output && (
-                      <div className="border-t border-gray-200/70 pt-2 text-start dark:border-gray-700/70">
-                        <p className="text-xs font-semibold text-brand-600 dark:text-brand-300">
-                          Javis
-                        </p>
-                        <p className="mt-0.5 text-sm leading-6 break-words whitespace-pre-wrap text-gray-800 dark:text-gray-100">
-                          {renderCitedText(turn.output)}
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                    turn={turn}
+                    projectId={projectId}
+                    onInspectCitation={setInspectedCitation}
+                    onPrefillDraft={(text) => {
+                      setJavisDraft(text);
+                      javisComposerRef.current?.focus();
+                    }}
+                  />
                 ))}
 
-                {activeProposal && (
-                  <div className="rounded-xl border border-warning-200 bg-warning-50/70 p-3.5 dark:border-warning-500/30 dark:bg-warning-500/10">
-                    <p className="text-xs font-semibold text-warning-800 dark:text-warning-200">
-                      {t("javisProposalTitle")}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-800 dark:text-gray-100">
-                      {activeProposal.summary}
-                    </p>
-                    {localIdentity !== `user:${activeProposal.actorId}` && (
-                      <p className="mt-1.5 text-xs text-gray-600 dark:text-gray-300">
-                        {t("javisProposalOwnerOnly", {
-                          name: activeProposal.speakerName,
-                        })}
-                      </p>
-                    )}
-                    <div className="mt-3 flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={
-                          !connected ||
-                          localIdentity !== `user:${activeProposal.actorId}` ||
-                          activeProposal.status !== "pending"
-                        }
-                        onClick={() =>
-                          void javisVoice?.decideProposal(
-                            activeScope,
-                            activeProposal.proposalId,
-                            "confirm",
-                          )
-                        }
-                        className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-brand-500 dark:hover:bg-brand-600"
-                      >
-                        {t("javisConfirmAction")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          !connected ||
-                          localIdentity !== `user:${activeProposal.actorId}` ||
-                          activeProposal.status !== "pending"
-                        }
-                        onClick={() =>
-                          void javisVoice?.decideProposal(
-                            activeScope,
-                            activeProposal.proposalId,
-                            "cancel",
-                          )
-                        }
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-                      >
-                        {t("javisCancelAction")}
-                      </button>
-                    </div>
-                  </div>
+                {activeProposal && javisVoice && (
+                  <JavisDraftCard
+                    key={activeProposal.proposalId}
+                    proposal={activeProposal}
+                    isOwner={localIdentity === `user:${activeProposal.actorId}`}
+                    connected={connected}
+                    activeScope={activeScope}
+                    onDecide={javisVoice.decideProposal}
+                  />
                 )}
               </div>
 
@@ -561,6 +522,7 @@ export default function MeetingSidePanel({
                 </label>
                 <div className="flex items-end gap-2">
                   <textarea
+                    ref={javisComposerRef}
                     id="javis-live-draft"
                     rows={2}
                     maxLength={2000}
@@ -593,6 +555,14 @@ export default function MeetingSidePanel({
                   </p>
                 )}
               </form>
+
+              {inspectedCitation && (
+                <JavisCitationPeek
+                  citation={inspectedCitation}
+                  projectId={projectId}
+                  onClose={() => setInspectedCitation(null)}
+                />
+              )}
             </>
           )}
         </div>

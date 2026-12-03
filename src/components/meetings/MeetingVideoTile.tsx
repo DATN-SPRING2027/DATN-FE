@@ -13,6 +13,7 @@ import {
   MEETING_HAND_ATTRIBUTE,
   meetingInitials,
 } from "@/lib/queries/meetings/meeting-data";
+import type { JavisVoiceState } from "./useJavisVoice";
 
 export default function MeetingVideoTile({
   participant,
@@ -21,6 +22,8 @@ export default function MeetingVideoTile({
   onPin,
   fill = false,
   compact = false,
+  javisBrainConnected = false,
+  javisVoiceState = "IDLE",
 }: {
   participant: Participant;
   source?: Track.Source;
@@ -28,6 +31,8 @@ export default function MeetingVideoTile({
   onPin?: () => void;
   fill?: boolean;
   compact?: boolean;
+  javisBrainConnected?: boolean;
+  javisVoiceState?: JavisVoiceState;
 }) {
   const t = useTranslations("meetings");
   const video = useRef<HTMLVideoElement>(null);
@@ -36,6 +41,19 @@ export default function MeetingVideoTile({
   const hasVideo = Boolean(track && !publication?.isMuted);
   const isJavis = participant.identity === "javis";
   const name = isJavis ? "Javis" : participant.name || participant.identity;
+  const javisActiveAudio =
+    isJavis &&
+    javisBrainConnected &&
+    (javisVoiceState === "SPEAKING" || javisVoiceState === "LISTENING");
+  const javisTileStatus = !javisBrainConnected
+    ? t("brainDisconnectedShort")
+    : javisVoiceState === "LISTENING"
+      ? t("javisStatusListening")
+      : javisVoiceState === "THINKING"
+        ? t("javisStatusThinking")
+        : javisVoiceState === "SPEAKING"
+          ? t("javisStatusSpeaking")
+          : t("brainConnectedShort");
   useEffect(() => {
     const element = video.current;
     if (!element || !track || track.kind !== Track.Kind.Video) return;
@@ -50,7 +68,7 @@ export default function MeetingVideoTile({
       aria-label={
         source === Track.Source.ScreenShare ? t("screenBy", { name }) : name
       }
-      className={`group relative flex w-full min-w-0 items-center justify-center overflow-hidden ${source === Track.Source.ScreenShare ? "" : "rounded-xl"} ${compact ? "bg-gray-900/80" : "bg-gray-900"} text-white ${fill ? "h-full min-h-0" : "aspect-video min-h-28"} ${participant.isSpeaking ? "ring-2 ring-success-400 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950" : ""}`}
+      className={`group relative flex w-full min-w-0 items-center justify-center overflow-hidden ${source === Track.Source.ScreenShare ? "" : "rounded-xl"} ${compact ? "bg-gray-900/80" : "bg-gray-900"} text-white ${fill ? "h-full min-h-0" : "aspect-video min-h-28"} ${participant.isSpeaking || javisActiveAudio ? "ring-2 ring-success-400 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950" : ""}`}
     >
       <video
         ref={video}
@@ -92,9 +110,7 @@ export default function MeetingVideoTile({
             )}
           </span>
           {isJavis && !compact && (
-            <span className="text-xs text-gray-300">
-              {t("brainDisconnectedShort")}
-            </span>
+            <span className="text-xs text-gray-300">{javisTileStatus}</span>
           )}
         </div>
       )}
