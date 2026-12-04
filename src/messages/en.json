@@ -6750,6 +6750,7 @@
       "answerErrorFallback": "Could not answer question."
     },
     "followUps": {
+      "loadMore": "Load more follow-ups",
       "title": "Post-Handover Follow-ups",
       "subtitle": "Track documented knowledge gaps and optional item exceptions independently—even after the parent handover is completed.",
       "empty": "No follow-up items recorded for this handover.",

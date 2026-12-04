@@ -38,7 +38,8 @@ vi.mock("@/components/work-notes/TaskNotesPanel", () => ({
   ),
 }));
 
-vi.mock("../HandoverQaPanel", () => ({
+vi.mock("../HandoverQaPanel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../HandoverQaPanel")>()),
   default: ({
     queuedPrompt,
   }: {
@@ -65,7 +66,7 @@ vi.mock("@/lib/queries/handovers/useHandovers", async (importOriginal) => {
       isPending: false,
     }),
     useHandoverFollowUpsQuery: () => ({
-      data: { data: [], nextCursor: null },
+      data: { pages: [{ data: [], nextCursor: null }], pageParams: [undefined] },
       isPending: false,
       isError: false,
       error: null,

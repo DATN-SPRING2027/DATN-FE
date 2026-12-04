@@ -6750,6 +6750,7 @@
       "answerErrorFallback": "Không thể trả lời câu hỏi."
     },
     "followUps": {
+      "loadMore": "Tải thêm mục theo dõi",
       "title": "Theo dõi sau bàn giao",
       "subtitle": "Theo dõi độc lập các khoảng trống tri thức đã ghi nhận và các ngoại lệ hạng mục tùy chọn — ngay cả sau khi gói bàn giao chính đã hoàn tất.",
       "empty": "Không có hạng mục theo dõi sau bàn giao nào được ghi nhận.",

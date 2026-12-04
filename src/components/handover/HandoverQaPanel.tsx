@@ -85,7 +85,7 @@ export default function HandoverQaPanel({
   handover: HandoverSummaryDto;
   sourceTitles?: Record<string, string>;
   hasOnlyTaskNoteSources?: boolean;
-  queuedPrompt?: { id: number; text: string } | null;
+  queuedPrompt?: { id: number; text: string; scopeKey: string } | null;
   compact?: boolean;
   sessionState?: HandoverQaSessionState;
   onSessionStateChange?: (
@@ -133,6 +133,8 @@ export default function HandoverQaPanel({
     activeScopeRef.current = scopeKey;
   }, [scopeKey]);
 
+  const questionInFlight = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const lastQueuedPromptIdRef = useRef<number | null>(null);
   const submitQuestionRef = useRef<(raw: string) => Promise<void>>(async () => {});
 
@@ -141,7 +143,11 @@ export default function HandoverQaPanel({
 
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
-    if (!trimmed || !handover.publishedRevisionId) return;
+    if (!trimmed || !handover.publishedRevisionId || questionInFlight.current) {
+      return;
+    }
+    questionInFlight.current = true;
+    setIsSubmitting(true);
     const requestScopeKey = scopeKey;
     updateSession((prev) => ({
       ...prev,
@@ -159,7 +165,7 @@ export default function HandoverQaPanel({
       updateSession((prev) => ({
         ...prev,
         history: [{ q: trimmed, a: res.data }, ...prev.history],
-        question: "",
+        question: prev.question.trim() === trimmed ? "" : prev.question,
         localError: null,
         lastFailedQuestion: null,
       }));
@@ -170,6 +176,9 @@ export default function HandoverQaPanel({
         localError: extractHandoverErrorMessage(err, t("answerErrorFallback")),
         lastFailedQuestion: trimmed,
       }));
+    } finally {
+      questionInFlight.current = false;
+      setIsSubmitting(false);
     }
   };
   submitQuestionRef.current = submitQuestion;
@@ -177,7 +186,10 @@ export default function HandoverQaPanel({
   useEffect(() => {
     if (
       !queuedPrompt ||
+      queuedPrompt.scopeKey !== scopeKey ||
       !handover.publishedRevisionId ||
+      isSubmitting ||
+      questionInFlight.current ||
       lastQueuedPromptIdRef.current === queuedPrompt.id
     ) {
       return;
@@ -188,7 +200,7 @@ export default function HandoverQaPanel({
     updateSession((prev) => ({ ...prev, question: text }));
     void submitQuestionRef.current(text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queuedPrompt?.id, handover.publishedRevisionId]);
+  }, [queuedPrompt?.id, scopeKey, isSubmitting]);
 
   if (!handover.publishedRevisionId) {
     return (
@@ -304,7 +316,7 @@ export default function HandoverQaPanel({
               <button
                 key={idx}
                 type="button"
-                disabled={askMutation.isPending}
+                disabled={isSubmitting}
                 onClick={() => {
                   updateSession((prev) => ({ ...prev, question: item.prompt }));
                   void submitQuestion(item.prompt);
@@ -329,7 +341,7 @@ export default function HandoverQaPanel({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={askMutation.isPending}
+                  disabled={isSubmitting}
                   onClick={() => void submitQuestion(lastFailedQuestion)}
                 >
                   {tHandover("retry")}
@@ -353,7 +365,7 @@ export default function HandoverQaPanel({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  if (question.trim() && !askMutation.isPending) {
+                  if (question.trim() && !isSubmitting) {
                     void submitQuestion(question);
                   }
                 }
@@ -368,10 +380,10 @@ export default function HandoverQaPanel({
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={!question.trim()}
-                isLoading={askMutation.isPending}
+                disabled={!question.trim() || isSubmitting}
+                isLoading={isSubmitting}
               >
-                {askMutation.isPending
+                {isSubmitting
                   ? t("asking")
                   : compact
                     ? t("compactAskCta")

@@ -100,7 +100,9 @@ it("keeps composer collapsed initially, creates a persisted structured note, and
       },
     } as never;
   });
-  mount();
+  const { client } = mount();
+  const readinessKey = ["handovers", projectId, "detail", "handover-1"];
+  client.setQueryData(readinessKey, { tasksWithNotesCount: 0 });
 
   expect(await screen.findByText("No task notes yet")).toBeVisible();
   expect(screen.getByText("0 notes")).toBeVisible();
@@ -123,6 +125,7 @@ it("keeps composer collapsed initially, creates a persisted structured note, and
   fireEvent.click(screen.getByRole("button", { name: "Save note" }));
 
   expect(await screen.findByText("Task note saved.")).toBeVisible();
+  expect(client.getQueryState(readinessKey)?.isInvalidated).toBe(true);
   await waitFor(() =>
     expect(screen.getByRole("heading", { name: note.title })).toBeVisible(),
   );

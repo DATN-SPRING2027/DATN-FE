@@ -26,7 +26,7 @@ import {
 import HandoverDialogShell from "./HandoverDialogShell";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverKnowledgeChecklist from "./HandoverKnowledgeChecklist";
-import HandoverQaPanel from "./HandoverQaPanel";
+import HandoverQaPanel, { buildHandoverQaScopeKey } from "./HandoverQaPanel";
 import { buildSourceWorkspaceHref, formatUtcDate } from "./handover-ui.utils";
 
 type ParticipantTask = HandoverParticipantView["tasks"][number];
@@ -286,6 +286,7 @@ export default function HandoverParticipantWorkspace({
   const [queuedPrompt, setQueuedPrompt] = useState<{
     id: number;
     text: string;
+    scopeKey: string;
   } | null>(null);
 
   const isSuccessor = view.role === "SUCCESSOR";
@@ -358,7 +359,11 @@ export default function HandoverParticipantWorkspace({
   const listHref = `/projects/${encodeURIComponent(projectId)}/handover`;
 
   const handleAskTaskPrompt = (text: string) => {
-    setQueuedPrompt({ id: Date.now(), text });
+    setQueuedPrompt((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      text,
+      scopeKey: buildHandoverQaScopeKey(handover),
+    }));
   };
 
   return (

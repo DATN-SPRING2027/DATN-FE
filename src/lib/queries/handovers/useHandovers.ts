@@ -1,7 +1,12 @@
 "use client";
 
 import { useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ApiError } from "@/lib/api-client";
 import {
   acceptHandoverPackage,
@@ -284,13 +289,20 @@ export function useHandoverFollowUpsQuery(
   handoverId: string,
   options: { enabled?: boolean } = {},
 ) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: handoverKeys.followUps(projectId, handoverId),
     enabled: Boolean(projectId && handoverId) && options.enabled !== false,
     retry: false,
     staleTime: 15_000,
-    queryFn: ({ signal }) =>
-      listHandoverFollowUps(projectId, handoverId, { limit: 50 }, signal),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      listHandoverFollowUps(
+        projectId,
+        handoverId,
+        { cursor: pageParam, limit: 50 },
+        signal,
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
 }
 

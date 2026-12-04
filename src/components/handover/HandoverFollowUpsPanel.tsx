@@ -104,7 +104,7 @@ export default function HandoverFollowUpsPanel({
     }
   };
 
-  const items = followUpsQuery.data?.data ?? [];
+  const items = followUpsQuery.data?.pages.flatMap((page) => page.data) ?? [];
   const openCount = items.filter((f) => f.status === "OPEN").length;
   const isAnswerMode = Boolean(resolveCtaOverride);
 
@@ -139,7 +139,7 @@ export default function HandoverFollowUpsPanel({
         </p>
       )}
 
-      {followUpsQuery.isError && followUpsQuery.data && (
+      {followUpsQuery.isRefetchError && followUpsQuery.data && (
         <div className="mt-3">
           <BackgroundRefreshError
             retryLabel={tHandover("retry")}
@@ -179,7 +179,7 @@ export default function HandoverFollowUpsPanel({
             {tHandover("retry")}
           </Button>
         </div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !followUpsQuery.hasNextPage ? (
         <p
           className={
             compact
@@ -255,6 +255,26 @@ export default function HandoverFollowUpsPanel({
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {enabled && followUpsQuery.hasNextPage && (
+        <div className="mt-3">
+          {followUpsQuery.isFetchNextPageError && (
+            <p role="alert" className="mb-2 text-sm text-error-700 dark:text-error-300">
+              {t("loadErrorBody")}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={followUpsQuery.isFetching}
+            isLoading={followUpsQuery.isFetchingNextPage}
+            onClick={() => void followUpsQuery.fetchNextPage({ cancelRefetch: false })}
+          >
+            {followUpsQuery.isFetchNextPageError ? tHandover("retry") : t("loadMore")}
+          </Button>
         </div>
       )}
 
