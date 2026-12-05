@@ -63,6 +63,7 @@ export default function BackOfficeSection() {
             file="software-discussion.jpg"
             width={1200}
             height={1600}
+            sizes="(max-width: 767px) 1px, (max-width: 1280px) 32vw, 392px"
           />
           <div>
             <strong>{t("statNumber")}</strong>

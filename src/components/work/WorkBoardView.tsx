@@ -449,6 +449,7 @@ export default function WorkBoardView({
                           return (
                             <li
                               key={`subcard-${parent.id}-${sub.id}`}
+                              className="continuum-board-card"
                               draggable={!sub.readOnly && Boolean(onUpdateSubtask)}
                               onDragStart={(event) => {
                                 if (sub.readOnly || !onUpdateSubtask) {
@@ -680,6 +681,7 @@ function WorkCard({
 
   return (
     <li
+      className="continuum-board-card"
       draggable={Boolean(onStatusChange)}
       onDragStart={(event) => {
         setIsDraggingCard(true);
