@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
+import { handoverKeys } from "@/lib/queries/handovers/useHandovers";
 import Button from "@/components/ui/button/Button";
 import WorkNoteComposer from "./WorkNoteComposer";
 import {
@@ -171,35 +172,28 @@ function TaskNotesContent({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
+  const noteInvalidationKeys = [
+    workNoteKeys.taskNotes(projectId, taskId),
+    workNoteKeys.project(projectId),
+    handoverKeys.project(projectId),
+  ];
   const create = useWorkNotesMutation(
     workNotesApi.createTaskNote.bind(null, projectId, taskId),
-    [
-      workNoteKeys.taskNotes(projectId, taskId),
-      workNoteKeys.project(projectId),
-    ],
+    noteInvalidationKeys,
   );
   const update = useWorkNotesMutation(
     ({ noteId, value }: { noteId: string; value: TaskNoteInput }) =>
       workNotesApi.updateTaskNote(projectId, taskId, noteId, value),
-    [
-      workNoteKeys.taskNotes(projectId, taskId),
-      workNoteKeys.project(projectId),
-    ],
+    noteInvalidationKeys,
   );
   const remove = useWorkNotesMutation(
     (noteId: string) => workNotesApi.deleteTaskNote(projectId, taskId, noteId),
-    [
-      workNoteKeys.taskNotes(projectId, taskId),
-      workNoteKeys.project(projectId),
-    ],
+    noteInvalidationKeys,
   );
   const approveNote = useWorkNotesMutation(
     (noteId: string) =>
       workNotesApi.taskNoteAction(projectId, noteId, "approve"),
-    [
-      workNoteKeys.taskNotes(projectId, taskId),
-      workNoteKeys.project(projectId),
-    ],
+    noteInvalidationKeys,
   );
 
   async function handleQuickApprove(noteId: string) {

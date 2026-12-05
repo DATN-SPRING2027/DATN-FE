@@ -818,7 +818,10 @@ export default function HandoverDetailWorkspace({
           )}
           <HandoverParticipantWorkspace projectId={projectId} handover={handover}
             view={participantView} qaSourceScope={detailResource?.detail.qaSourceScope}
-            published={Boolean(publishedRevision)} canManage={canManage}
+            published={Boolean(publishedRevision)} publishedRevision={publishedRevision}
+            etag={etag} capabilities={capabilities} currentUserId={currentUserId}
+            membersById={membersById} readinessSummary={detailResource?.detail.readinessSummary}
+            canManage={canManage}
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
@@ -1375,6 +1378,74 @@ export default function HandoverDetailWorkspace({
                     onSelectStep={setSelectedStep}
                     navAriaLabel={ts("progressNavAria")}
                   />
+
+                  {/* Compact Leader Readiness Strip */}
+                  {detailResource.detail.readinessSummary && (() => {
+                    const rs = detailResource.detail.readinessSummary;
+                    const sourceAlerts = rs.driftedSourceCount + rs.revokedSourceCount;
+                    const notesDone =
+                      rs.selectedTaskCount > 0 &&
+                      rs.tasksWithNotesCount >= rs.selectedTaskCount;
+                    const notesMissing =
+                      rs.selectedTaskCount > 0 &&
+                      rs.tasksWithNotesCount < rs.selectedTaskCount;
+                    const understoodDone =
+                      rs.totalItemCount > 0 &&
+                      rs.understoodItemCount >= rs.totalItemCount;
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/90 bg-white px-4 py-2.5 text-xs shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+                        <span className="font-semibold text-gray-700 dark:text-gray-300">
+                          {ts("readinessLabel")}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            notesDone
+                              ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                              : notesMissing
+                                ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                                : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+                          }`}
+                        >
+                          {ts("readinessNotes", {
+                            done: String(rs.tasksWithNotesCount),
+                            total: String(rs.selectedTaskCount),
+                          })}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            understoodDone
+                              ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                              : rs.clarificationItemCount > 0
+                                ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                                : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+                          }`}
+                        >
+                          {ts("readinessUnderstood", {
+                            done: String(rs.understoodItemCount),
+                            total: String(rs.totalItemCount),
+                          })}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            rs.openFollowUpCount > 0
+                              ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                              : "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                          }`}
+                        >
+                          {ts("readinessOpenClarifications", {
+                            count: String(rs.openFollowUpCount),
+                          })}
+                        </span>
+                        {sourceAlerts > 0 && (
+                          <Badge color="warning" size="sm">
+                            {ts("readinessSourceAlert", {
+                              count: String(sourceAlerts),
+                            })}
+                          </Badge>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* STEP 1: Prepare & Publish Package */}
                   {effectiveStep === 1 && (

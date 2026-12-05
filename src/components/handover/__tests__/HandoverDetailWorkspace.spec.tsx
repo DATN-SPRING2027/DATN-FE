@@ -20,6 +20,7 @@ import type {
   HandoverSummaryDto,
 } from "@/lib/queries/handovers/handover.types";
 import HandoverDetailWorkspace from "../HandoverDetailWorkspace";
+import HandoverQaPanel, { buildHandoverQaScopeKey } from "../HandoverQaPanel";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -351,7 +352,7 @@ describe("HandoverDetailWorkspace", () => {
       error: null,
     } as never);
     vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
-      data: { data: [], nextCursor: null },
+      data: { pages: [{ data: [], nextCursor: null }], pageParams: [undefined] },
       isPending: false,
       isError: false,
     } as never);
@@ -852,23 +853,30 @@ describe("HandoverDetailWorkspace", () => {
       refetch: vi.fn(),
     } as never);
 
-    vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
+    const fetchNextPage = vi.fn();
+    const followUpsMock = vi.mocked(useHandoversModule.useHandoverFollowUpsQuery);
+    followUpsMock.mockReturnValue({
       data: {
-        data: [
+        pages: [
           {
-            id: "fu-88",
-            handoverId: HANDOVER_ID,
-            revisionId: "rev-001",
-            itemId: "item-opt-2",
-            ownerUserId: "user-b",
-            dueAt: "2026-12-05T00:00:00.000Z",
-            reason: "Archive legacy Grafana alert dashboard",
-            status: "OPEN",
-            version: 1,
-            resolvedAt: null,
+            data: [
+              {
+                id: "fu-88",
+                handoverId: HANDOVER_ID,
+                revisionId: "rev-001",
+                itemId: "item-opt-2",
+                ownerUserId: "user-b",
+                dueAt: "2026-12-05T00:00:00.000Z",
+                reason: "Archive legacy Grafana alert dashboard",
+                status: "OPEN",
+                version: 1,
+                resolvedAt: null,
+              },
+            ],
+            nextCursor: null,
           },
         ],
-        nextCursor: null,
+        pageParams: [undefined],
       },
       isPending: false,
       isError: false,
@@ -876,9 +884,26 @@ describe("HandoverDetailWorkspace", () => {
 
     resolveFollowUpMutate.mockResolvedValueOnce({});
 
-    renderDetail();
+    const nextPageResult = followUpsMock.getMockImplementation()!(PROJECT_ID, HANDOVER_ID);
+    followUpsMock.mockReturnValue({
+      data: {
+        pages: [{ data: [], nextCursor: "next" }],
+        pageParams: [undefined],
+      },
+      isPending: false,
+      isError: false,
+      hasNextPage: true,
+      fetchNextPage,
+    } as never);
 
-    fireEvent.click(screen.getByRole("button", { name: /follow-ups/i }));
+    const { rerenderDetail } = renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: /freeze & follow-ups/i }));
+    fireEvent.click(screen.getByRole("button", { name: /load more follow-ups/i }));
+    expect(fetchNextPage).toHaveBeenCalledWith({ cancelRefetch: false });
+
+    followUpsMock.mockReturnValue(nextPageResult);
+    rerenderDetail();
     expect(
       screen.getByText("Archive legacy Grafana alert dashboard"),
     ).toBeVisible();
@@ -2110,6 +2135,47 @@ describe("HandoverDetailWorkspace", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("waits for an active answer before submitting the next task prompt", async () => {
+    let finishFirst!: (value: unknown) => void;
+    const answer = {
+      data: {
+        revisionId: "rev-001",
+        answerStatus: "ANSWERED",
+        message: "Review the pinned runbook.",
+        sections: [],
+      },
+    };
+    const askMutate = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishFirst = resolve;
+      }))
+      .mockResolvedValueOnce(answer);
+    vi.mocked(useHandoversModule.useAskHandoverQuestionMutation).mockReturnValue({
+      mutateAsync: askMutate,
+    } as never);
+
+    const handover = makeSummary({ publishedRevisionId: "rev-001" });
+    const scopeKey = buildHandoverQaScopeKey(handover);
+    const panel = (id: number, text: string) => (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverQaPanel projectId={PROJECT_ID} handover={handover}
+          queuedPrompt={{ id, text, scopeKey }} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(panel(1, "What is the progress?"));
+    expect(askMutate).toHaveBeenCalledTimes(1);
+
+    rerender(panel(2, "What are the blockers?"));
+    expect(askMutate).toHaveBeenCalledTimes(1);
+    finishFirst(answer);
+
+    await waitFor(() => expect(askMutate).toHaveBeenCalledTimes(2));
+    expect(askMutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ question: "What are the blockers?" }),
+    );
+    await waitFor(() => expect(screen.getByText("What are the blockers?")).toBeVisible());
+  });
+
   it("preserves Ask AI Q&A answer across drawer close/reopen for same scope, supports Retry on error, resets on revision change, traps focus, and returns focus on Escape", async () => {
     const askMutate = vi
       .fn()
@@ -2273,20 +2339,25 @@ describe("HandoverDetailWorkspace", () => {
     } as never);
     vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
       data: {
-        data: [
+        pages: [
           {
-            id: "fu-other",
-            handoverId: HANDOVER_ID,
-            revisionId: "rev-001",
-            itemId: "item-1",
-            ownerUserId: "user-other",
-            dueAt: "2026-12-05T00:00:00.000Z",
-            reason: "Owned by another member",
-            status: "OPEN",
-            version: 1,
+            data: [
+              {
+                id: "fu-other",
+                handoverId: HANDOVER_ID,
+                revisionId: "rev-001",
+                itemId: "item-1",
+                ownerUserId: "user-other",
+                dueAt: "2026-12-05T00:00:00.000Z",
+                reason: "Owned by another member",
+                status: "OPEN",
+                version: 1,
+              },
+            ],
+            nextCursor: null,
           },
         ],
-        nextCursor: null,
+        pageParams: [undefined],
       },
       isPending: false,
       isError: false,
@@ -2441,31 +2512,36 @@ describe("HandoverDetailWorkspace", () => {
 
     vi.mocked(useHandoversModule.useHandoverFollowUpsQuery).mockReturnValue({
       data: {
-        data: [
+        pages: [
           {
-            id: "fu-owned",
-            handoverId: HANDOVER_ID,
-            revisionId: "rev-001",
-            itemId: "item-1",
-            ownerUserId: "user-fu-owner",
-            dueAt: "2026-12-05T00:00:00.000Z",
-            reason: "Verify DNS cutover",
-            status: "OPEN",
-            version: 1,
-          },
-          {
-            id: "fu-other",
-            handoverId: HANDOVER_ID,
-            revisionId: "rev-001",
-            itemId: "item-2",
-            ownerUserId: "user-someone-else",
-            dueAt: "2026-12-06T00:00:00.000Z",
-            reason: "Someone else task",
-            status: "OPEN",
-            version: 1,
+            data: [
+              {
+                id: "fu-owned",
+                handoverId: HANDOVER_ID,
+                revisionId: "rev-001",
+                itemId: "item-1",
+                ownerUserId: "user-fu-owner",
+                dueAt: "2026-12-05T00:00:00.000Z",
+                reason: "Verify DNS cutover",
+                status: "OPEN",
+                version: 1,
+              },
+              {
+                id: "fu-other",
+                handoverId: HANDOVER_ID,
+                revisionId: "rev-001",
+                itemId: "item-2",
+                ownerUserId: "user-someone-else",
+                dueAt: "2026-12-06T00:00:00.000Z",
+                reason: "Someone else task",
+                status: "OPEN",
+                version: 1,
+              },
+            ],
+            nextCursor: null,
           },
         ],
-        nextCursor: null,
+        pageParams: [undefined],
       },
       isPending: false,
       isError: false,

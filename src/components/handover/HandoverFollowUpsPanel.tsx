@@ -6,7 +6,7 @@ import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Modal } from "@/components/ui/modal";
 import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
-import { AlertIcon } from "@/icons";
+import { AlertIcon, CheckCircleIcon } from "@/icons";
 import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
   FollowUpDto,
@@ -32,6 +32,10 @@ export default function HandoverFollowUpsPanel({
   capabilities,
   currentUserId,
   membersById,
+  compact = false,
+  titleOverride,
+  resolveCtaOverride,
+  enabled = true,
 }: {
   projectId: string;
   handoverId: string;
@@ -39,13 +43,19 @@ export default function HandoverFollowUpsPanel({
   capabilities: readonly HandoverCapability[];
   currentUserId: string;
   membersById: ReadonlyMap<string, ProjectMembership>;
+  compact?: boolean;
+  titleOverride?: string;
+  resolveCtaOverride?: string;
+  enabled?: boolean;
 }) {
   const t = useTranslations("handover.followUps");
   const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const resolveModalTitleId = useId();
-  const followUpsQuery = useHandoverFollowUpsQuery(projectId, handoverId);
+  const followUpsQuery = useHandoverFollowUpsQuery(projectId, handoverId, {
+    enabled,
+  });
   const resolveMutation = useResolveHandoverFollowUpMutation(
     projectId,
     handoverId,
@@ -94,19 +104,43 @@ export default function HandoverFollowUpsPanel({
     }
   };
 
-  const items = followUpsQuery.data?.data ?? [];
+  const items = followUpsQuery.data?.pages.flatMap((page) => page.data) ?? [];
+  const openCount = items.filter((f) => f.status === "OPEN").length;
+  const isAnswerMode = Boolean(resolveCtaOverride);
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
-      <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-        {t("title")}
-      </h2>
-      <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-400">
-        {t("subtitle")}
-      </p>
+    <section
+      className={
+        compact
+          ? "min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900"
+          : "rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+      }
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+          {titleOverride ?? t("title")}
+        </h2>
+        {items.length > 0 &&
+          (compact ? (
+            <Badge color={openCount > 0 ? "warning" : "success"} size="sm">
+              {openCount > 0
+                ? t("compactOpenBadge", { count: String(openCount) })
+                : t("compactResolvedBadge", { count: String(items.length) })}
+            </Badge>
+          ) : (
+            <span className="text-xs font-medium tabular-nums text-gray-500 dark:text-gray-400">
+              {openCount}/{items.length}
+            </span>
+          ))}
+      </div>
+      {!compact && (
+        <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-400">
+          {t("subtitle")}
+        </p>
+      )}
 
-      {followUpsQuery.isError && followUpsQuery.data && (
-        <div className="mt-4">
+      {followUpsQuery.isRefetchError && followUpsQuery.data && (
+        <div className="mt-3">
           <BackgroundRefreshError
             retryLabel={tHandover("retry")}
             onRetry={() => void followUpsQuery.refetch()}
@@ -116,12 +150,16 @@ export default function HandoverFollowUpsPanel({
         </div>
       )}
 
-      {followUpsQuery.isPending ? (
-        <div className="mt-4 h-24 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+      {!enabled ? (
+        <p className="mt-2.5 rounded-xl border border-dashed border-gray-200 px-3.5 py-2.5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+          {compact ? t("compactEmpty") : t("empty")}
+        </p>
+      ) : followUpsQuery.isPending ? (
+        <div className="mt-3 h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
       ) : followUpsQuery.isError && !followUpsQuery.data ? (
         <div
           role="alert"
-          className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-error-200 bg-error-50/70 p-4 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+          className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-error-200 bg-error-50/70 p-4 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <AlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -141,18 +179,24 @@ export default function HandoverFollowUpsPanel({
             {tHandover("retry")}
           </Button>
         </div>
-      ) : items.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
-          {t("empty")}
+      ) : items.length === 0 && !followUpsQuery.hasNextPage ? (
+        <p
+          className={
+            compact
+              ? "mt-2.5 rounded-xl border border-dashed border-gray-200 px-3.5 py-2.5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400"
+              : "mt-4 rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400"
+          }
+        >
+          {compact ? t("compactEmpty") : t("empty")}
         </p>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="mt-3 space-y-2.5">
           {items.map((fu) => (
             <article
               key={fu.id}
-              className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800 dark:bg-gray-800/40"
+              className="flex flex-col gap-2.5 rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 sm:flex-row sm:items-start sm:justify-between dark:border-gray-800 dark:bg-gray-800/40"
             >
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     color={fu.status === "RESOLVED" ? "success" : "warning"}
@@ -162,25 +206,35 @@ export default function HandoverFollowUpsPanel({
                       ? t("statusResolved")
                       : t("statusOpen")}
                   </Badge>
-                  <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
-                    v{fu.version} · {t("duePrefix")}{" "}
+                  <span className="text-xs tabular-nums text-gray-600 dark:text-gray-400">
+                    {resolveMemberName(fu.ownerUserId, membersById, "—")} ·{" "}
                     {formatUtcDate(fu.dueAt, localeCode)}
                   </span>
                 </div>
                 <p className="text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">
                   {fu.reason}
                 </p>
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  {t("ownerPrefix")}{" "}
-                  <span className="font-medium text-gray-800 dark:text-gray-200">
-                    {resolveMemberName(fu.ownerUserId, membersById, "—")}
-                  </span>
-                  {fu.resolvedAt
-                    ? ` · ${t("resolvedAtPrefix", {
-                        date: formatUtcDateTime(fu.resolvedAt, localeCode),
-                      })}`
-                    : ""}
-                </p>
+                {fu.status === "RESOLVED" && fu.resolutionNote && (
+                  <div className="flex items-start gap-2 rounded-lg border border-success-200/80 bg-success-50/60 px-3 py-2 text-xs text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200">
+                    <CheckCircleIcon
+                      className="mt-0.5 size-3.5 shrink-0 text-success-700 dark:text-success-300"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {fu.resolutionNote}
+                    </span>
+                  </div>
+                )}
+                {fu.resolvedAt && (
+                  <p className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                    {t("resolvedAtPrefix", {
+                      date: formatUtcDateTime(fu.resolvedAt, localeCode),
+                    })}
+                    {fu.resolvedBy
+                      ? ` · ${resolveMemberName(fu.resolvedBy, membersById, "—")}`
+                      : ""}
+                  </p>
+                )}
               </div>
 
               {canResolveFollowUp(fu) && (
@@ -195,12 +249,32 @@ export default function HandoverFollowUpsPanel({
                       setResolvingTarget(fu);
                     }}
                   >
-                    {t("resolveCta")}
+                    {resolveCtaOverride ?? t("resolveCta")}
                   </Button>
                 </div>
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {enabled && followUpsQuery.hasNextPage && (
+        <div className="mt-3">
+          {followUpsQuery.isFetchNextPageError && (
+            <p role="alert" className="mb-2 text-sm text-error-700 dark:text-error-300">
+              {t("loadErrorBody")}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={followUpsQuery.isFetching}
+            isLoading={followUpsQuery.isFetchingNextPage}
+            onClick={() => void followUpsQuery.fetchNextPage({ cancelRefetch: false })}
+          >
+            {followUpsQuery.isFetchNextPageError ? tHandover("retry") : t("loadMore")}
+          </Button>
         </div>
       )}
 
@@ -215,7 +289,7 @@ export default function HandoverFollowUpsPanel({
             id={resolveModalTitleId}
             className="text-lg font-semibold text-gray-900 dark:text-white"
           >
-            {t("resolveModalTitle")}
+            {isAnswerMode ? t("answerModalTitle") : t("resolveModalTitle")}
           </h3>
         </div>
         <form onSubmit={handleConfirmResolve} className="mt-5 space-y-4">
@@ -232,7 +306,7 @@ export default function HandoverFollowUpsPanel({
               htmlFor="followup-resolution-note"
               className="block text-xs font-medium text-gray-700 dark:text-gray-300"
             >
-              {t("resolutionNoteLabel")}{" "}
+              {isAnswerMode ? t("answerNoteLabel") : t("resolutionNoteLabel")}{" "}
               <span className="text-error-600 dark:text-error-400">*</span>
             </label>
             <textarea
@@ -240,7 +314,11 @@ export default function HandoverFollowUpsPanel({
               rows={3}
               value={resolutionNote}
               onChange={(e) => setResolutionNote(e.target.value)}
-              placeholder={t("resolutionNotePlaceholder")}
+              placeholder={
+                isAnswerMode
+                  ? t("answerNotePlaceholder")
+                  : t("resolutionNotePlaceholder")
+              }
               className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
             />
           </div>
@@ -259,7 +337,7 @@ export default function HandoverFollowUpsPanel({
               size="sm"
               isLoading={resolveMutation.isPending}
             >
-              {t("confirmResolveCta")}
+              {isAnswerMode ? t("confirmAnswerCta") : t("confirmResolveCta")}
             </Button>
           </div>
         </form>
