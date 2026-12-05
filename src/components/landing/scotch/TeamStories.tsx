@@ -110,7 +110,7 @@ export default function TeamStories() {
             alt={t(`storyPhoto${n}`)}
             width={1200}
             height={800}
-            sizes="(max-width: 849px) 94vw, 65vw"
+            sizes="(max-width: 849px) 94vw, 760px"
           />
           <button
             ref={trigger}
@@ -154,6 +154,9 @@ export default function TeamStories() {
           <video
             key={current.video}
             ref={overviewVideo}
+            width={1280}
+            height={720}
+            preload="metadata"
             controls
             autoPlay
             playsInline

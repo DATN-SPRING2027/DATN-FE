@@ -70,23 +70,30 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({
     href,
     children,
+    prefetch: _prefetch,
     ...props
-  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
-    <a
-      href={href}
-      {...props}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (!event.defaultPrevented) {
-          event.preventDefault();
-        }
-      }}
-    >
-      {children}
-    </a>
-  ),
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    href: string;
+    prefetch?: boolean;
+  }) => {
+    void _prefetch;
+    return (
+      <a
+        href={href}
+        {...props}
+        onClick={(event) => {
+          props.onClick?.(event);
+          if (!event.defaultPrevented) {
+            event.preventDefault();
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  },
   usePathname: () => routeState.pathname,
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ replace, prefetch: vi.fn() }),
 }));
 vi.mock("@/context/SidebarContext", () => ({
   useSidebar: () => ({
@@ -1031,6 +1038,28 @@ describe("AppSidebar navigation", () => {
         "continuum:project-tab-change",
         handleInPlaceTabChange,
       );
+    }
+  });
+
+  it("reserves sidebar project navigation height with a non-landmark skeleton while projects are loading", () => {
+    const prevData = projectsData.data;
+    const prevLoading = projectsData.isLoading;
+    projectsData.data = {
+      data: [],
+      pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+    };
+    projectsData.isLoading = true;
+    try {
+      render(<AppSidebar />);
+      expect(
+        screen.getByTestId("sidebar-project-nav-skeleton"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("navigation", { name: "Project navigation" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      projectsData.data = prevData;
+      projectsData.isLoading = prevLoading;
     }
   });
 });

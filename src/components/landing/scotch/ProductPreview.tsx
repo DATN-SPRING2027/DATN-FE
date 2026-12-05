@@ -41,7 +41,8 @@ export default function ProductPreview() {
           file={current.image}
           width={2484}
           height={1560}
-          priority
+          loading="eager"
+          fetchPriority="high"
           sizes="(max-width: 900px) 94vw, 850px"
           alt={t("heroAlt")}
         />

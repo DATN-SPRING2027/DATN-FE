@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   BookOpen,
@@ -757,12 +758,17 @@ export default function ProjectWorkspace() {
   return (
     <div className="@container min-w-0 space-y-5 sm:space-y-6">
       {/* Top Hero Banner */}
-      <header
-        style={{
-          backgroundImage: "url('/images/projects/projects-hero-banner.png')",
-        }}
-        className="relative overflow-hidden rounded-2xl border border-indigo-100/80 bg-[#f4f6fc] bg-cover bg-center bg-no-repeat px-6 py-7 shadow-theme-xs sm:px-8 sm:py-8 dark:border-gray-800 dark:bg-gray-900"
-      >
+      <header className="relative overflow-hidden rounded-2xl border border-indigo-100/80 bg-[#f4f6fc] px-6 py-7 shadow-theme-xs sm:px-8 sm:py-8 dark:border-gray-800 dark:bg-gray-900">
+        <Image
+          src="/images/projects/projects-hero-banner.png"
+          alt=""
+          aria-hidden="true"
+          fill
+          loading="eager"
+          fetchPriority="high"
+          sizes="(max-width: 1280px) 100vw, 1280px"
+          className="pointer-events-none object-cover object-center"
+        />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#f4f6fc]/95 via-[#f4f6fc]/75 to-transparent sm:via-[#f4f6fc]/45 dark:from-gray-900/95 dark:via-gray-900/85 dark:to-gray-900/40"
