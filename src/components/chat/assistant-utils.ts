@@ -123,7 +123,10 @@ export function resolveFreshDmAssistantCapability(input: Readonly<{
   detail?: DmAssistantCapabilitySource;
   list?: DmAssistantCapabilitySource;
 }>): boolean {
-  if (!input.conversation || input.conversation.type !== "DIRECT") {
+  if (
+    !input.conversation ||
+    (input.conversation.type !== "DIRECT" && input.conversation.type !== "ROOM")
+  ) {
     return false;
   }
 
@@ -176,7 +179,10 @@ export function isDmAssistantEnabledForConversation(
   fallbackCapabilities?: ChatCapabilities,
   preferredCapabilities?: ChatCapabilities,
 ): boolean {
-  if (!conversation || conversation.type !== "DIRECT") {
+  if (
+    !conversation ||
+    (conversation.type !== "DIRECT" && conversation.type !== "ROOM")
+  ) {
     return false;
   }
   return Boolean(

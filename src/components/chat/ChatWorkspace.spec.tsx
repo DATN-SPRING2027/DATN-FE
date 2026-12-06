@@ -1533,3 +1533,138 @@ it("prefers fresher list dmAssistantEnabled=false over stale cached detail dmAss
   ).not.toBeInTheDocument();
   client.clear();
 });
+
+it("enables @continuumAI trigger, mention coexistence with room members, and structured send in ROOM conversations", async () => {
+  vi.stubGlobal("WebSocket", TestSocket);
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    value: vi.fn(),
+    configurable: true,
+  });
+
+  const receipt = {
+    avatarUrl: null,
+    lastReadMessageId: null,
+    lastReadAt: null,
+    lastDeliveredMessageId: null,
+    lastDeliveredAt: null,
+  };
+  const roomConv: ChatConversation = {
+    id: "room-ai-1",
+    type: "ROOM",
+    title: "#wdp301-war-room",
+    createdBy: "actor",
+    lastMessageAt: "2026-11-28T09:00:00.000Z",
+    lastMessagePreview: "Ok có mặt đúng 14:00!",
+    lastMessageSenderId: "member-2",
+    lastReadMessageId: null,
+    lastReadAt: null,
+    unreadCount: 0,
+    capabilities: { dmAssistantEnabled: true },
+    members: [
+      { userId: "actor", displayName: "Actor", role: "OWNER", ...receipt },
+      { userId: "member-1", displayName: "Thuy Tien", role: "MEMBER", ...receipt },
+      { userId: "member-2", displayName: "Minh Hoang", role: "MEMBER", ...receipt },
+    ],
+  };
+
+  vi.spyOn(chatApi, "conversations").mockResolvedValue({
+    data: [roomConv],
+    nextCursor: null,
+    capabilities: { dmAssistantEnabled: true },
+  });
+  vi.spyOn(chatFeatures, "conversation").mockResolvedValue(roomConv);
+  vi.spyOn(chatFeatures, "draft").mockResolvedValue({
+    content: "",
+    mentionUserIds: [],
+    assistantMention: false,
+    updatedAt: null,
+  });
+  vi.spyOn(chatFeatures, "saveDraft").mockResolvedValue({
+    content: "",
+    mentionUserIds: [],
+    assistantMention: false,
+    updatedAt: null,
+  });
+  vi.spyOn(chatApi, "candidates").mockResolvedValue({ data: [] });
+  vi.spyOn(chatApi, "messages").mockResolvedValue({
+    data: [],
+    nextCursor: null,
+  });
+  vi.spyOn(chatApi, "wsTicket").mockResolvedValue({
+    ticket: "test-room-ai",
+    expiresInSeconds: 30,
+  });
+  const sendSpy = vi.spyOn(chatApi, "sendMessage").mockResolvedValue({
+    id: "room-trigger-1",
+    conversationId: "room-ai-1",
+    senderId: "actor",
+    senderName: "Actor",
+    senderAvatarUrl: null,
+    content: "@continuumAI Hôm nay nhóm chốt lịch mấy giờ?",
+    createdAt: "2026-11-28T09:05:00.000Z",
+    editedAt: null,
+    deletedAt: null,
+    replyToMessageId: null,
+    replyTo: null,
+    attachments: [],
+    reactions: [],
+    assistantMention: {
+      handle: "continuumAI",
+      query: "Hôm nay nhóm chốt lịch mấy giờ?",
+      timezone: "Asia/Ho_Chi_Minh",
+    },
+    assistantState: {
+      jobId: "room-job-1",
+      status: "PENDING",
+      failureCode: null,
+      responseMessageId: null,
+      updatedAt: "2026-11-28T09:05:00.000Z",
+    },
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={translations}>
+        <ChatWorkspace />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  const input = await screen.findByPlaceholderText("Write a message…");
+  expect(screen.getByTestId("chat-composer-ai-trigger")).toBeInTheDocument();
+
+  // Typing "@" in ROOM shows BOTH @continuumAI and human room members
+  fireEvent.change(input, { target: { value: "@" } });
+  expect(screen.getByTestId("mention-option-continuum-ai")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Thuy Tien" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Minh Hoang" })).toBeInTheDocument();
+
+  // Selecting @continuumAI activates the scope pill and sends structured assistantMention
+  fireEvent.click(screen.getByTestId("mention-option-continuum-ai"));
+  expect(screen.getByTestId("chat-composer-ai-active-pill")).toBeInTheDocument();
+  fireEvent.change(input, {
+    target: { value: "@continuumAI Hôm nay nhóm chốt lịch mấy giờ?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  await waitFor(() =>
+    expect(sendSpy).toHaveBeenCalledWith(
+      "room-ai-1",
+      expect.objectContaining({
+        content: "@continuumAI Hôm nay nhóm chốt lịch mấy giờ?",
+        assistantMention: expect.objectContaining({
+          handle: "continuumAI",
+          query: "Hôm nay nhóm chốt lịch mấy giờ?",
+        }),
+      }),
+    ),
+  );
+  expect(
+    await screen.findByTestId("assistant-trigger-status-pending"),
+  ).toBeInTheDocument();
+  client.clear();
+});

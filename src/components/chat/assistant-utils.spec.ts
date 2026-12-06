@@ -500,6 +500,22 @@ describe("resolveFreshDmAssistantCapability", () => {
           enabled: true,
         },
       }),
+    ).toBe(true);
+
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "ROOM", capabilities: { dmAssistantEnabled: false } },
+        detail: {
+          capabilities: { dmAssistantEnabled: false },
+          dataUpdatedAt: 5_000,
+          enabled: true,
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: false },
+          dataUpdatedAt: 5_000,
+          enabled: true,
+        },
+      }),
     ).toBe(false);
   });
 });

@@ -386,6 +386,9 @@ export default function ChatComposer({
       assistantSelected && hasAssistantMentionToken(nextContent);
     setValue(nextContent);
     setMentions(nextMentions);
+    if (nextAssistant !== assistantSelected) {
+      setAssistantSelected(nextAssistant);
+    }
     setDismissedMentionTerm(null);
     setActiveMentionIndex(0);
     emitDraftChange(nextContent, nextMentions, nextAssistant);
