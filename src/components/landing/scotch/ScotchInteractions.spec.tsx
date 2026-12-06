@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 import ProductPreview from "./ProductPreview";
+import ProductVideo from "./ProductVideo";
 import BackOfficeSection from "./BackOfficeSection";
 import OldWayDecorations from "./OldWayDecorations";
 import HeroDecorations from "./HeroDecorations";
@@ -318,5 +319,43 @@ describe("Scotch landing interactions", () => {
     queryMock.mockClear();
     show(<ScotchNavigation hasSessionCookie={true} />);
     expect(queryMock).toHaveBeenCalledWith({ enabled: true });
+  });
+
+  it("defers loading the below-the-fold ProductVideo source and prioritizes the hero LCP image", () => {
+    const callbacks: IntersectionObserverCallback[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          callbacks.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    try {
+      const { container: previewContainer } = show(<ProductPreview />);
+      const heroImg = previewContainer.querySelector("#hero-product-preview img");
+      expect(heroImg).toHaveAttribute("loading", "eager");
+      expect(heroImg).toHaveAttribute("fetchpriority", "high");
+
+      const { container: videoContainer } = show(<ProductVideo />);
+      const video = videoContainer.querySelector("video")!;
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).toHaveAttribute("width", "1280");
+      expect(video).toHaveAttribute("height", "720");
+      expect(video).not.toHaveAttribute("autoplay");
+      expect(video.querySelector("source")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

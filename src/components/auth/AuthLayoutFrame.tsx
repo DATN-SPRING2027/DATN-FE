@@ -69,7 +69,8 @@ export default function AuthLayoutFrame({ children }: { children: ReactNode }) {
             src="/images/auth/team-workspace.jpg"
             alt={t("photoAlt")}
             fill
-            priority
+            loading="eager"
+            fetchPriority="high"
             sizes="(min-width: 1024px) 50vw, 1px"
             className={styles.photo}
           />

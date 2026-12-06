@@ -90,6 +90,13 @@ export interface ReceiptDto {
   replayed: boolean;
 }
 
+export interface HandoverWorkflowProgressDto {
+  step: 1 | 2 | 3 | 4;
+  packageAccepted: boolean;
+  selectedTaskCount: number;
+  verifiedTaskCount: number;
+}
+
 export interface HandoverSummaryDto {
   id: string;
   projectId: string;
@@ -107,6 +114,7 @@ export interface HandoverSummaryDto {
   overdue: boolean;
   createdAt: string;
   updatedAt: string;
+  progress?: HandoverWorkflowProgressDto;
 }
 
 export interface AvailableItemDto {
@@ -122,6 +130,8 @@ export interface AvailableItemDto {
   citations: CitationDto[];
   contentReview: PublishReviewDecision;
   acknowledgement: ItemAcknowledgementState;
+  acknowledgementNote?: string | null;
+  acknowledgementAt?: string | null;
   evidenceReview: ItemEvidenceReviewState;
   optionalExceptionAccepted: boolean;
   sourceState: ItemSourceState;
@@ -144,6 +154,24 @@ export interface RevisionProjectionDto {
   isCurrent: boolean;
 }
 
+export interface HandoverQaSourceScopeDto {
+  officialReadableCount: number;
+  taskNoteReadableCount: number;
+}
+
+export interface HandoverReadinessSummaryDto {
+  selectedTaskCount: number;
+  tasksWithNotesCount: number;
+  verifiedTaskCount: number;
+  totalItemCount: number;
+  understoodItemCount: number;
+  clarificationItemCount: number;
+  pendingItemCount: number;
+  openFollowUpCount: number;
+  driftedSourceCount: number;
+  revokedSourceCount: number;
+}
+
 export interface HandoverDetailDto {
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
@@ -151,7 +179,14 @@ export interface HandoverDetailDto {
   requiredPendingCount: number;
   canComplete: boolean;
   participantView?: HandoverParticipantView;
-  taskTransfer?: { selectedCount: number; verifiedCount: number };
+  taskTransfer?: {
+    selectedCount: number;
+    verifiedCount: number;
+    blockingCount?: number;
+    isComplete?: boolean;
+  };
+  qaSourceScope?: HandoverQaSourceScopeDto;
+  readinessSummary?: HandoverReadinessSummaryDto;
 }
 
 export interface HandoverParticipantView {
@@ -163,11 +198,14 @@ export interface HandoverParticipantView {
     key: string;
     title: string;
     status: string;
+    priority?: string | null;
     dueDate: string | null;
     disposition: "DEPARTING" | "TRANSFERRED" | "ALREADY_ASSIGNED";
     canAddNote: boolean;
+    hasNote?: boolean;
+    noteCount?: number;
   }>;
-  sources: Array<SourceRefDto & { title: string }>;
+  sources: Array<SourceRefDto & { title: string; isCurrent?: boolean }>;
 }
 
 export interface HandoverResource {
@@ -290,7 +328,10 @@ export interface FollowUpDto {
   reason: string;
   status: "OPEN" | "RESOLVED";
   version: number;
+  createdBy?: string;
   resolvedAt: string | null;
+  resolvedBy?: string | null;
+  resolutionNote?: string | null;
 }
 
 export interface FollowUpListDto {

@@ -14,6 +14,7 @@ function renderPicker(props: Partial<React.ComponentProps<typeof HandoverDatePic
         isOpen
         onClose={onDialogClose}
         title="Schedule Handover"
+        closeLabel="Close dialog"
       >
         <button type="button">Before field</button>
         <label htmlFor="target-date">Target completion date</label>

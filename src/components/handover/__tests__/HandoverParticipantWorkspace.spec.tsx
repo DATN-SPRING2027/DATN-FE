@@ -5,14 +5,20 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 import type {
+  HandoverCapability,
   HandoverParticipantView,
+  HandoverReadinessSummaryDto,
   HandoverSummaryDto,
+  RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
 import HandoverParticipantWorkspace from "../HandoverParticipantWorkspace";
+
+const ackMutateAsyncMock = vi.fn();
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -32,11 +38,46 @@ vi.mock("@/components/work-notes/TaskNotesPanel", () => ({
   ),
 }));
 
-vi.mock("../HandoverQaPanel", () => ({
-  default: () => (
-    <div data-testid="handover-ai-chat">Cited Package Q&amp;A</div>
+vi.mock("../HandoverQaPanel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../HandoverQaPanel")>()),
+  default: ({
+    queuedPrompt,
+  }: {
+    queuedPrompt?: { id: number; text: string } | null;
+  }) => (
+    <div data-testid="handover-ai-chat">
+      <span>Cited Package Q&amp;A</span>
+      {queuedPrompt && (
+        <span data-testid="queued-ai-prompt">{queuedPrompt.text}</span>
+      )}
+    </div>
   ),
 }));
+
+vi.mock("@/lib/queries/handovers/useHandovers", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/queries/handovers/useHandovers")
+    >();
+  return {
+    ...actual,
+    useAcknowledgeHandoverItemMutation: () => ({
+      mutateAsync: ackMutateAsyncMock,
+      isPending: false,
+    }),
+    useHandoverFollowUpsQuery: () => ({
+      data: { pages: [{ data: [], nextCursor: null }], pageParams: [undefined] },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useResolveHandoverFollowUpMutation: () => ({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    }),
+  };
+});
 
 const PROJECT_ID = "69e923c77859fd1c702d4c21";
 
@@ -64,53 +105,86 @@ function task(
   dueDate: string | null,
   status = "IN_PROGRESS",
   canAddNote = false,
-) {
+  overrides: Partial<HandoverParticipantView["tasks"][number]> = {},
+): HandoverParticipantView["tasks"][number] {
   return {
     id,
     key: `PULSE-${id.slice(-3)}`,
     title: `Task ${id}`,
     status,
     dueDate,
-    disposition: "TRANSFERRED" as const,
+    disposition: "TRANSFERRED",
     canAddNote,
+    ...overrides,
   };
 }
 
-function renderWorkspace(view: HandoverParticipantView, onAccept = vi.fn()) {
+function renderWorkspace(
+  view: HandoverParticipantView,
+  options: {
+    onAccept?: () => void;
+    handoverOverride?: HandoverSummaryDto;
+    publishedRevision?: RevisionProjectionDto | null;
+    capabilities?: HandoverCapability[];
+    readinessSummary?: HandoverReadinessSummaryDto;
+  } = {},
+) {
+  const onAccept = options.onAccept ?? vi.fn<() => void>();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return {
     onAccept,
     ...render(
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <HandoverParticipantWorkspace
-          projectId={PROJECT_ID}
-          handover={handover}
-          view={view}
-          published
-          canManage={false}
-          busy={false}
-          actionError={null}
-          onAccept={onAccept}
-        >
-          <div data-testid="published-clarification">
-            Report missing information
-          </div>
-        </HandoverParticipantWorkspace>
-      </NextIntlClientProvider>,
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverParticipantWorkspace
+            projectId={PROJECT_ID}
+            handover={options.handoverOverride ?? handover}
+            view={view}
+            published
+            publishedRevision={options.publishedRevision ?? null}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={options.capabilities ?? []}
+            readinessSummary={options.readinessSummary}
+            canManage={false}
+            busy={false}
+            actionError={null}
+            onAccept={onAccept}
+          >
+            <div data-testid="published-clarification">
+              Report missing information
+            </div>
+          </HandoverParticipantWorkspace>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
     ),
   };
 }
 
 describe("HandoverParticipantWorkspace", () => {
-  it("puts the successor's three earliest unfinished tasks before sources and AI, then confirms receipt", () => {
+  it("prioritizes BLOCKED and high-priority tasks first in Takeover Plan, sends task AI chips to Q&A, shows version/drift badges, and confirms receipt", () => {
     const overdue = task(
       "111111111111111111111111",
       "2026-10-30T00:00:00.000Z",
+      "IN_PROGRESS",
+      false,
+      { priority: "MEDIUM", disposition: "DEPARTING" },
     );
     const dueSoon = task(
       "222222222222222222222222",
       "2026-11-10T00:00:00.000Z",
+      "TODO",
+      false,
+      { priority: "HIGH", disposition: "TRANSFERRED" },
     );
-    const noDue = task("333333333333333333333333", null, "BLOCKED");
+    const blocked = task(
+      "333333333333333333333333",
+      null,
+      "BLOCKED",
+      false,
+      { priority: "MEDIUM", disposition: "TRANSFERRED" },
+    );
     const completed = task(
       "444444444444444444444444",
       "2026-09-01T00:00:00.000Z",
@@ -120,13 +194,14 @@ describe("HandoverParticipantWorkspace", () => {
       role: "SUCCESSOR",
       packageAccepted: false,
       canQuickAccept: true,
-      tasks: [noDue, completed, dueSoon, overdue],
+      tasks: [overdue, completed, dueSoon, blocked],
       sources: [
         {
           kind: "PROJECT_DOCUMENT",
           id: "69e923c77859fd1c702d4b21",
-          version: "1",
+          version: "2",
           title: "Current project runbook",
+          isCurrent: false,
         },
       ],
     };
@@ -136,19 +211,35 @@ describe("HandoverParticipantWorkspace", () => {
       .getByRole("heading", { name: "What to do first" })
       .closest("section");
     expect(taskSection).not.toBeNull();
-    const taskList = taskSection!.querySelector(":scope > ul");
+    const taskList = taskSection!.querySelector("ul");
     expect(taskList).not.toBeNull();
     const taskLinks = within(taskList as HTMLElement).getAllByRole("link");
+    // Business-priority order: BLOCKED first, then HIGH priority, then MEDIUM overdue
     expect(taskLinks.map((item) => item.getAttribute("href"))).toEqual([
-      `/projects/${PROJECT_ID}/work?taskId=${overdue.id}`,
+      `/projects/${PROJECT_ID}/work?taskId=${blocked.id}`,
       `/projects/${PROJECT_ID}/work?taskId=${dueSoon.id}`,
-      `/projects/${PROJECT_ID}/work?taskId=${noDue.id}`,
+      `/projects/${PROJECT_ID}/work?taskId=${overdue.id}`,
     ]);
-    expect(screen.getByText("Current project runbook")).toBeVisible();
-    expect(screen.getByTestId("handover-ai-chat")).toBeVisible();
-    fireEvent.click(
-      screen.getByText("Review package or report missing information"),
+    // Explicit distinction: Pending transfer vs Transferred to you
+    expect(
+      within(taskList as HTMLElement).getByText("Pending transfer"),
+    ).toBeVisible();
+    expect(
+      within(taskList as HTMLElement).getAllByText("Transferred to you").length,
+    ).toBe(2);
+
+    // 1-tap Task AI chip feeds contextual prompt directly into AI Q&A panel
+    fireEvent.click(screen.getAllByRole("button", { name: "Blockers?" })[0]);
+    expect(screen.getByTestId("queued-ai-prompt")).toHaveTextContent(
+      "PULSE-333",
     );
+
+    // Source shows version and drift badge
+    expect(screen.getByText("Current project runbook")).toBeVisible();
+    expect(screen.getByText("v2")).toBeVisible();
+    expect(screen.getByText("Updated")).toBeVisible();
+
+    fireEvent.click(screen.getByText("Full package details & evidence"));
     expect(screen.getByText("Report missing information")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Confirm receipt" }),
@@ -161,7 +252,99 @@ describe("HandoverParticipantWorkspace", () => {
     expect(screen.getByRole("link", { name: /Task 444/ })).toBeVisible();
   });
 
-  it("shows an empty task state and waits for transfer verification before enabling receipt", () => {
+  it("surfaces the Knowledge Understanding Checklist directly on B's workspace and submits UNDERSTOOD / NEEDS_CLARIFICATION", async () => {
+    ackMutateAsyncMock.mockReset();
+    ackMutateAsyncMock.mockResolvedValue({ data: { version: 3 } });
+
+    const publishedRevision: RevisionProjectionDto = {
+      id: "69e923c77859fd1c702d4e01",
+      handoverId: handover.id,
+      number: 1,
+      publishedAt: "2026-10-28T01:00:00.000Z",
+      publishedBy: handover.assignedLeaderId,
+      isCurrent: true,
+      items: [
+        {
+          itemId: "aaaa11111111111111111111",
+          access: "AVAILABLE",
+          contentVersion: 1,
+          title: "Database Architecture",
+          body: "Multi-DB layout",
+          isRequired: true,
+          evidenceRequired: false,
+          requirement: "Understand",
+          sources: [],
+          citations: [],
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "UNDERSTOOD",
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CURRENT",
+        },
+        {
+          itemId: "bbbb22222222222222222222",
+          access: "AVAILABLE",
+          contentVersion: 1,
+          title: "Migration Rollback Runbook",
+          body: "Rollback steps",
+          isRequired: true,
+          evidenceRequired: false,
+          requirement: "Understand",
+          sources: [],
+          citations: [],
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "PENDING",
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CHANGED",
+        },
+      ],
+    };
+
+    renderWorkspace(
+      {
+        role: "SUCCESSOR",
+        packageAccepted: false,
+        canQuickAccept: true,
+        tasks: [],
+        sources: [],
+      },
+      {
+        publishedRevision,
+        capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+      },
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Knowledge checklist" }),
+    ).toBeVisible();
+    expect(screen.getByText("1/2 (50%)")).toBeVisible();
+    expect(screen.getByText("Database Architecture")).toBeVisible();
+    expect(screen.getByText("Migration Rollback Runbook")).toBeVisible();
+
+    // Open inline Clarify input on item 2 and submit clarification question
+    const clarifyButtons = screen.getAllByRole("button", { name: "Clarify" });
+    fireEvent.click(clarifyButtons[1]);
+    const input = screen.getByPlaceholderText("What needs clarification?");
+    fireEvent.change(input, {
+      target: { value: "Where are rollback scripts stored?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => {
+      expect(ackMutateAsyncMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          itemId: "bbbb22222222222222222222",
+          input: expect.objectContaining({
+            decision: "NEEDS_CLARIFICATION",
+            note: "Where are rollback scripts stored?",
+          }),
+        }),
+      );
+    });
+  });
+
+  it("shows empty task state without backwards wait-for-transfer copy when canQuickAccept is false", () => {
     const view: HandoverParticipantView = {
       role: "SUCCESSOR",
       packageAccepted: false,
@@ -176,24 +359,23 @@ describe("HandoverParticipantWorkspace", () => {
       screen.getByText("You have no unfinished transferred tasks to start."),
     ).toBeVisible();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "You can accept once the selected task transfers are verified.",
       ),
-    ).toBeVisible();
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Confirm receipt" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("No sources are available to you in this handover."),
-    ).toBeVisible();
+    expect(screen.getByText("No sources available.")).toBeVisible();
   });
 
-  it("opens the existing Task Note editor for a departing member and closes it accessibly", async () => {
+  it("shows Departing A readiness KPIs, note coverage badge, and opens/closes Task Note editor accessibly", async () => {
     const ownedTask = task(
       "555555555555555555555555",
       "2026-11-04T00:00:00.000Z",
       "IN_REVIEW",
       true,
+      { hasNote: false, noteCount: 0, disposition: "DEPARTING" },
     );
     const view: HandoverParticipantView = {
       role: "DEPARTING",
@@ -204,6 +386,14 @@ describe("HandoverParticipantWorkspace", () => {
     };
 
     renderWorkspace(view);
+
+    expect(
+      screen.getByRole("heading", { name: "Handover readiness" }),
+    ).toBeVisible();
+    expect(screen.getByText("Needs note")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Questions from successor" }),
+    ).toBeVisible();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Add a handover note" }),
@@ -217,5 +407,39 @@ describe("HandoverParticipantWorkspace", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+  });
+
+  it("uses single-column full-width layout without Q&A column for departing member and hides Q&A on CANCELLED handovers", () => {
+    const departingView: HandoverParticipantView = {
+      role: "DEPARTING",
+      packageAccepted: false,
+      canQuickAccept: false,
+      tasks: [],
+      sources: [],
+    };
+    const { container, unmount } = renderWorkspace(departingView);
+    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
+    expect(
+      container.querySelector(
+        ".xl\\:grid-cols-\\[minmax\\(0\\,3fr\\)_minmax\\(0\\,2fr\\)\\]",
+      ),
+    ).toBeNull();
+    unmount();
+
+    const cancelledHandover: HandoverSummaryDto = {
+      ...handover,
+      status: "CANCELLED",
+    };
+    renderWorkspace(
+      {
+        role: "SUCCESSOR",
+        packageAccepted: false,
+        canQuickAccept: false,
+        tasks: [],
+        sources: [],
+      },
+      { handoverOverride: cancelledHandover },
+    );
+    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
   });
 });

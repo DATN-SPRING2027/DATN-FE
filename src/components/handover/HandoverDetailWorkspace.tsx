@@ -16,21 +16,18 @@ import {
 } from "@/lib/queries/projects/useProjectMembers";
 import { useProjectLeadersQuery } from "@/lib/queries/projects/useProjectLeaders";
 import {
+  useAutoBundleHandoverMutation,
   useCancelHandoverMutation,
   useCompleteHandoverMutation,
   useDepartingMemberPreviewQuery,
   useHandoverDetailQuery,
+  useQuickAcceptHandoverMutation,
+  useQuickTransferHandoverTasksMutation,
   useSetHandoverCoordinatorMutation,
   useSetHandoverSuccessorMutation,
   useUpdateHandoverMetadataMutation,
 } from "@/lib/queries/handovers/useHandovers";
-import {
-  autoBundleHandover,
-  formatHandoverEtag,
-  generateIdempotencyKey,
-  quickAcceptHandover,
-  quickTransferHandoverTasks,
-} from "@/lib/queries/handovers/handover.service";
+import { formatHandoverEtag } from "@/lib/queries/handovers/handover.service";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import {
@@ -39,11 +36,12 @@ import {
 } from "@/components/ui/loading/AsyncStatus";
 import {
   AlertIcon,
+  ArrowRightIcon,
   BookOpenIcon,
   CalenderIcon,
   ChatIcon,
   CheckCircleIcon,
-  ChevronDownIcon,
+  CheckLineIcon,
   ChevronLeftIcon,
   CloseLineIcon,
   DocsIcon,
@@ -52,6 +50,7 @@ import {
   HorizontaLDots,
   LockIcon,
   PencilIcon,
+  SlidersIcon,
   TaskIcon,
   UserCircleIcon,
 } from "@/icons";
@@ -65,15 +64,13 @@ import HandoverPublishedView from "./HandoverPublishedView";
 import HandoverParticipantWorkspace from "./HandoverParticipantWorkspace";
 import HandoverTaskTransfersPanel from "./HandoverTaskTransfersPanel";
 import HandoverQaPanel from "./HandoverQaPanel";
+import HandoverQaDrawer from "./HandoverQaDrawer";
+import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
-import { MarkdownDocumentView } from "@/components/work-notes/MarkdownArtifactStrip";
 import {
   buildOrganizationSuccessorOptions,
-  buildSourceWorkspaceHref,
   ensureProjectMemberBeforeHandover,
   extractHandoverErrorMessage,
-  formatHandoverSourceKind,
-  formatHandoverTaskPriority,
   formatHandoverTaskStatus,
   formatMemberOptionLabel,
   formatUtcDate,
@@ -82,7 +79,6 @@ import {
 } from "./handover-ui.utils";
 
 type DetailTab = "published" | "draft" | "tasks" | "qa" | "followups";
-type ScopeFilter = "ALL" | "TASKS" | "TASK_NOTE" | "PROJECT_DOCUMENT" | "WORK_REPORT";
 
 function computeInitials(name: string): string {
   const clean = name.trim();
@@ -130,6 +126,8 @@ function ParticipantAvatar({
       <img
         src={validUrl}
         alt=""
+        width={36}
+        height={36}
         onError={() => setFailedUrl(validUrl)}
         className="size-9 shrink-0 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700"
       />
@@ -166,6 +164,7 @@ export default function HandoverDetailWorkspace({
 }) {
   const t = useTranslations("handover");
   const t5 = useTranslations("handover.fiveStep");
+  const ts = useTranslations("handover.stepper");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const currentUser = useCurrentUserQuery();
@@ -173,26 +172,18 @@ export default function HandoverDetailWorkspace({
   const currentUserId = currentUser.data?.id ?? "";
   const isOrgManager = Boolean(currentUser.data?.roles?.includes("ADMIN"));
 
+  const [isAdvancedMode, setIsAdvancedMode] = useState(false);
+  const [selectedStep, setSelectedStep] = useState<1 | 2 | 3 | 4 | null>(null);
+  const [isQaDrawerOpen, setIsQaDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab | null>(null);
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("ALL");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  // 5-Step Quick Action States
-  const [isAutoBundling, setIsAutoBundling] = useState(false);
-  const [isQuickTransferring, setIsQuickTransferring] = useState(false);
-  const [isQuickAccepting, setIsQuickAccepting] = useState(false);
+  // Quick Action Feedback States
   const [quickActionError, setQuickActionError] = useState<string | null>(null);
   const [quickActionSuccess, setQuickActionSuccess] = useState<string | null>(
     null,
   );
-  const [isInlineAiOpen, setIsInlineAiOpen] = useState(false);
-  const [showAllScopeItems, setShowAllScopeItems] = useState(false);
-  const [expandedSummaries, setExpandedSummaries] = useState<
-    Record<string, boolean>
-  >({});
-  const [showPublishedAuditChecklist, setShowPublishedAuditChecklist] =
-    useState(false);
 
   // Lifecycle Modals
   const [modalMode, setModalMode] = useState<
@@ -232,6 +223,7 @@ export default function HandoverDetailWorkspace({
     };
   }, [moreMenuOpen]);
 
+  const detailQuery = useHandoverDetailQuery(projectId, handoverId);
   const projectQuery = useProjectQuery(organizationId, projectId);
   const membersQuery = useProjectMembersQuery(
     organizationId,
@@ -242,7 +234,13 @@ export default function HandoverDetailWorkspace({
     },
     { allPages: true },
   );
-  const leadersQuery = useProjectLeadersQuery(organizationId, projectId);
+  const canInspectLeaders =
+    isOrgManager ||
+    Boolean(detailQuery.data?.detail.capabilities.includes("MANAGE")) ||
+    modalMode === "coordinator";
+  const leadersQuery = useProjectLeadersQuery(organizationId, projectId, {
+    enabled: canInspectLeaders,
+  });
   const candidatesQuery = useProjectMemberCandidatesQuery(
     organizationId,
     projectId,
@@ -253,7 +251,6 @@ export default function HandoverDetailWorkspace({
     organizationId,
     projectId,
   );
-  const detailQuery = useHandoverDetailQuery(projectId, handoverId);
 
   const updateMetaMutation = useUpdateHandoverMetadataMutation(
     projectId,
@@ -269,6 +266,18 @@ export default function HandoverDetailWorkspace({
   );
   const completeMutation = useCompleteHandoverMutation(projectId, handoverId);
   const cancelMutation = useCancelHandoverMutation(projectId, handoverId);
+  const autoBundleMutation = useAutoBundleHandoverMutation(
+    projectId,
+    handoverId,
+  );
+  const quickAcceptMutation = useQuickAcceptHandoverMutation(
+    projectId,
+    handoverId,
+  );
+  const quickTransferMutation = useQuickTransferHandoverTasksMutation(
+    projectId,
+    handoverId,
+  );
 
   const members = useMemo(
     () => membersQuery.data?.data ?? [],
@@ -388,14 +397,13 @@ export default function HandoverDetailWorkspace({
   const canManage =
     capabilities.includes("MANAGE") && handover?.status === "OPEN";
   const canTransfer =
-    (capabilities.includes("TRANSFER") || capabilities.includes("MANAGE")) &&
-    handover?.status === "OPEN";
+    capabilities.includes("TRANSFER") && handover?.status === "OPEN";
   const canReceive =
     capabilities.includes("RECEIVE") && handover?.status === "OPEN";
   const participantView = detailResource?.detail.participantView;
   const useParticipantView = Boolean(participantView && (!canManage || preferParticipant));
 
-  // Shared React Query departing member scope (deduplicated & cached across views)
+  // Gate live departing-member preview strictly to pre-publish state so post-publish views stay pinned to immutable snapshot
   const departingPreviewQuery = useDepartingMemberPreviewQuery(
     projectId,
     handover?.departingUserId,
@@ -403,10 +411,11 @@ export default function HandoverDetailWorkspace({
       enabled:
         canManage &&
         !useParticipantView &&
+        !publishedRevision &&
         /^[a-f0-9]{24}$/i.test(projectId),
     },
   );
-  const previewData = departingPreviewQuery.data ?? null;
+  const legacyPreviewSources = departingPreviewQuery.data?.sources ?? [];
 
   const {
     options: successorOptions,
@@ -506,62 +515,44 @@ export default function HandoverDetailWorkspace({
     };
   }, [capabilities, currentUserId, handover, isOrgManager, t]);
 
-  const pendingQuickCommands = useRef(new Map<string, { etag: string; key: string }>());
-  async function runQuickCommand<T>(
-    operation: string,
-    command: (targetEtag: string, key: string) => Promise<T>,
-  ): Promise<T> {
-    const intent = pendingQuickCommands.current.get(operation) ?? {
-      etag: etag || formatHandoverEtag(handover!.id, handover!.version),
-      key: generateIdempotencyKey(),
-    };
-    pendingQuickCommands.current.set(operation, intent);
-    try {
-      const result = await command(intent.etag, intent.key);
-      pendingQuickCommands.current.delete(operation);
-      return result;
-    } catch (error) {
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-        pendingQuickCommands.current.delete(operation);
-      }
-      throw error;
-    }
-  }
+  const isAutoBundling = autoBundleMutation.isPending;
+  const isQuickTransferring = quickTransferMutation.isPending;
+  const isQuickAccepting = quickAcceptMutation.isPending;
 
   const handleAutoBundleNow = async () => {
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsAutoBundling(true);
     try {
-      await runQuickCommand("bundle", (targetEtag, key) =>
-        autoBundleHandover(projectId, handover.id, targetEtag, {}, key),
-      );
+      await autoBundleMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       setQuickActionSuccess(t5("autoBundleSuccessBanner"));
       setActiveTab("published");
-      await detailQuery.refetch?.();
+      setSelectedStep(2);
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not auto-bundle handover."),
+        extractHandoverErrorMessage(err, t("detail.autoBundleErrorFallback")),
       );
-    } finally {
-      setIsAutoBundling(false);
     }
   };
 
-  const handleQuickTransferNow = async ( successorDisplayName: string ) => {
+  const handleQuickTransferNow = async (successorDisplayName: string) => {
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsQuickTransferring(true);
     try {
-      const res = await runQuickCommand("transfer", (targetEtag, key) =>
-        quickTransferHandoverTasks(projectId, handover.id, targetEtag, {}, key),
-      );
+      const res = await quickTransferMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       const committedCount = res.data.tasks.filter(
         (task) => task.state === "CONFIRMED",
       ).length;
-      const alreadyAssigned = res.data.tasks.filter((task) => task.disposition === "ALREADY_ASSIGNED").length;
+      const alreadyAssigned = res.data.tasks.filter(
+        (task) => task.disposition === "ALREADY_ASSIGNED",
+      ).length;
       if (res.data.state === "CONFIRMED") {
         setQuickActionSuccess(
           res.data.tasks.length === 0
@@ -572,18 +563,18 @@ export default function HandoverDetailWorkspace({
                 successor: successorDisplayName,
               }),
         );
+        setSelectedStep(4);
       } else {
-        setQuickActionError(t5("quickTransferIncomplete", {
-          count: res.data.tasks.length - committedCount,
-        }));
+        setQuickActionError(
+          t5("quickTransferIncomplete", {
+            count: res.data.tasks.length - committedCount,
+          }),
+        );
       }
-      await detailQuery.refetch?.();
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not transfer unfinished tasks."),
+        extractHandoverErrorMessage(err, t("detail.quickTransferErrorFallback")),
       );
-    } finally {
-      setIsQuickTransferring(false);
     }
   };
 
@@ -591,19 +582,17 @@ export default function HandoverDetailWorkspace({
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
-    setIsQuickAccepting(true);
     try {
-      await runQuickCommand("accept", (targetEtag, key) =>
-        quickAcceptHandover(projectId, handover.id, targetEtag, {}, key),
-      );
+      await quickAcceptMutation.mutateAsync({
+        etag: etag || formatHandoverEtag(handover.id, handover.version),
+        input: {},
+      });
       setQuickActionSuccess(t5("quickAcceptSuccessBanner"));
-      await detailQuery.refetch?.();
+      setSelectedStep(3);
     } catch (err) {
       setQuickActionError(
-        extractHandoverErrorMessage(err, "Could not confirm handover receipt."),
+        extractHandoverErrorMessage(err, t("detail.quickAcceptErrorFallback")),
       );
-    } finally {
-      setIsQuickAccepting(false);
     }
   };
 
@@ -644,9 +633,7 @@ export default function HandoverDetailWorkspace({
   };
 
   const openCompleteModal = () => {
-    setCompleteNote(
-      "Verified all required knowledge items and readiness gates.",
-    );
+    setCompleteNote(t("detail.completeNoteDefault"));
     setModalError(null);
     setMoreMenuOpen(false);
     setModalMode("complete");
@@ -684,7 +671,7 @@ export default function HandoverDetailWorkspace({
             : undefined;
 
   return (
-    <div className="mx-auto max-w-7xl min-w-0 space-y-5">
+    <div className="mx-auto max-w-7xl min-w-0 space-y-5 pb-24">
       {/* Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
         <nav
@@ -713,7 +700,9 @@ export default function HandoverDetailWorkspace({
           </Link>
           <span aria-hidden="true">/</span>
           <span className="max-w-[240px] truncate font-semibold text-gray-900 dark:text-white">
-            {handover?.title ?? handoverId.slice(0, 8)}
+            {!isAccessDenied && handover?.title
+              ? handover.title
+              : handoverId.slice(0, 8)}
           </span>
         </nav>
 
@@ -792,7 +781,10 @@ export default function HandoverDetailWorkspace({
             className="rounded-2xl border border-error-200 bg-error-50/70 p-6 dark:border-error-500/30 dark:bg-error-500/10"
           >
             <div className="flex items-start gap-3">
-              <AlertIcon className="mt-0.5 size-5 text-error-600" />
+              <AlertIcon
+                className="mt-0.5 size-5 text-error-600 dark:text-error-400"
+                aria-hidden="true"
+              />
               <div className="space-y-2">
                 <h1 className="text-base font-semibold text-gray-900 dark:text-white">
                   {t("loadErrorTitle")}
@@ -825,7 +817,11 @@ export default function HandoverDetailWorkspace({
             </BackgroundRefreshError>
           )}
           <HandoverParticipantWorkspace projectId={projectId} handover={handover}
-            view={participantView} published={Boolean(publishedRevision)} canManage={canManage}
+            view={participantView} qaSourceScope={detailResource?.detail.qaSourceScope}
+            published={Boolean(publishedRevision)} publishedRevision={publishedRevision}
+            etag={etag} capabilities={capabilities} currentUserId={currentUserId}
+            membersById={membersById} readinessSummary={detailResource?.detail.readinessSummary}
+            canManage={canManage}
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
@@ -835,6 +831,7 @@ export default function HandoverDetailWorkspace({
       )}
       {!useParticipantView && detailResource &&
         handover &&
+        !isAccessDenied &&
         (() => {
           const departingMember = membersById.get(handover.departingUserId);
           const coordinatorMember = membersById.get(handover.assignedLeaderId);
@@ -872,58 +869,148 @@ export default function HandoverDetailWorkspace({
                   ? t("detail.dueToday")
                   : t("detail.dueInDays", { days: String(daysRemaining) });
 
-          const step1Done =
-            Boolean(publishedRevision) || handover.status === "COMPLETED";
-          const step2Done =
-            handover.status === "COMPLETED" ||
-            detailResource.detail.canComplete;
-          const step3Done = handover.status === "COMPLETED";
-
-          const readinessStatusLabel =
-            handover.status === "COMPLETED"
-              ? t("detail.gateCompleted")
-              : handover.status === "CANCELLED"
-                ? t("detail.gateCancelled")
-                : detailResource.detail.canComplete
-                  ? t("detail.gateStepReady")
-                  : !publishedRevision
-                    ? t("detail.gateStepPublish")
-                    : detailResource.detail.requiredPendingCount > 0
-                      ? t("detail.gateStepVerify", {
-                          count: String(
-                            detailResource.detail.requiredPendingCount,
-                          ),
-                        })
-                      : t("detail.gateStepAccept");
-
-          const previewTasks = previewData?.tasks ?? [];
           const transferScope = detailResource.detail.taskTransfer;
-          const transferCount = transferScope?.selectedCount ?? previewTasks.length;
-          const transferComplete = Boolean(transferScope && transferCount > 0 && transferScope.verifiedCount === transferCount);
-          const previewSources = previewData?.sources ?? [];
+          const hasExplicitTaskTransferScope =
+            transferScope !== undefined || handover.progress !== undefined;
+          const transferCount =
+            transferScope?.selectedCount ??
+            handover.progress?.selectedTaskCount ??
+            0;
+          const transferVerifiedCount =
+            transferScope?.verifiedCount ??
+            handover.progress?.verifiedTaskCount ??
+            0;
+          const hasBlockingTransfer = (transferScope?.blockingCount ?? 0) > 0;
+          const transferComplete = Boolean(
+            hasExplicitTaskTransferScope &&
+              transferCount > 0 &&
+              transferVerifiedCount >= transferCount &&
+              !hasBlockingTransfer,
+          );
+
+          const pinnedParticipantTasks = participantView?.tasks ?? [];
           const sourceTitleMap: Record<string, string> = {};
-          for (const s of previewSources) {
+          for (const s of participantView?.sources ?? []) {
             sourceTitleMap[`${s.kind}:${s.id}`] = s.title;
             sourceTitleMap[s.id] = s.title;
           }
-          const previewNotes = previewSources.filter(
-            (s) => s.kind === "TASK_NOTE",
-          );
-          const previewDocs = previewSources.filter(
-            (s) => s.kind === "PROJECT_DOCUMENT",
-          );
-          const previewReports = previewSources.filter(
-            (s) => s.kind === "WORK_REPORT",
-          );
 
-          const allReadableItemsUnderstood =
+          const qaSourceScope = detailResource.detail.qaSourceScope;
+          const publishedSources = (publishedRevision?.items ?? []).flatMap(
+            (item) => (item.access === "AVAILABLE" ? item.sources : []),
+          );
+          const uniquePublishedSourceKeys = new Set(
+            publishedSources.map((src) => `${src.kind}:${src.id}:${src.version}`),
+          );
+          const publishedSourceCount = qaSourceScope
+            ? qaSourceScope.officialReadableCount +
+              qaSourceScope.taskNoteReadableCount
+            : uniquePublishedSourceKeys.size;
+          const fallbackQaSources =
+            publishedSources.length > 0 ? publishedSources : legacyPreviewSources;
+          const hasOnlyTaskNoteSources =
             Boolean(publishedRevision) &&
-            publishedRevision!.items.every(
-              (item) =>
-                item.access === "UNAVAILABLE" ||
-                item.acknowledgement === "UNDERSTOOD",
-            ) &&
+            (qaSourceScope !== undefined
+              ? qaSourceScope.officialReadableCount === 0 &&
+                qaSourceScope.taskNoteReadableCount > 0
+              : participantView
+                ? participantView.sources.length > 0 &&
+                  participantView.sources.every(
+                    (src) => src.kind === "TASK_NOTE",
+                  )
+                : fallbackQaSources.length > 0 &&
+                  fallbackQaSources.every((src) => src.kind === "TASK_NOTE") &&
+                  publishedRevision!.items.every(
+                    (item) => item.access === "AVAILABLE",
+                  ) &&
+                  !departingPreviewQuery.isPending &&
+                  legacyPreviewSources.every((src) => src.kind === "TASK_NOTE"));
+
+          const hasQaRoleAccess =
+            !isCoordinatorRecoveryOnly &&
+            (qaSourceScope !== undefined ||
+              capabilities.includes("MANAGE") ||
+              capabilities.includes("RECEIVE") ||
+              Boolean(participantView) ||
+              (Boolean(currentUserId) &&
+                (currentUserId === handover.departingUserId ||
+                  currentUserId === handover.successorUserId)));
+
+          const canUseQa =
+            Boolean(publishedRevision) &&
+            handover.status !== "CANCELLED" &&
+            hasQaRoleAccess;
+
+          const packageAcceptedBySuccessor =
+            handover.status === "COMPLETED" ||
+            Boolean(handover.progress?.packageAccepted) ||
+            Boolean(participantView?.packageAccepted) ||
+            capabilities.includes("TRANSFER") ||
             detailResource.detail.canComplete;
+
+          const step1Done =
+            Boolean(publishedRevision) || handover.status === "COMPLETED";
+          const step2Done = packageAcceptedBySuccessor;
+          const step3NoTasks =
+            hasExplicitTaskTransferScope &&
+            transferCount === 0 &&
+            !hasBlockingTransfer;
+          const step3Done =
+            handover.status === "COMPLETED" ||
+            (step2Done &&
+              !hasBlockingTransfer &&
+              (detailResource.detail.canComplete ||
+                transferComplete ||
+                step3NoTasks));
+          const step4Done = handover.status === "COMPLETED";
+
+          const defaultStep: 1 | 2 | 3 | 4 =
+            handover.status === "COMPLETED" || handover.status === "CANCELLED"
+              ? 4
+              : !step1Done
+                ? 1
+                : !step2Done
+                  ? 2
+                  : !step3Done
+                    ? 3
+                    : 4;
+          const effectiveStep = selectedStep ?? defaultStep;
+
+          const stepperItems = [
+            {
+              step: 1 as const,
+              title: ts("step1Title"),
+              subtitle: ts("step1Short"),
+              done: step1Done,
+            },
+            {
+              step: 2 as const,
+              title: ts("step2Title"),
+              subtitle: ts("step2Short"),
+              done: step2Done,
+            },
+            {
+              step: 3 as const,
+              title: ts("step3Title"),
+              subtitle: ts("step3Short"),
+              done: step3Done,
+              locked: !step2Done && handover.status === "OPEN",
+            },
+            {
+              step: 4 as const,
+              title: ts("step4Title"),
+              subtitle: ts("step4Short"),
+              done: step4Done,
+            },
+          ];
+
+          const showAdvancedGovernance =
+            isAdvancedMode || isCoordinatorRecoveryOnly;
+
+          const openAdvancedTab = (tab: DetailTab) => {
+            setActiveTab(tab);
+            setIsAdvancedMode(true);
+          };
 
           return (
             <>
@@ -936,11 +1023,10 @@ export default function HandoverDetailWorkspace({
                 </BackgroundRefreshError>
               )}
 
-              {/* Executive Hero Governance Card */}
-              <header className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  {/* Title & Clean Status Strip */}
-                  <div className="min-w-0 flex-1 space-y-2">
+              {/* Compact Minimalist Header Card */}
+              <header className="rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge
                         color={statusBadgeColor(handover.status)}
@@ -953,1013 +1039,1138 @@ export default function HandoverDetailWorkspace({
                           {t("status.overdueBadge")}
                         </Badge>
                       )}
-                      <Badge
-                        color={publishedRevision ? "success" : "light"}
-                        size="sm"
-                      >
-                        {publishedRevision
-                          ? t("status.publishedRev", {
-                              number: String(publishedRevision.number),
-                            })
-                          : t("status.unpublishedDraft", {
-                              version: String(handover.draftVersion),
-                            })}
-                      </Badge>
                       {viewerRolePill && (
                         <Badge color={viewerRolePill.color} size="sm">
                           {viewerRolePill.label}
                         </Badge>
                       )}
-                      <span className="text-xs text-gray-400 tabular-nums dark:text-gray-500">
-                        {t("detail.compactVersionMeta", {
-                          version: String(handover.version),
-                          epoch: String(handover.assignmentVersion),
-                        })}
-                      </span>
+                      {showAdvancedGovernance && (
+                        <>
+                          <Badge
+                            color={publishedRevision ? "success" : "light"}
+                            size="sm"
+                          >
+                            {publishedRevision
+                              ? t("status.publishedRev", {
+                                  number: String(publishedRevision.number),
+                                })
+                              : t("status.unpublishedDraft", {
+                                  version: String(handover.draftVersion),
+                                })}
+                          </Badge>
+                          <span className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
+                            {t("detail.compactVersionMeta", {
+                              version: String(handover.version),
+                              epoch: String(handover.assignmentVersion),
+                            })}
+                          </span>
+                        </>
+                      )}
                       {detailQuery.isFetching && !detailQuery.isPending && (
                         <UpdatingStatus>{t("refreshing")}</UpdatingStatus>
                       )}
                     </div>
 
-                    <h1 className="text-xl font-semibold tracking-tight text-gray-900 [overflow-wrap:anywhere] sm:text-2xl dark:text-white">
+                    <h1 className="text-lg font-semibold tracking-tight text-gray-900 [overflow-wrap:anywhere] sm:text-xl dark:text-white">
                       {handover.title}
                     </h1>
                   </div>
 
-                  {/* Single-Line Executive Action Toolbar */}
-                  {(canManage || isOrgManager) &&
-                    handover.status === "OPEN" && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {canManage && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="min-h-9 !px-3 !py-2 !text-xs"
-                            startIcon={<PencilIcon className="size-3.5" />}
-                            onClick={openMetadataModal}
-                          >
-                            {t("detail.editMetadataCta")}
-                          </Button>
-                        )}
+                  {/* Clean Action Toolbar */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {canUseQa && (
+                      <Button
+                        type="button"
+                        variant={isQaDrawerOpen ? "primary" : "outline"}
+                        size="sm"
+                        className="min-h-9 !px-3 !py-2 !text-xs"
+                        startIcon={<ChatIcon className="size-3.5" />}
+                        onClick={() => setIsQaDrawerOpen(true)}
+                      >
+                        {ts("askAiDrawerCta")}
+                      </Button>
+                    )}
 
-                        {canManage && (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            className="min-h-9 !px-3.5 !py-2 !text-xs"
-                            startIcon={<CheckCircleIcon className="size-3.5" />}
-                            disabled={!detailResource.detail.canComplete}
-                            onClick={openCompleteModal}
-                          >
-                            {t("detail.completeCta")}
-                          </Button>
-                        )}
+                    {!isCoordinatorRecoveryOnly && (
+                      <Button
+                        type="button"
+                        variant={isAdvancedMode ? "primary" : "outline"}
+                        size="sm"
+                        className="min-h-9 !px-3 !py-2 !text-xs"
+                        startIcon={<SlidersIcon className="size-3.5" />}
+                        onClick={() => setIsAdvancedMode((prev) => !prev)}
+                      >
+                        {isAdvancedMode
+                          ? ts("advancedModeOn")
+                          : ts("advancedModeOff")}
+                      </Button>
+                    )}
 
-                        {!canManage && isOrgManager && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="min-h-9 !px-3 !py-2 !text-xs"
-                            onClick={openCoordinatorModal}
-                          >
-                            {t("detail.changeCoordinatorCta")}
-                          </Button>
-                        )}
+                    {!canManage &&
+                      isOrgManager &&
+                      handover.status === "OPEN" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-9 !px-3 !py-2 !text-xs"
+                          onClick={openCoordinatorModal}
+                        >
+                          {t("detail.changeCoordinatorCta")}
+                        </Button>
+                      )}
 
-                        {/* Overflow Governance Menu (keeps destructive Cancel tucked safely away) */}
-                        {canManage && (
-                          <div ref={moreMenuRef} className="relative">
+                    {canManage && handover.status === "OPEN" && (
+                      <div ref={moreMenuRef} className="relative">
+                        <button
+                          type="button"
+                          aria-label={t("detail.moreActionsAria")}
+                          aria-haspopup="menu"
+                          aria-expanded={moreMenuOpen}
+                          onClick={() => setMoreMenuOpen((prev) => !prev)}
+                          className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg bg-white text-gray-600 shadow-theme-xs ring-1 ring-inset ring-gray-300 transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-3 focus-visible:ring-brand-500/20 focus-visible:outline-none dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-gray-700 dark:hover:text-white"
+                        >
+                          <HorizontaLDots
+                            className="size-4.5"
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        {moreMenuOpen && (
+                          <div
+                            role="menu"
+                            aria-label={t("detail.moreActionsAria")}
+                            className="absolute end-0 top-full z-30 mt-1.5 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-xl ring-1 ring-gray-950/5 dark:border-gray-700 dark:bg-gray-900 dark:ring-white/10"
+                          >
                             <button
                               type="button"
-                              aria-label={t("detail.moreActionsAria")}
-                              aria-haspopup="menu"
-                              aria-expanded={moreMenuOpen}
-                              onClick={() => setMoreMenuOpen((prev) => !prev)}
-                              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg bg-white text-gray-600 shadow-theme-xs ring-1 ring-inset ring-gray-300 transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-3 focus-visible:ring-brand-500/20 focus-visible:outline-none dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-gray-700 dark:hover:text-white"
+                              role="menuitem"
+                              onClick={openMetadataModal}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
                             >
-                              <HorizontaLDots
-                                className="size-4.5"
+                              <PencilIcon
+                                className="size-4 shrink-0 text-gray-400"
                                 aria-hidden="true"
                               />
+                              <span>{t("detail.editMetadataCta")}</span>
                             </button>
 
-                            {moreMenuOpen && (
-                              <div
-                                role="menu"
-                                aria-label={t("detail.moreActionsAria")}
-                                className="absolute end-0 top-full z-30 mt-1.5 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-xl ring-1 ring-gray-950/5 dark:border-gray-700 dark:bg-gray-900 dark:ring-white/10"
-                              >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={openSuccessorModal}
-                                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
-                                >
-                                  <UserCircleIcon
-                                    className="size-4 shrink-0 text-gray-400"
-                                    aria-hidden="true"
-                                  />
-                                  <span>{t("detail.assignSuccessorCta")}</span>
-                                </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={openSuccessorModal}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
+                            >
+                              <UserCircleIcon
+                                className="size-4 shrink-0 text-gray-400"
+                                aria-hidden="true"
+                              />
+                              <span>{t("detail.assignSuccessorCta")}</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={openCoordinatorModal}
-                                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
-                                >
-                                  <GroupIcon
-                                    className="size-4 shrink-0 text-gray-400"
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    {t("detail.changeCoordinatorCta")}
-                                  </span>
-                                </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={openCoordinatorModal}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
+                            >
+                              <GroupIcon
+                                className="size-4 shrink-0 text-gray-400"
+                                aria-hidden="true"
+                              />
+                              <span>{t("detail.changeCoordinatorCta")}</span>
+                            </button>
 
-                                <div
-                                  role="separator"
-                                  className="my-1 border-t border-gray-100 dark:border-gray-800"
-                                />
+                            <div
+                              role="separator"
+                              className="my-1 border-t border-gray-100 dark:border-gray-800"
+                            />
 
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={openCancelModal}
-                                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-error-600 transition-colors hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10"
-                                >
-                                  <CloseLineIcon
-                                    className="size-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <span>{t("detail.cancelCta")}</span>
-                                </button>
-                              </div>
-                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={openCancelModal}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-error-600 transition-colors hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10"
+                            >
+                              <CloseLineIcon
+                                className="size-4 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>{t("detail.cancelCta")}</span>
+                            </button>
                           </div>
                         )}
                       </div>
                     )}
+                  </div>
                 </div>
 
-                {/* Unified 4-Card Transition Roles & Readiness Strip */}
-                <dl className="mt-5 grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2 xl:grid-cols-4 dark:border-gray-800">
-                  {/* Card 1: Departing (A) */}
-                  <div className="flex flex-col justify-between rounded-xl border border-gray-200/75 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                        <span className="inline-flex size-5 items-center justify-center rounded-full bg-gray-200/80 text-[10px] font-bold text-gray-700 dark:bg-gray-700 dark:text-gray-200">
-                          A
-                        </span>
-                        <span>{t("detail.cardDepartingLabel")}</span>
-                      </dt>
-                      {departingMember?.status === "INACTIVE" && (
-                        <Badge color="warning" size="sm">
-                          {t("createModal.departedBadge")}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <dd className="mt-2.5 flex items-center gap-2.5">
-                      <ParticipantAvatar
-                        member={departingMember}
-                        fallbackName={departingName}
-                        tone="departing"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-                          {departingName}
-                        </p>
-                        <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                          {departingMember?.user?.email?.trim() ||
-                            (departingMember?.status === "INACTIVE"
-                              ? t("detail.memberDepartedSub")
-                              : t("detail.memberActiveSub"))}
-                        </p>
+                {/* Compact Single-Row Transition Roles & Target Date Strip */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-t border-gray-100 pt-3.5 text-xs dark:border-gray-800">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    {/* A -> B Flow */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center gap-2">
+                        <ParticipantAvatar
+                          member={departingMember}
+                          fallbackName={departingName}
+                          tone="departing"
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {t("detail.cardDepartingLabel")}
+                          </span>
+                          <span className="block font-semibold text-gray-900 dark:text-white">
+                            {departingName}
+                          </span>
+                        </div>
                       </div>
-                    </dd>
-                  </div>
 
-                  {/* Card 2: Coordinator (D) */}
-                  <div className="flex flex-col justify-between rounded-xl border border-gray-200/75 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                        <span className="inline-flex size-5 items-center justify-center rounded-full bg-brand-50 text-[10px] font-bold text-brand-700 ring-1 ring-brand-200/80 dark:bg-brand-500/20 dark:text-brand-300 dark:ring-brand-500/30">
-                          D
-                        </span>
-                        <span>{t("detail.cardCoordinatorLabel")}</span>
-                      </dt>
-
-                      {(canManage ||
-                        (isOrgManager && handover.status === "OPEN")) && (
-                        <button
-                          type="button"
-                          aria-label={t("detail.changeCoordinatorCta")}
-                          onClick={openCoordinatorModal}
-                          className="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none dark:text-brand-400 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
-                        >
-                          {t("detail.cardChangeShort")}
-                        </button>
-                      )}
-                    </div>
-
-                    <dd className="mt-2.5 flex items-center gap-2.5">
-                      <ParticipantAvatar
-                        member={coordinatorMember}
-                        fallbackName={coordinatorName}
-                        tone="coordinator"
+                      <ArrowRightIcon
+                        className="size-4 shrink-0 text-gray-400 rtl:rotate-180"
+                        aria-hidden="true"
                       />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-                          {coordinatorName}
-                        </p>
-                        <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                          {coordinatorMember?.user?.email?.trim() ||
-                            t("createModal.verifiedLeaderHint")}
-                        </p>
-                      </div>
-                    </dd>
-                  </div>
 
-                  {/* Card 3: Successor (B) */}
-                  <div className="flex flex-col justify-between rounded-xl border border-gray-200/75 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                        <span
-                          className={`inline-flex size-5 items-center justify-center rounded-full text-[10px] font-bold ring-1 ${
-                            handover.successorUserId
-                              ? "bg-success-50 text-success-700 ring-success-200/80 dark:bg-success-500/20 dark:text-success-300 dark:ring-success-500/30"
-                              : "bg-gray-100 text-gray-500 ring-dashed ring-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-600"
-                          }`}
-                        >
-                          B
-                        </span>
-                        <span>{t("detail.cardSuccessorLabel")}</span>
-                      </dt>
-
-                      {canManage && (
-                        <button
-                          type="button"
-                          aria-label={t("detail.assignSuccessorCta")}
-                          onClick={openSuccessorModal}
-                          className="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/30 focus-visible:outline-none dark:text-brand-400 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
-                        >
-                          {handover.successorUserId
-                            ? t("detail.cardChangeShort")
-                            : t("detail.cardAssignShort")}
-                        </button>
-                      )}
-                    </div>
-
-                    <dd className="mt-2.5 flex items-center gap-2.5">
-                      {handover.successorUserId ? (
-                        <>
+                      <div className="inline-flex items-center gap-2">
+                        {handover.successorUserId ? (
                           <ParticipantAvatar
                             member={successorMember}
                             fallbackName={successorName}
                             tone="successor"
                           />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-                              {successorName}
-                            </p>
-                            <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                              {successorMember?.user?.email?.trim() ||
-                                t("detail.memberActiveSub")}
-                            </p>
-                          </div>
-                        </>
-                      ) : (
-                        <>
+                        ) : (
                           <span
                             aria-hidden="true"
-                            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-gray-300 text-gray-400 dark:border-gray-600 dark:text-gray-500"
+                            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-gray-300 text-gray-400 dark:border-gray-600"
                           >
                             <UserCircleIcon className="size-4.5" />
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-gray-600 dark:text-gray-300">
-                              {t("status.unassignedSuccessor")}
-                            </p>
-                            <p className="truncate text-xs text-gray-400 dark:text-gray-500">
-                              {t("detail.successorUnassignedSub")}
-                            </p>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                              {t("detail.cardSuccessorLabel")}
+                            </span>
+                            {canManage && (
+                              <button
+                                type="button"
+                                aria-label={t("detail.assignSuccessorCta")}
+                                onClick={openSuccessorModal}
+                                className="cursor-pointer font-medium text-brand-600 hover:underline dark:text-brand-400"
+                              >
+                                {handover.successorUserId
+                                  ? t("detail.cardChangeShort")
+                                  : t("detail.cardAssignShort")}
+                              </button>
+                            )}
                           </div>
-                        </>
-                      )}
-                    </dd>
-                  </div>
-
-                  {/* Card 4: Target Date & Readiness Progress */}
-                  <div className="flex flex-col justify-between rounded-xl border border-gray-200/75 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                        <CalenderIcon
-                          className="size-3.5 shrink-0 text-gray-400"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">
-                          {t("detail.cardReadinessLabel")}
-                        </span>
-                      </dt>
-
-                      {dueBadgeText && (
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          <Badge
-                            color={
-                              daysRemaining !== null && daysRemaining < 0
-                                ? "error"
-                                : daysRemaining !== null && daysRemaining <= 3
-                                  ? "warning"
-                                  : "light"
-                            }
-                            size="sm"
+                          <span
+                            className={`block font-semibold ${
+                              handover.successorUserId
+                                ? "text-gray-900 dark:text-white"
+                                : "text-warning-700 dark:text-warning-300"
+                            }`}
                           >
-                            {dueBadgeText}
-                          </Badge>
-                        </span>
-                      )}
+                            {successorName}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <dd className="mt-2.5 space-y-2">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-semibold text-gray-900 tabular-nums dark:text-white">
-                          {formatUtcDate(
-                            handover.targetCompletionDate,
-                            localeCode,
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-7 w-px bg-gray-200 sm:inline-block dark:bg-gray-800"
+                    />
+
+                    {/* Coordinator (D) */}
+                    <div className="inline-flex items-center gap-2">
+                      <ParticipantAvatar
+                        member={coordinatorMember}
+                        fallbackName={coordinatorName}
+                        tone="coordinator"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                            {t("detail.cardCoordinatorLabel")}
+                          </span>
+                          {(canManage ||
+                            (isOrgManager && handover.status === "OPEN")) && (
+                            <button
+                              type="button"
+                              aria-label={t("detail.changeCoordinatorCta")}
+                              onClick={openCoordinatorModal}
+                              className="cursor-pointer font-medium text-brand-600 hover:underline dark:text-brand-400"
+                            >
+                              {t("detail.cardChangeShort")}
+                            </button>
                           )}
+                        </div>
+                        <span className="block font-medium text-gray-800 dark:text-gray-200">
+                          {coordinatorName}
                         </span>
                       </div>
-
-                      {handover.status !== "CANCELLED" && (
-                        <div
-                          aria-hidden="true"
-                          className="grid grid-cols-3 gap-1"
-                        >
-                          <span
-                            className={`h-1.5 rounded-full transition-colors ${
-                              step1Done
-                                ? "bg-brand-500"
-                                : "bg-gray-200 dark:bg-gray-700"
-                            }`}
-                          />
-                          <span
-                            className={`h-1.5 rounded-full transition-colors ${
-                              step2Done
-                                ? "bg-brand-500"
-                                : step1Done
-                                  ? "bg-warning-400"
-                                  : "bg-gray-200 dark:bg-gray-700"
-                            }`}
-                          />
-                          <span
-                            className={`h-1.5 rounded-full transition-colors ${
-                              step3Done
-                                ? "bg-success-500"
-                                : detailResource.detail.canComplete
-                                  ? "bg-success-400"
-                                  : "bg-gray-200 dark:bg-gray-700"
-                            }`}
-                          />
-                        </div>
-                      )}
-
-                      <p
-                        className={`truncate text-xs font-medium tabular-nums ${
-                          handover.status === "COMPLETED" ||
-                          detailResource.detail.canComplete
-                            ? "text-success-700 dark:text-success-400"
-                            : handover.status === "CANCELLED"
-                              ? "text-gray-500 dark:text-gray-400"
-                              : "text-warning-700 dark:text-warning-300"
-                        }`}
-                      >
-                        {readinessStatusLabel}
-                      </p>
-                    </dd>
+                    </div>
                   </div>
-                </dl>
+
+                  {/* Target Date */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                    <CalenderIcon
+                      className="size-4 shrink-0 text-gray-500 dark:text-gray-400"
+                      aria-hidden="true"
+                    />
+                    <span className="text-gray-500 dark:text-gray-400">
+                      {t("detail.cardReadinessLabel")}:
+                    </span>
+                    <span className="font-semibold whitespace-nowrap text-gray-900 dark:text-white">
+                      {formatUtcDate(
+                        handover.targetCompletionDate,
+                        localeCode,
+                      )}
+                    </span>
+                    {dueBadgeText && (
+                      <Badge
+                        color={
+                          daysRemaining !== null && daysRemaining < 0
+                            ? "error"
+                            : daysRemaining !== null && daysRemaining <= 3
+                              ? "warning"
+                              : "light"
+                        }
+                        size="sm"
+                      >
+                        {dueBadgeText}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
               </header>
 
-              {/* Compact 1-Line Action & Progressive Disclosure Bar */}
-              {!isCoordinatorRecoveryOnly && handover.status === "OPEN" && (
-                <section className="rounded-2xl border border-gray-200/90 bg-white px-4 py-3.5 shadow-theme-xs sm:px-5 dark:border-gray-800 dark:bg-gray-900">
-                  {quickActionError && (
-                    <div
-                      role="alert"
-                      className="mb-3 flex items-center gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
-                    >
-                      <AlertIcon className="size-4 shrink-0" />
-                      <span>{quickActionError}</span>
-                    </div>
-                  )}
+              {/* Inline Action Feedback Banners */}
+              {quickActionError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+                >
+                  <AlertIcon className="size-4 shrink-0" />
+                  <span>{quickActionError}</span>
+                </div>
+              )}
 
-                  {quickActionSuccess && (
-                    <div
-                      role="status"
-                      className="mb-3 flex items-center gap-2 rounded-xl border border-success-200 bg-success-50 px-3.5 py-2 text-xs text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300"
-                    >
-                      <CheckCircleIcon className="size-4 shrink-0" />
-                      <span>{quickActionSuccess}</span>
-                    </div>
-                  )}
+              {quickActionSuccess && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-xs font-medium text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300"
+                >
+                  <CheckCircleIcon className="size-4 shrink-0" />
+                  <span>{quickActionSuccess}</span>
+                </div>
+              )}
 
-                  {!publishedRevision && canManage ? (
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
-                          {t5("autoBundleCardTitle")}
-                        </h2>
-                        <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {t5("autoBundleCardDesc")}
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        isLoading={isAutoBundling}
-                        onClick={() => void handleAutoBundleNow()}
-                      >
-                        {isAutoBundling
-                          ? t5("autoBundling")
-                          : t5("autoBundleCta")}
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      {/* Left: Compact Status Pills */}
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {!handover.successorUserId ? (
+              {/* ================================================================= */}
+              {/* MODE A: MINIMALIST 4-STEP GUIDED VIEW (DEFAULT)                   */}
+              {/* ================================================================= */}
+              {!showAdvancedGovernance && (
+                <div className="space-y-4">
+                  <HandoverStepProgressBar
+                    steps={stepperItems}
+                    activeStep={effectiveStep}
+                    onSelectStep={setSelectedStep}
+                    navAriaLabel={ts("progressNavAria")}
+                  />
+
+                  {/* Compact Leader Readiness Strip */}
+                  {detailResource.detail.readinessSummary && (() => {
+                    const rs = detailResource.detail.readinessSummary;
+                    const sourceAlerts = rs.driftedSourceCount + rs.revokedSourceCount;
+                    const notesDone =
+                      rs.selectedTaskCount > 0 &&
+                      rs.tasksWithNotesCount >= rs.selectedTaskCount;
+                    const notesMissing =
+                      rs.selectedTaskCount > 0 &&
+                      rs.tasksWithNotesCount < rs.selectedTaskCount;
+                    const understoodDone =
+                      rs.totalItemCount > 0 &&
+                      rs.understoodItemCount >= rs.totalItemCount;
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/90 bg-white px-4 py-2.5 text-xs shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+                        <span className="font-semibold text-gray-700 dark:text-gray-300">
+                          {ts("readinessLabel")}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            notesDone
+                              ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                              : notesMissing
+                                ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                                : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+                          }`}
+                        >
+                          {ts("readinessNotes", {
+                            done: String(rs.tasksWithNotesCount),
+                            total: String(rs.selectedTaskCount),
+                          })}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            understoodDone
+                              ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                              : rs.clarificationItemCount > 0
+                                ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                                : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+                          }`}
+                        >
+                          {ts("readinessUnderstood", {
+                            done: String(rs.understoodItemCount),
+                            total: String(rs.totalItemCount),
+                          })}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium tabular-nums ${
+                            rs.openFollowUpCount > 0
+                              ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
+                              : "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                          }`}
+                        >
+                          {ts("readinessOpenClarifications", {
+                            count: String(rs.openFollowUpCount),
+                          })}
+                        </span>
+                        {sourceAlerts > 0 && (
                           <Badge color="warning" size="sm">
-                            {t5("managerCardDescNoSuccessor")}
-                          </Badge>
-                        ) : transferComplete && transferCount > 0 ? (
-                          <Badge color="success" size="sm">
-                            {t5("quickTransferDoneBadge")} ({transferCount})
-                          </Badge>
-                        ) : (transferScope || previewData !== null) &&
-                          transferCount === 0 ? (
-                          <Badge color="light" size="sm">
-                            {t5("noPinnedTasks")}
-                          </Badge>
-                        ) : (
-                          <Badge color="warning" size="sm">
-                            {t5("managerCardDescReady", {
-                              count: String(transferCount),
-                              successor: successorName,
+                            {ts("readinessSourceAlert", {
+                              count: String(sourceAlerts),
                             })}
                           </Badge>
                         )}
-
-                        {handover.successorUserId && (
-                          <Badge
-                            color={
-                              allReadableItemsUnderstood ? "success" : "warning"
-                            }
-                            size="sm"
-                          >
-                            {allReadableItemsUnderstood
-                              ? t5("quickAcceptDoneBadge")
-                              : t5("waitingForSuccessorBadge", {
-                                  successor: successorName,
-                                })}
-                          </Badge>
-                        )}
                       </div>
+                    );
+                  })()}
 
-                      {/* Right: On-Demand Action Buttons */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {canTransfer &&
-                          Boolean(handover.successorUserId) &&
-                          !transferComplete &&
-                          transferCount > 0 && (
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              isLoading={isQuickTransferring}
-                              onClick={() =>
-                                void handleQuickTransferNow(successorName)
-                              }
-                            >
-                              {isQuickTransferring
-                                ? t5("quickTransferring")
-                                : t5("quickTransferCta", {
-                                    count: String(transferCount),
+                  {/* STEP 1: Prepare & Publish Package */}
+                  {effectiveStep === 1 && (
+                    <section className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+                      {!publishedRevision ? (
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 space-y-1">
+                            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                              {ts("step1ReadyTitle")}
+                            </h2>
+                            <p className="max-w-2xl text-sm leading-6 text-gray-600 dark:text-gray-400">
+                              {ts("step1ReadyDesc")}
+                            </p>
+                          </div>
+                          {canManage && (
+                            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                isLoading={isAutoBundling}
+                                onClick={() => void handleAutoBundleNow()}
+                              >
+                                {isAutoBundling
+                                  ? t5("autoBundling")
+                                  : t5("autoBundleCta")}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openAdvancedTab("draft")}
+                              >
+                                {ts("openDraftEditorCta")}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-start gap-3">
+                              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
+                                <CheckCircleIcon className="size-5" />
+                              </span>
+                              <div className="min-w-0 space-y-1">
+                                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                  {ts("step1DoneTitle", {
+                                    number: String(publishedRevision.number),
+                                  })}
+                                </h2>
+                                <p className="text-sm text-gray-600 tabular-nums dark:text-gray-400">
+                                  {ts("step1DoneDesc", {
+                                    tasks: String(transferCount),
+                                    sources: String(publishedSourceCount),
+                                  })}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                              {canManage && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  isLoading={isAutoBundling}
+                                  onClick={() => void handleAutoBundleNow()}
+                                >
+                                  {isAutoBundling
+                                    ? t5("autoBundling")
+                                    : t5("resyncBundleCta")}
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                endIcon={
+                                  <ArrowRightIcon className="size-3.5 rtl:rotate-180" />
+                                }
+                                onClick={() => setSelectedStep(2)}
+                              >
+                                {ts("nextStepCta", { step: "2" })}
+                              </Button>
+                            </div>
+                          </div>
+
+                          {!handover.successorUserId && canManage && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-200 bg-warning-50/70 px-4 py-3 text-xs text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+                              <span>{ts("step1NeedSuccessorHint")}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={openSuccessorModal}
+                              >
+                                {t("detail.assignSuccessorCta")}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* STEP 2: Review Package, Ask AI & Confirm Receipt */}
+                  {effectiveStep === 2 && (
+                    <div className="space-y-4">
+                      {/* Focused Step 2 Status & Primary Action Banner */}
+                      <section className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 space-y-1">
+                            {!handover.successorUserId ? (
+                              <>
+                                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                  {ts("step2PendingSuccessorTitle")}
+                                </h2>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">
+                                  {ts("step2PendingSuccessorDesc")}
+                                </p>
+                              </>
+                            ) : step2Done ? (
+                              <>
+                                <div className="flex items-center gap-2">
+                                  <CheckCircleIcon className="size-5 shrink-0 text-success-600 dark:text-success-400" />
+                                  <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                    {ts("step2DoneTitle", {
+                                      successor: successorName,
+                                    })}
+                                  </h2>
+                                </div>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">
+                                  {ts("step2DoneDesc")}
+                                </p>
+                              </>
+                            ) : canReceive ? (
+                              <>
+                                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                  {ts("step2ActionTitle")}
+                                </h2>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">
+                                  {ts("step2ActionDesc")}
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2.5 shrink-0 rounded-full bg-warning-500"
+                                  />
+                                  <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                    {ts("step2WaitingTitle", {
+                                      successor: successorName,
+                                    })}
+                                  </h2>
+                                </div>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">
+                                  {ts("step2WaitingDesc", {
                                     successor: successorName,
                                   })}
-                            </Button>
-                          )}
+                                </p>
+                              </>
+                            )}
+                          </div>
 
-                        {canReceive &&
-                          (participantView?.canQuickAccept ?? true) && (
-                            <Button
-                              type="button"
-                              variant={
-                                allReadableItemsUnderstood
-                                  ? "outline"
-                                  : "primary"
-                              }
-                              size="sm"
-                              isLoading={isQuickAccepting}
-                              onClick={() => void handleQuickAcceptNow()}
-                            >
-                              {isQuickAccepting
-                                ? t5("quickAccepting")
-                                : t5("quickAcceptCta")}
-                            </Button>
-                          )}
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {!handover.successorUserId && canManage && (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={openSuccessorModal}
+                              >
+                                {t("detail.assignSuccessorCta")}
+                              </Button>
+                            )}
 
-                        <Button
-                          type="button"
-                          variant={isInlineAiOpen ? "primary" : "outline"}
-                          size="sm"
-                          startIcon={<ChatIcon className="size-3.5" />}
-                          onClick={() => {
-                            setActiveTab("published");
-                            setIsInlineAiOpen((prev) => !prev);
-                          }}
-                        >
-                          {isInlineAiOpen
-                            ? t5("toggleAiChatHide")
-                            : t5("toggleAiChatShow")}
-                        </Button>
+                            {handover.successorUserId &&
+                              canReceive &&
+                              !step2Done &&
+                              (participantView?.canQuickAccept ?? true) && (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  isLoading={isQuickAccepting}
+                                  onClick={() => void handleQuickAcceptNow()}
+                                >
+                                  {isQuickAccepting
+                                    ? t5("quickAccepting")
+                                    : t5("quickAcceptCta")}
+                                </Button>
+                              )}
 
-                        {canManage && (
+                            {canUseQa && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                startIcon={<ChatIcon className="size-3.5" />}
+                                onClick={() => setIsQaDrawerOpen(true)}
+                              >
+                                {t5("toggleAiChatShow")}
+                              </Button>
+                            )}
+
+                            {step2Done && (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                endIcon={
+                                  <ArrowRightIcon className="size-3.5 rtl:rotate-180" />
+                                }
+                                onClick={() => setSelectedStep(3)}
+                              >
+                                {ts("nextStepCta", { step: "3" })}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* Immutable Published Package Snapshot (never leaks post-publish live preview items) */}
+                      {publishedRevision && (
+                        <HandoverPublishedView
+                          projectId={projectId}
+                          handover={handover}
+                          publishedRevision={publishedRevision}
+                          etag={etag}
+                          capabilities={capabilities}
+                          currentUserId={currentUserId}
+                          members={members}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {/* STEP 3: Transfer Unfinished Tasks (Unlocked strictly after Step 2 per SEC-AUTH-009) */}
+                  {effectiveStep === 3 && (
+                    <section className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+                      {!step2Done && handover.status === "OPEN" ? (
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-300">
+                              <LockIcon className="size-5" />
+                            </span>
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                {ts("step3LockedTitle")}
+                              </h2>
+                              <p className="max-w-2xl text-sm text-gray-600 dark:text-gray-400">
+                                {ts("step3LockedDesc", {
+                                  successor: successorName,
+                                })}
+                              </p>
+                            </div>
+                          </div>
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            isLoading={isAutoBundling}
-                            onClick={() => void handleAutoBundleNow()}
+                            onClick={() => setSelectedStep(2)}
                           >
-                            {isAutoBundling
-                              ? t5("autoBundling")
-                              : t5("resyncBundleCta")}
+                            {ts("goToStepCta", { step: "2" })}
                           </Button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* Workspace Section Tabs */}
-              <nav
-                aria-label={t("detail.tabsAriaLabel")}
-                className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-gray-200/80 bg-white p-1 shadow-theme-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:border-gray-800 dark:bg-gray-900"
-              >
-                {(
-                  [
-                    {
-                      id: "published" as const,
-                      label: t("detail.tabPublished"),
-                      icon: BookOpenIcon,
-                    },
-                    ...(capabilities.includes("MANAGE") &&
-                    handover.status === "OPEN"
-                      ? [
-                          {
-                            id: "draft" as const,
-                            label: t("detail.tabDraft"),
-                            icon: DocsIcon,
-                          },
-                        ]
-                      : []),
-                    ...(!isCoordinatorRecoveryOnly
-                      ? [
-                          {
-                            id: "tasks" as const,
-                            label: t("detail.tabTasks"),
-                            icon: TaskIcon,
-                          },
-                          {
-                            id: "qa" as const,
-                            label: t("detail.tabQa"),
-                            icon: ChatIcon,
-                          },
-                          {
-                            id: "followups" as const,
-                            label: t("detail.tabFollowUps"),
-                            icon: HandShakeIcon,
-                          },
-                        ]
-                      : []),
-                  ] as const
-                ).map((tab) => {
-                  const TabIcon = tab.icon;
-                  const isSelected = resolvedTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 lg:gap-2 lg:px-3.5 lg:text-sm ${
-                        isSelected
-                          ? "bg-brand-50 text-brand-700 shadow-theme-xs ring-1 ring-brand-200/80 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
-                          : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-200"
-                      }`}
-                    >
-                      <TabIcon
-                        className={`size-4 shrink-0 ${
-                          isSelected
-                            ? "text-brand-600 dark:text-brand-400"
-                            : "text-gray-400 dark:text-gray-500"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* Tab Panels */}
-              {resolvedTab === "published" &&
-                (isCoordinatorRecoveryOnly ? (
-                  <HandoverPublishedView
-                    projectId={projectId}
-                    handover={handover}
-                    publishedRevision={publishedRevision}
-                    etag={etag}
-                    capabilities={capabilities}
-                    currentUserId={currentUserId}
-                    members={members}
-                  />
-                ) : (
-                  (() => {
-                    const hasPreviewScope = Boolean(
-                      previewData &&
-                        (previewTasks.length > 0 ||
-                          previewSources.length > 0 ||
-                          previewData.relatedProjects.length > 0),
-                    );
-                    const filteredTasks =
-                      scopeFilter === "ALL" || scopeFilter === "TASKS"
-                        ? previewTasks
-                        : [];
-                    const filteredSources = previewSources.filter(
-                      (src) =>
-                        scopeFilter === "ALL" || src.kind === scopeFilter,
-                    );
-                    const totalFilteredCount =
-                      filteredTasks.length + filteredSources.length;
-                    const visibleTaskLimit = showAllScopeItems
-                      ? filteredTasks.length
-                      : Math.min(filteredTasks.length, 6);
-                    const remainingSlotForSources = showAllScopeItems
-                      ? filteredSources.length
-                      : Math.max(0, 6 - visibleTaskLimit);
-                    const visibleTasks = filteredTasks.slice(
-                      0,
-                      visibleTaskLimit,
-                    );
-                    const visibleSources = filteredSources.slice(
-                      0,
-                      remainingSlotForSources,
-                    );
-                    const hiddenCount =
-                      totalFilteredCount -
-                      (visibleTasks.length + visibleSources.length);
-
-                    return (
-                      <div
-                        className={
-                          isInlineAiOpen
-                            ? "grid grid-cols-1 gap-5 xl:grid-cols-12"
-                            : "space-y-4"
-                        }
-                      >
-                        <div
-                          className={
-                            isInlineAiOpen
-                              ? "min-w-0 space-y-4 xl:col-span-7"
-                              : "min-w-0 space-y-4"
-                          }
-                        >
-                          {hasPreviewScope && previewData && (
-                            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-                              {/* Filter Pills */}
-                              <div className="flex flex-wrap gap-2">
-                                {(
-                                  [
-                                    {
-                                      id: "ALL" as const,
-                                      label: t5("filterAll", {
-                                        count: String(
-                                          previewTasks.length +
-                                            previewSources.length,
-                                        ),
-                                      }),
-                                    },
-                                    {
-                                      id: "TASKS" as const,
-                                      label: t5("filterTasks", {
-                                        count: String(previewTasks.length),
-                                      }),
-                                    },
-                                    {
-                                      id: "TASK_NOTE" as const,
-                                      label: t5("filterTaskNotes", {
-                                        count: String(previewNotes.length),
-                                      }),
-                                    },
-                                    {
-                                      id: "PROJECT_DOCUMENT" as const,
-                                      label: t5("filterDocuments", {
-                                        count: String(previewDocs.length),
-                                      }),
-                                    },
-                                    {
-                                      id: "WORK_REPORT" as const,
-                                      label: t5("filterReports", {
-                                        count: String(previewReports.length),
-                                      }),
-                                    },
-                                  ] as const
-                                ).map((pill) => (
-                                  <button
-                                    key={pill.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setScopeFilter(pill.id);
-                                      setShowAllScopeItems(false);
-                                    }}
-                                    className={`cursor-pointer rounded-xl px-4 py-2 text-sm font-medium tabular-nums transition-all ${
-                                      scopeFilter === pill.id
-                                        ? "bg-brand-600 text-white shadow-theme-xs"
-                                        : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                                    }`}
-                                  >
-                                    {pill.label}
-                                  </button>
-                                ))}
-                              </div>
-
-                              {/* Compact 1-Line Scope Items (Click to Expand Summary) */}
-                              <div className="mt-3.5 divide-y divide-gray-100 rounded-xl border border-gray-200/80 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-800/30">
-                                {visibleTasks.map((task) => (
-                                  <div
-                                    key={task.id ?? task.taskId ?? task.key}
-                                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                                  >
-                                    <div className="flex min-w-0 items-center gap-2.5">
-                                      <TaskIcon className="size-4 shrink-0 text-brand-600 dark:text-brand-400" />
-                                      <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-gray-800 tabular-nums dark:text-gray-200">
-                                        {task.key}
-                                      </span>
-                                      <span className="truncate font-medium text-gray-900 dark:text-white">
-                                        {task.title}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                      <Badge color="warning" size="sm">
-                                        {formatHandoverTaskStatus(
-                                          task.status,
-                                          localeCode,
-                                        )}
-                                      </Badge>
-                                      <Badge color="light" size="sm">
-                                        {formatHandoverTaskPriority(
-                                          task.priority,
-                                          localeCode,
-                                        )}
-                                      </Badge>
-                                    </div>
-                                  </div>
-                                ))}
-
-                                {visibleSources.map((src) => {
-                                  const rowKey = `${src.kind}:${src.id}`;
-                                  const href = buildSourceWorkspaceHref(
-                                    projectId,
-                                    src.kind,
-                                    src.id,
-                                  );
-                                  const hasDistinctSummary = Boolean(
-                                    src.summary &&
-                                      src.summary.trim() &&
-                                      src.summary.trim() !== src.title.trim(),
-                                  );
-                                  const isSummaryOpen = Boolean(
-                                    expandedSummaries[rowKey],
-                                  );
-                                  return (
-                                    <div
-                                      key={rowKey}
-                                      className="px-4 py-3 text-sm"
-                                    >
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex min-w-0 items-center gap-2.5">
-                                          <DocsIcon className="size-4 shrink-0 text-success-600 dark:text-success-400" />
-                                          <span className="truncate font-medium text-gray-900 dark:text-white">
-                                            {src.title}
-                                          </span>
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-                                          <Badge color="info" size="sm">
-                                            {formatHandoverSourceKind(
-                                              src.kind,
-                                              localeCode,
-                                            )}{" "}
-                                            · v{src.version}
-                                          </Badge>
-                                          {hasDistinctSummary && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setExpandedSummaries((prev) => ({
-                                                  ...prev,
-                                                  [rowKey]: !prev[rowKey],
-                                                }))
-                                              }
-                                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
-                                            >
-                                              <span>
-                                                {isSummaryOpen
-                                                  ? t5("toggleSummaryHide")
-                                                  : t5("toggleSummaryShow")}
-                                              </span>
-                                              <ChevronDownIcon
-                                                className={`size-3.5 transition-transform ${
-                                                  isSummaryOpen
-                                                    ? "rotate-180"
-                                                    : ""
-                                                }`}
-                                              />
-                                            </button>
-                                          )}
-                                          {href && (
-                                            <Link
-                                              href={href}
-                                              className="text-xs font-semibold text-brand-600 hover:underline sm:text-sm dark:text-brand-400"
-                                            >
-                                              {t5("openInWorkspace")}
-                                            </Link>
-                                          )}
-                                        </div>
-                                      </div>
-                                      {hasDistinctSummary && isSummaryOpen && (
-                                        <div className="mt-2 rounded-lg bg-white/80 px-3.5 py-2.5 text-xs leading-5 text-gray-600 dark:bg-gray-900/60 dark:text-gray-300">
-                                          <MarkdownDocumentView
-                                            markdown={src.summary ?? ""}
-                                            compact
-                                          />
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              {/* Show More / Show Less Toggle */}
-                              {totalFilteredCount > 6 && (
-                                <div className="mt-3.5 flex justify-center">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setShowAllScopeItems((prev) => !prev)
-                                    }
-                                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-800 shadow-theme-xs tabular-nums transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                                  >
-                                    <span>
-                                      {showAllScopeItems
-                                        ? t5("showLessScopeItems")
-                                        : t5("showMoreScopeItems", {
-                                            count: String(hiddenCount),
-                                          })}
-                                    </span>
-                                    <ChevronDownIcon
-                                      className={`size-4 text-gray-500 transition-transform ${
-                                        showAllScopeItems ? "rotate-180" : ""
-                                      }`}
-                                    />
-                                  </button>
-                                </div>
-                              )}
-                            </section>
-                          )}
-
-                          {/* When Unified Scope is already displayed above, collapse the raw Published Revision Checklist behind an on-demand toggle button */}
-                          {hasPreviewScope && publishedRevision ? (
-                            <div className="space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-white px-4 py-3 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-                                <span className="text-sm font-medium text-gray-700 tabular-nums dark:text-gray-300">
-                                  {t("status.publishedRev", {
-                                    number: String(publishedRevision.number),
-                                  })}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setShowPublishedAuditChecklist(
-                                      (prev) => !prev,
-                                    )
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-brand-600 transition-colors hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-brand-400 dark:hover:bg-gray-700"
-                                >
-                                  <span>
-                                    {showPublishedAuditChecklist
-                                      ? t5("togglePublishedAuditHide")
-                                      : t5("togglePublishedAuditShow", {
-                                          number: String(
-                                            publishedRevision.number,
-                                          ),
-                                        })}
-                                  </span>
-                                  <ChevronDownIcon
-                                    className={`size-4 transition-transform ${
-                                      showPublishedAuditChecklist
-                                        ? "rotate-180"
-                                        : ""
-                                    }`}
-                                  />
-                                </button>
-                              </div>
-
-                              {showPublishedAuditChecklist && (
-                                <HandoverPublishedView
-                                  projectId={projectId}
-                                  handover={handover}
-                                  publishedRevision={publishedRevision}
-                                  etag={etag}
-                                  capabilities={capabilities}
-                                  currentUserId={currentUserId}
-                                  members={members}
-                                />
-                              )}
-                            </div>
-                          ) : (
-                            <HandoverPublishedView
-                              projectId={projectId}
-                              handover={handover}
-                              publishedRevision={publishedRevision}
-                              etag={etag}
-                              capabilities={capabilities}
-                              currentUserId={currentUserId}
-                              members={members}
-                            />
-                          )}
                         </div>
-
-                        {/* On-Demand Right Column (5/12): Grounded AI Chat with Citations */}
-                        {isInlineAiOpen && (
-                          <div className="min-w-0 xl:col-span-5">
-                            <div className="xl:sticky xl:top-6">
-                              <HandoverQaPanel
-                                projectId={projectId}
-                                handover={handover}
-                                sourceTitles={sourceTitleMap}
-                              />
+                      ) : step3NoTasks ? (
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
+                              <CheckCircleIcon className="size-5" />
+                            </span>
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                {ts("step3NoTasksTitle")}
+                              </h2>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                {ts("step3NoTasksDesc")}
+                              </p>
                             </div>
                           </div>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            endIcon={
+                              <ArrowRightIcon className="size-3.5 rtl:rotate-180" />
+                            }
+                            onClick={() => setSelectedStep(4)}
+                          >
+                            {ts("nextStepCta", { step: "4" })}
+                          </Button>
+                        </div>
+                      ) : transferComplete ? (
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
+                              <CheckCircleIcon className="size-5" />
+                            </span>
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                {ts("step3DoneTitle", {
+                                  count: String(transferCount),
+                                  successor: successorName,
+                                })}
+                              </h2>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                {ts("step3DoneDesc")}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openAdvancedTab("tasks")}
+                            >
+                              {ts("openTransferDetailsCta")}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              endIcon={
+                                <ArrowRightIcon className="size-3.5 rtl:rotate-180" />
+                              }
+                              onClick={() => setSelectedStep(4)}
+                            >
+                              {ts("nextStepCta", { step: "4" })}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                {ts("step3ReadyTitle", {
+                                  count: String(transferCount),
+                                  successor: successorName,
+                                })}
+                              </h2>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                {canTransfer
+                                  ? ts("step3ReadyDesc", {
+                                      successor: successorName,
+                                    })
+                                  : ts("step3WaitingLeaderDesc", {
+                                      coordinator: coordinatorName,
+                                    })}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                              {canTransfer &&
+                                Boolean(handover.successorUserId) &&
+                                transferCount > 0 && (
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    isLoading={isQuickTransferring}
+                                    onClick={() =>
+                                      void handleQuickTransferNow(successorName)
+                                    }
+                                  >
+                                    {isQuickTransferring
+                                      ? t5("quickTransferring")
+                                      : t5("quickTransferCta", {
+                                          count: String(transferCount),
+                                          successor: successorName,
+                                        })}
+                                  </Button>
+                                )}
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openAdvancedTab("tasks")}
+                              >
+                                {ts("openTransferDetailsCta")}
+                              </Button>
+                            </div>
+                          </div>
+
+                          {pinnedParticipantTasks.length > 0 && (
+                            <div className="divide-y divide-gray-100 rounded-xl border border-gray-200/80 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-800/30">
+                              {pinnedParticipantTasks.map((task) => (
+                                <div
+                                  key={task.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <TaskIcon className="size-4 shrink-0 text-brand-600 dark:text-brand-400" />
+                                    <span className="shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-gray-800 tabular-nums dark:text-gray-200">
+                                      {task.key}
+                                    </span>
+                                    <span className="truncate font-medium text-gray-900 dark:text-white">
+                                      {task.title}
+                                    </span>
+                                  </div>
+                                  <Badge color="warning" size="sm">
+                                    {formatHandoverTaskStatus(
+                                      task.status,
+                                      localeCode,
+                                    )}
+                                  </Badge>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* STEP 4: Final Completion & Post-Handover Follow-ups */}
+                  {effectiveStep === 4 && (
+                    <div className="space-y-4">
+                      <section className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+                        {handover.status === "COMPLETED" ? (
+                          <div className="flex items-start gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400">
+                              <CheckCircleIcon className="size-5" />
+                            </span>
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                {ts("step4CompletedTitle")}
+                              </h2>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                {ts("step4CompletedDesc")}
+                              </p>
+                            </div>
+                          </div>
+                        ) : handover.status === "CANCELLED" ? (
+                          <div className="space-y-1">
+                            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                              {ts("step4CancelledTitle")}
+                            </h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400">
+                              {ts("step4CancelledDesc")}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0 space-y-1">
+                                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                  {ts("step4ChecklistTitle")}
+                                </h2>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">
+                                  {detailResource.detail.canComplete
+                                    ? ts("step4ReadyDesc")
+                                    : ts("step4BlockedDesc")}
+                                </p>
+                              </div>
+                              {canManage && (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  startIcon={
+                                    <CheckCircleIcon className="size-4" />
+                                  }
+                                  disabled={!detailResource.detail.canComplete}
+                                  onClick={openCompleteModal}
+                                >
+                                  {t("detail.completeCta")}
+                                </Button>
+                              )}
+                            </div>
+
+                            <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200/80 bg-gray-50/40 text-sm dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-800/30">
+                              {[
+                                {
+                                  key: "pub",
+                                  done: step1Done,
+                                  label: ts("step4CheckPublished"),
+                                  targetStep: 1 as const,
+                                },
+                                {
+                                  key: "acc",
+                                  done: step2Done,
+                                  label: ts("step4CheckAccepted", {
+                                    successor: successorName,
+                                  }),
+                                  targetStep: 2 as const,
+                                },
+                                {
+                                  key: "tr",
+                                  done: step3Done,
+                                  label: ts("step4CheckTransfers", {
+                                    done: String(
+                                      step2Done
+                                        ? transferComplete
+                                          ? transferCount
+                                          : transferVerifiedCount
+                                        : 0,
+                                    ),
+                                    total: String(transferCount),
+                                  }),
+                                  targetStep: 3 as const,
+                                },
+                              ].map((row) => (
+                                <li
+                                  key={row.key}
+                                  className="flex items-center justify-between gap-3 px-4 py-3"
+                                >
+                                  <div className="flex items-center gap-2.5">
+                                    <span
+                                      aria-hidden="true"
+                                      className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
+                                        row.done
+                                          ? "bg-success-600 text-white"
+                                          : "bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                                      }`}
+                                    >
+                                      {row.done ? (
+                                        <CheckLineIcon className="size-3" />
+                                      ) : (
+                                        <span className="size-1.5 rounded-full bg-current" />
+                                      )}
+                                    </span>
+                                    <span
+                                      className={
+                                        row.done
+                                          ? "font-medium text-gray-900 dark:text-white"
+                                          : "text-gray-600 dark:text-gray-400"
+                                      }
+                                    >
+                                      {row.label}
+                                    </span>
+                                  </div>
+                                  {!row.done && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedStep(row.targetStep)
+                                      }
+                                      className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                                    >
+                                      {ts("goToStepCta", {
+                                        step: String(row.targetStep),
+                                      })}
+                                    </button>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         )}
-                      </div>
-                    );
-                  })()
-                ))}
+                      </section>
 
-              {resolvedTab === "draft" && capabilities.includes("MANAGE") && (
-                <HandoverDraftEditor
-                  projectId={projectId}
-                  handoverId={handover.id}
-                  handoverEtag={etag}
-                  isOpenStatus={handover.status === "OPEN"}
-                  publishedRevision={publishedRevision}
-                  currentUserId={currentUserId}
-                  members={members}
-                  onRevisionPublished={() => setActiveTab("published")}
-                />
+                      {handover.status === "COMPLETED" && (
+                        <HandoverFollowUpsPanel
+                          projectId={projectId}
+                          handoverId={handover.id}
+                          handoverStatus={handover.status}
+                          capabilities={capabilities}
+                          currentUserId={currentUserId}
+                          membersById={membersById}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
-              {resolvedTab === "tasks" && (
-                <HandoverTaskTransfersPanel
-                  projectId={projectId}
-                  handover={handover}
-                  etag={etag}
-                  capabilities={capabilities}
-                />
+              {/* ================================================================= */}
+              {/* MODE B: ADVANCED GOVERNANCE V2 TABS (PROGRESSIVE DISCLOSURE)      */}
+              {/* ================================================================= */}
+              {showAdvancedGovernance && (
+                <div className="space-y-4">
+                  {/* Workspace Section Tabs */}
+                  <nav
+                    aria-label={t("detail.tabsAriaLabel")}
+                    className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-gray-200/80 bg-white p-1 shadow-theme-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:border-gray-800 dark:bg-gray-900"
+                  >
+                    {(
+                      [
+                        {
+                          id: "published" as const,
+                          label: t("detail.tabPublished"),
+                          icon: BookOpenIcon,
+                        },
+                        ...(capabilities.includes("MANAGE") &&
+                        handover.status === "OPEN"
+                          ? [
+                              {
+                                id: "draft" as const,
+                                label: t("detail.tabDraft"),
+                                icon: DocsIcon,
+                              },
+                            ]
+                          : []),
+                        ...(!isCoordinatorRecoveryOnly
+                          ? [
+                              {
+                                id: "tasks" as const,
+                                label: t("detail.tabTasks"),
+                                icon: TaskIcon,
+                              },
+                              ...(handover.status !== "CANCELLED" &&
+                              hasQaRoleAccess
+                                ? [
+                                    {
+                                      id: "qa" as const,
+                                      label: t("detail.tabQa"),
+                                      icon: ChatIcon,
+                                    },
+                                  ]
+                                : []),
+                              {
+                                id: "followups" as const,
+                                label: t("detail.tabFollowUps"),
+                                icon: HandShakeIcon,
+                              },
+                            ]
+                          : []),
+                      ] as const
+                    ).map((tab) => {
+                      const TabIcon = tab.icon;
+                      const isSelected = resolvedTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 lg:gap-2 lg:px-3.5 lg:text-sm ${
+                            isSelected
+                              ? "bg-brand-50 text-brand-700 shadow-theme-xs ring-1 ring-brand-200/80 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
+                              : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-200"
+                          }`}
+                        >
+                          <TabIcon
+                            className={`size-4 shrink-0 ${
+                              isSelected
+                                ? "text-brand-600 dark:text-brand-400"
+                                : "text-gray-500 dark:text-gray-400"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </nav>
+
+                  {/* Tab Panels */}
+                  {resolvedTab === "published" && (
+                    <HandoverPublishedView
+                      projectId={projectId}
+                      handover={handover}
+                      publishedRevision={publishedRevision}
+                      etag={etag}
+                      capabilities={capabilities}
+                      currentUserId={currentUserId}
+                      members={members}
+                    />
+                  )}
+
+                  {resolvedTab === "draft" &&
+                    capabilities.includes("MANAGE") && (
+                      <HandoverDraftEditor
+                        projectId={projectId}
+                        handoverId={handover.id}
+                        handoverEtag={etag}
+                        isOpenStatus={handover.status === "OPEN"}
+                        publishedRevision={publishedRevision}
+                        currentUserId={currentUserId}
+                        members={members}
+                        onRevisionPublished={() => {
+                          setActiveTab("published");
+                          setSelectedStep(2);
+                        }}
+                      />
+                    )}
+
+                  {resolvedTab === "tasks" && (
+                    <HandoverTaskTransfersPanel
+                      projectId={projectId}
+                      handover={handover}
+                      etag={etag}
+                      capabilities={capabilities}
+                    />
+                  )}
+
+                  {resolvedTab === "qa" &&
+                    handover.status !== "CANCELLED" &&
+                    hasQaRoleAccess && (
+                      <HandoverQaPanel
+                        projectId={projectId}
+                        handover={handover}
+                        sourceTitles={sourceTitleMap}
+                        hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
+                      />
+                    )}
+
+                  {resolvedTab === "followups" && (
+                    <HandoverFollowUpsPanel
+                      projectId={projectId}
+                      handoverId={handover.id}
+                      handoverStatus={handover.status}
+                      capabilities={capabilities}
+                      currentUserId={currentUserId}
+                      membersById={membersById}
+                    />
+                  )}
+                </div>
               )}
 
-              {resolvedTab === "qa" && (
-                <HandoverQaPanel
+              {/* Single Slide-Over Cited AI Q&A Drawer */}
+              {canUseQa && (
+                <HandoverQaDrawer
+                  isOpen={isQaDrawerOpen}
+                  onClose={() => setIsQaDrawerOpen(false)}
+                  title={ts("qaDrawerTitle")}
+                  closeLabel={ts("qaDrawerClose")}
                   projectId={projectId}
                   handover={handover}
                   sourceTitles={sourceTitleMap}
-                />
-              )}
-
-              {resolvedTab === "followups" && (
-                <HandoverFollowUpsPanel
-                  projectId={projectId}
-                  handoverId={handover.id}
-                  capabilities={capabilities}
-                  currentUserId={currentUserId}
-                  membersById={membersById}
+                  hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
                 />
               )}
             </>
@@ -2015,7 +2226,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Update failed."),
+                  extractHandoverErrorMessage(err, t("detail.metadataUpdateFailed")),
                 );
               }
             }}
@@ -2090,7 +2301,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!successorReason.trim()) {
-                setModalError("Enter a reason for the successor change.");
+                setModalError(t("detail.successorReasonRequired"));
                 return;
               }
               const cleanSuccessor = nextSuccessorId.trim() || null;
@@ -2130,7 +2341,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Successor update failed."),
+                  extractHandoverErrorMessage(err, t("detail.successorUpdateFailed")),
                 );
               }
             }}
@@ -2249,7 +2460,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!nextCoordinatorId.trim() || !coordinatorReason.trim()) {
-                setModalError("Select Coordinator (D) and provide a reason.");
+                setModalError(t("detail.coordinatorMissingFields"));
                 return;
               }
               const targetEtag =
@@ -2278,7 +2489,7 @@ export default function HandoverDetailWorkspace({
                 setModalError(
                   extractHandoverErrorMessage(
                     err,
-                    "Coordinator update failed.",
+                    t("detail.coordinatorUpdateFailed"),
                   ),
                 );
               }
@@ -2295,10 +2506,14 @@ export default function HandoverDetailWorkspace({
             )}
             {!etag && (
               <div>
-                <label className="block text-sm font-medium text-gray-800 dark:text-gray-200">
+                <label
+                  htmlFor="handover-fallback-version"
+                  className="block text-sm font-medium text-gray-800 dark:text-gray-200"
+                >
                   {t("detail.expectedVersionLabel")}
                 </label>
                 <input
+                  id="handover-fallback-version"
                   type="number"
                   min={1}
                   value={fallbackVersion}
@@ -2381,7 +2596,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!completeNote.trim()) {
-                setModalError("Enter a final completion review note.");
+                setModalError(t("detail.completeNoteRequired"));
                 return;
               }
               try {
@@ -2396,7 +2611,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Completion blocked."),
+                  extractHandoverErrorMessage(err, t("detail.completeFailed")),
                 );
               }
             }}
@@ -2453,7 +2668,7 @@ export default function HandoverDetailWorkspace({
               e.preventDefault();
               setModalError(null);
               if (!cancelReason.trim()) {
-                setModalError("Enter a cancellation reason.");
+                setModalError(t("detail.cancelReasonRequired"));
                 return;
               }
               try {
@@ -2464,7 +2679,7 @@ export default function HandoverDetailWorkspace({
                 setModalMode(null);
               } catch (err) {
                 setModalError(
-                  extractHandoverErrorMessage(err, "Cancellation failed."),
+                  extractHandoverErrorMessage(err, t("detail.cancelFailed")),
                 );
               }
             }}

@@ -355,19 +355,31 @@ export default function ChatWorkspace() {
     visibleConversationPages?.pages[0]?.capabilities;
   const searchConversationsCapabilities =
     visibleConversationSearchPages?.pages[0]?.capabilities;
-  const listCapabilities = activeListConversation
-    ? (activeListConversation.capabilities ?? conversationsCapabilities)
+  const listItemCapabilities = activeListConversation
+    ? activeListConversation.capabilities
     : activeSearchConversation
-      ? (activeSearchConversation.capabilities ??
-        searchConversationsCapabilities ??
-        conversationsCapabilities)
-      : conversationsCapabilities;
+      ? activeSearchConversation.capabilities
+      : undefined;
+  const hasListItemCapabilities = listItemCapabilities !== undefined;
+  const listCapabilities =
+    activeType === "ROOM"
+      ? listItemCapabilities
+      : activeListConversation
+        ? (activeListConversation.capabilities ?? conversationsCapabilities)
+        : activeSearchConversation
+          ? (activeSearchConversation.capabilities ??
+            searchConversationsCapabilities ??
+            conversationsCapabilities)
+          : conversationsCapabilities;
   const hasSearchCapabilities = Boolean(
     activeSearchConversation?.capabilities ?? searchConversationsCapabilities,
   );
   const listDataUpdatedAt = activeListConversation
     ? conversationsQuery.dataUpdatedAt
-    : activeSearchConversation && hasSearchCapabilities
+    : activeSearchConversation &&
+        (activeType === "ROOM"
+          ? Boolean(activeSearchConversation.capabilities)
+          : hasSearchCapabilities)
       ? conversationSearchQuery.dataUpdatedAt
       : conversationsQuery.dataUpdatedAt;
   const freshDetailCapabilities =
@@ -380,6 +392,7 @@ export default function ChatWorkspace() {
       capabilities: freshDetailCapabilities,
       dataUpdatedAt: detailQuery.dataUpdatedAt,
       enabled: detailQueryEnabled,
+      scope: "conversation",
     },
     list: {
       capabilities: listCapabilities,
@@ -392,6 +405,7 @@ export default function ChatWorkspace() {
               ? !conversationSearchAccessLost
               : !conversationsAccessLost),
       ),
+      scope: hasListItemCapabilities ? "conversation" : "page",
     },
   });
   const contextQuery = useChatMessageContextQuery(

@@ -13,6 +13,8 @@ export default function BrandLogo({
   priority = false,
   variant = "adaptive",
 }: BrandLogoProps) {
+  const eagerLoading = priority ? "eager" : undefined;
+
   if (variant === "mark") {
     return (
       <Image
@@ -20,8 +22,9 @@ export default function BrandLogo({
         alt="Continuum AI"
         width={512}
         height={512}
+        sizes="64px"
         className={className}
-        priority={priority}
+        loading={eagerLoading}
       />
     );
   }
@@ -37,8 +40,9 @@ export default function BrandLogo({
           aria-hidden="true"
           width={512}
           height={512}
+          sizes="64px"
           className="h-full w-auto"
-          priority={priority}
+          loading={eagerLoading}
         />
         <span
           className={`font-sans text-lg font-semibold tracking-tight ${textColor}`}
@@ -56,8 +60,9 @@ export default function BrandLogo({
         alt="Continuum AI"
         width={1200}
         height={273}
+        sizes="180px"
         className="h-full w-auto dark:hidden"
-        priority={priority}
+        loading={eagerLoading}
       />
       <span className="hidden h-full items-center gap-2 dark:inline-flex">
         <Image
@@ -66,8 +71,8 @@ export default function BrandLogo({
           aria-hidden="true"
           width={512}
           height={512}
+          sizes="64px"
           className="h-full w-auto"
-          priority={priority}
         />
         <span className="text-lg font-semibold tracking-tight text-white">
           Continuum AI

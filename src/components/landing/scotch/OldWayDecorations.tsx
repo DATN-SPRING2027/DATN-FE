@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import ReferenceImage from "./ReferenceImage";
 import styles from "./scotch.module.css";
 
@@ -27,9 +27,7 @@ export default function OldWayDecorations({
   variant?: "desktop" | "mobile";
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [isReducedMotion, setIsReducedMotion] = useState(false);
-  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -39,83 +37,164 @@ export default function OldWayDecorations({
         ? window.matchMedia("(prefers-reduced-motion: reduce)")
         : null;
 
-    const onPreferenceChange = (e: MediaQueryListEvent) => {
-      setIsReducedMotion(e.matches);
-    };
-    preference?.addEventListener?.("change", onPreferenceChange);
-
-    if (preference?.matches) {
-      queueMicrotask(() => setIsReducedMotion(true));
-      return () => preference.removeEventListener("change", onPreferenceChange);
-    }
-
     let rafId = 0;
+    let isReduced = Boolean(preference?.matches);
+    let isInView = false;
     let targetProgress = 0;
     let currentProgress = 0;
+    let targetMouseX = 0;
+    let targetMouseY = 0;
+    let currentMouseX = 0;
+    let currentMouseY = 0;
+
+    const resetTransforms = () => {
+      for (const el of cardRefs.current) {
+        if (el) el.style.transform = "";
+      }
+    };
+
+    const applyTransforms = () => {
+      if (isReduced) {
+        resetTransforms();
+        return;
+      }
+
+      if (variant === "mobile") {
+        MOBILE_CONFIGS.forEach((item, index) => {
+          const el = cardRefs.current[index];
+          if (!el) return;
+          const x = lerp(item.x[0], item.x[1], currentProgress);
+          const y = lerp(item.y[0], item.y[1], currentProgress);
+          const rot = lerp(item.rotate[0], item.rotate[1], currentProgress);
+          el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        });
+        return;
+      }
+
+      DESKTOP_CONFIGS.forEach((item, index) => {
+        const el = cardRefs.current[index];
+        if (!el) return;
+        const mouseMultiplier = (index % 2 === 0 ? 1 : -1) * (10 + index * 4);
+        const x = lerp(item.x[0], item.x[1], currentProgress) + currentMouseX * mouseMultiplier;
+        const y = lerp(item.y[0], item.y[1], currentProgress) + currentMouseY * mouseMultiplier;
+        const rot = lerp(item.rotate[0], item.rotate[1], currentProgress);
+        const scale = lerp(item.scale[0], item.scale[1], currentProgress);
+        el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      });
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const step = () => {
+      rafId = 0;
+      if (isReduced || !isInView) return;
+
+      const pDelta = targetProgress - currentProgress;
+      const mxDelta = variant === "desktop" ? targetMouseX - currentMouseX : 0;
+      const myDelta = variant === "desktop" ? targetMouseY - currentMouseY : 0;
+
+      const settled =
+        Math.abs(pDelta) <= 0.0005 &&
+        Math.abs(mxDelta) <= 0.001 &&
+        Math.abs(myDelta) <= 0.001;
+
+      if (settled) {
+        currentProgress = targetProgress;
+        currentMouseX = targetMouseX;
+        currentMouseY = targetMouseY;
+        applyTransforms();
+        return;
+      }
+
+      currentProgress += pDelta * 0.14;
+      currentMouseX += mxDelta * 0.16;
+      currentMouseY += myDelta * 0.16;
+      applyTransforms();
+      rafId = requestAnimationFrame(step);
+    };
+
+    const scheduleFrame = () => {
+      if (isReduced || !isInView || rafId !== 0) return;
+      rafId = requestAnimationFrame(step);
+    };
 
     const updateScrollTarget = () => {
-      const container =
-        containerRef.current?.closest("section") ||
-        containerRef.current?.parentElement ||
-        containerRef.current;
-      if (!container) return;
-
+      if (isReduced || !isInView) return;
+      const host = containerRef.current;
+      if (!host || host.offsetParent === null) return;
+      const container = host.closest("section") || host.parentElement || host;
       const rect = container.getBoundingClientRect();
-      const viewportHeight = window.innerHeight;
-
-      // Start when top enters middle of viewport; end when bottom leaves top
+      const viewportHeight = window.innerHeight || 1;
       const start = viewportHeight * 0.75;
-      const totalDistance = rect.height + start;
-      const distance = start - rect.top;
-      const rawProgress = distance / totalDistance;
-
+      const totalDistance = Math.max(rect.height + start, 1);
+      const rawProgress = (start - rect.top) / totalDistance;
       targetProgress = Math.max(0, Math.min(1, rawProgress));
-    };
-
-    const animateLoop = () => {
-      // Smooth spring-like lerping
-      const delta = targetProgress - currentProgress;
-      if (Math.abs(delta) > 0.0005) {
-        currentProgress += delta * 0.12;
-        setScrollProgress(currentProgress);
-      } else if (currentProgress !== targetProgress) {
-        currentProgress = targetProgress;
-        setScrollProgress(currentProgress);
-      }
-      rafId = requestAnimationFrame(animateLoop);
-    };
-
-    const onScroll = () => {
-      updateScrollTarget();
-    };
-
-    const onResize = () => {
-      updateScrollTarget();
+      scheduleFrame();
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      const cx = window.innerWidth / 2;
-      const cy = window.innerHeight / 2;
-      const mx = (e.clientX - cx) / cx;
-      const my = (e.clientY - cy) / cy;
-      setMouseOffset({ x: mx, y: my });
+      if (variant !== "desktop" || isReduced || !isInView) return;
+      const host = containerRef.current;
+      if (!host || host.offsetParent === null) return;
+      const cx = Math.max(window.innerWidth / 2, 1);
+      const cy = Math.max(window.innerHeight / 2, 1);
+      targetMouseX = (e.clientX - cx) / cx;
+      targetMouseY = (e.clientY - cy) / cy;
+      scheduleFrame();
     };
 
-    updateScrollTarget();
-    rafId = requestAnimationFrame(animateLoop);
+    const onPreferenceChange = (e: MediaQueryListEvent) => {
+      isReduced = e.matches;
+      if (isReduced) {
+        stopLoop();
+        resetTransforms();
+      } else if (isInView) {
+        updateScrollTarget();
+      }
+    };
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
-    window.addEventListener("mousemove", onMouseMove, { passive: true });
+    const observer =
+      typeof IntersectionObserver !== "undefined" && containerRef.current
+        ? new IntersectionObserver(
+            ([entry]) => {
+              isInView = entry.isIntersecting;
+              if (!isInView) {
+                stopLoop();
+              } else {
+                updateScrollTarget();
+              }
+            },
+            { rootMargin: "200px 0px" },
+          )
+        : null;
+
+    if (observer && containerRef.current) {
+      observer.observe(containerRef.current);
+    }
+
+    preference?.addEventListener?.("change", onPreferenceChange);
+    window.addEventListener("scroll", updateScrollTarget, { passive: true });
+    window.addEventListener("resize", updateScrollTarget, { passive: true });
+    if (variant === "desktop") {
+      window.addEventListener("mousemove", onMouseMove, { passive: true });
+    }
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("mousemove", onMouseMove);
+      stopLoop();
+      observer?.disconnect();
+      window.removeEventListener("scroll", updateScrollTarget);
+      window.removeEventListener("resize", updateScrollTarget);
+      if (variant === "desktop") {
+        window.removeEventListener("mousemove", onMouseMove);
+      }
       preference?.removeEventListener?.("change", onPreferenceChange);
     };
-  }, []);
+  }, [variant]);
 
   if (variant === "mobile") {
     return (
@@ -124,36 +203,24 @@ export default function OldWayDecorations({
         className={styles.mobileOldArt}
         aria-hidden="true"
       >
-        {MOBILE_CONFIGS.map((item, index) => {
-          const x = isReducedMotion ? 0 : lerp(item.x[0], item.x[1], scrollProgress);
-          const y = isReducedMotion ? 0 : lerp(item.y[0], item.y[1], scrollProgress);
-          const rot = isReducedMotion ? 0 : lerp(item.rotate[0], item.rotate[1], scrollProgress);
-
-          const transformStyle: React.CSSProperties = isReducedMotion
-            ? {}
-            : {
-                transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`,
-                willChange: "transform",
-                transition: "transform 0.05s linear",
-              };
-
-          return (
-            <div
-              key={item.file}
-              className={`${styles.mobileArtCard} ${styles[`mobileArtCard${index}`]}`}
-              style={transformStyle}
-            >
-              <div className={styles[`floatingInner${index}`]}>
-                <ReferenceImage
-                  file={item.file}
-                  width={item.width}
-                  height={item.height}
-                  className={styles.mobileArtImg}
-                />
-              </div>
+        {MOBILE_CONFIGS.map((item, index) => (
+          <div
+            key={item.file}
+            ref={(el) => {
+              cardRefs.current[index] = el;
+            }}
+            className={`${styles.mobileArtCard} ${styles[`mobileArtCard${index}`]}`}
+          >
+            <div className={styles[`floatingInner${index}`]}>
+              <ReferenceImage
+                file={item.file}
+                width={item.width}
+                height={item.height}
+                className={styles.mobileArtImg}
+              />
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
     );
   }
@@ -164,45 +231,24 @@ export default function OldWayDecorations({
       className={styles.oldDecorations}
       aria-hidden="true"
     >
-      {DESKTOP_CONFIGS.map((item, index) => {
-        const mouseMultiplier = (index % 2 === 0 ? 1 : -1) * (10 + index * 4);
-        const mouseX = isReducedMotion ? 0 : mouseOffset.x * mouseMultiplier;
-        const mouseY = isReducedMotion ? 0 : mouseOffset.y * mouseMultiplier;
-
-        const x = isReducedMotion ? 0 : lerp(item.x[0], item.x[1], scrollProgress) + mouseX;
-        const y = isReducedMotion ? 0 : lerp(item.y[0], item.y[1], scrollProgress) + mouseY;
-        const rot = isReducedMotion
-          ? item.rotate[0]
-          : lerp(item.rotate[0], item.rotate[1], scrollProgress);
-        const scale = isReducedMotion
-          ? 1
-          : lerp(item.scale[0], item.scale[1], scrollProgress);
-
-        const transformStyle: React.CSSProperties = isReducedMotion
-          ? {}
-          : {
-              transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`,
-              willChange: "transform",
-              transition: "transform 0.05s linear",
-            };
-
-        return (
-          <div
-            key={item.file}
-            className={`${styles.decorationCard} ${styles[`decorationCard${index}`]}`}
-            style={transformStyle}
-          >
-            <div className={styles[`floatingInner${index}`]}>
-              <ReferenceImage
-                file={item.file}
-                width={item.width}
-                height={item.height}
-                className={styles.decorationImg}
-              />
-            </div>
+      {DESKTOP_CONFIGS.map((item, index) => (
+        <div
+          key={item.file}
+          ref={(el) => {
+            cardRefs.current[index] = el;
+          }}
+          className={`${styles.decorationCard} ${styles[`decorationCard${index}`]}`}
+        >
+          <div className={styles[`floatingInner${index}`]}>
+            <ReferenceImage
+              file={item.file}
+              width={item.width}
+              height={item.height}
+              className={styles.decorationImg}
+            />
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

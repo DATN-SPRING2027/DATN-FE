@@ -2,9 +2,11 @@ import { apiClient, getCsrfToken } from "@/lib/api-client";
 import type {
   AcceptRequestDto,
   AcknowledgeRequestDto,
+  AutoBundleHandoverDto,
   CancelRequestDto,
   CompleteRequestDto,
   CreateHandoverDto,
+  DepartingMemberPreviewDto,
   DraftProjectionDto,
   DraftRequestDto,
   DraftResource,
@@ -22,6 +24,8 @@ import type {
   OptionalExceptionDto,
   PublishRequestDto,
   QuestionRequestDto,
+  QuickAcceptHandoverDto,
+  QuickTransferTasksDto,
   ReceiptDto,
   ReconcileTransferDto,
   ResolveFollowUpDto,
@@ -713,9 +717,9 @@ export async function previewDepartingMember(
   projectId: string,
   departingUserId: string,
   signal?: AbortSignal,
-): Promise< import("./handover.types").DepartingMemberPreviewDto > {
+): Promise<DepartingMemberPreviewDto> {
   const params = new URLSearchParams({ departingUserId });
-  return apiClient<import("./handover.types").DepartingMemberPreviewDto>(
+  return apiClient<DepartingMemberPreviewDto>(
     `${projectHandoversPath(projectId, "/departing-preview")}?${params.toString()}`,
     { cache: "no-store", signal },
   );
@@ -725,10 +729,10 @@ export async function autoBundleHandover(
   projectId: string,
   handoverId: string,
   etag: string,
-  input: import("./handover.types").AutoBundleHandoverDto = {},
+  input: AutoBundleHandoverDto = {},
   idempotencyKey?: string,
-): Promise<MutationResult<ReceiptDto>> {
-  return runMutation<ReceiptDto>(
+): Promise<MutationResult<HandoverDetailDto>> {
+  return runMutation<HandoverDetailDto>(
     projectHandoversPath(
       projectId,
       `/${encodeURIComponent(handoverId)}/auto-bundle`,
@@ -743,10 +747,10 @@ export async function quickAcceptHandover(
   projectId: string,
   handoverId: string,
   etag: string,
-  input: import("./handover.types").QuickAcceptHandoverDto = {},
+  input: QuickAcceptHandoverDto = {},
   idempotencyKey?: string,
-): Promise<MutationResult<ReceiptDto>> {
-  return runMutation<ReceiptDto>(
+): Promise<MutationResult<HandoverDetailDto>> {
+  return runMutation<HandoverDetailDto>(
     projectHandoversPath(
       projectId,
       `/${encodeURIComponent(handoverId)}/quick-accept`,
@@ -761,7 +765,7 @@ export async function quickTransferHandoverTasks(
   projectId: string,
   handoverId: string,
   etag: string,
-  input: import("./handover.types").QuickTransferTasksDto = {},
+  input: QuickTransferTasksDto = {},
   idempotencyKey?: string,
 ): Promise<MutationResult<TransferDto>> {
   return runMutation<TransferDto>(

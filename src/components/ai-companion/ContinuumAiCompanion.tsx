@@ -150,6 +150,7 @@ export default function ContinuumAiCompanion({
   const chatClient = useRef(new CompanionChatClient());
   const requestController = useRef<AbortController | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [hasActivated3D, setHasActivated3D] = useState(false);
   const [robotStatus, setRobotStatus] = useState<RobotStatus>("idle");
   const [isDragging, setIsDragging] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
@@ -603,6 +604,8 @@ export default function ContinuumAiCompanion({
               {/* 3D Robot Floating Trigger (Click to open, Hold & Drag to move anywhere) */}
               <button
                 type="button"
+                onPointerEnter={() => setHasActivated3D(true)}
+                onFocus={() => setHasActivated3D(true)}
                 onClick={(event) => {
                   if (suppressNextClickRef.current) {
                     event.preventDefault();
@@ -610,6 +613,7 @@ export default function ContinuumAiCompanion({
                     suppressNextClickRef.current = false;
                     return;
                   }
+                  setHasActivated3D(true);
                   setIsOpen(true);
                 }}
                 title={
@@ -626,7 +630,11 @@ export default function ContinuumAiCompanion({
               >
                 <div className="pointer-events-none absolute inset-0 rounded-full bg-brand-500/10 blur-lg transition group-hover:bg-brand-500/20" />
                 <div className="pointer-events-none h-14 w-14 sm:h-16 sm:w-16">
-                  <Robot3D status={displayRobotStatus} interactiveMouse />
+                  <Robot3D
+                    status={displayRobotStatus}
+                    interactiveMouse
+                    activate3D={hasActivated3D}
+                  />
                 </div>
                 <span className="relative z-10 -mt-1.5 inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white/95 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-brand-700 shadow-sm dark:border-brand-500/30 dark:bg-gray-900/95 dark:text-brand-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
@@ -669,7 +677,11 @@ export default function ContinuumAiCompanion({
           >
             <div className="pointer-events-none relative h-20 w-20 shrink-0">
               <div className="pointer-events-none absolute inset-2 rounded-full bg-brand-500/15 blur-lg" />
-              <Robot3D status={displayRobotStatus} interactiveMouse />
+              <Robot3D
+                status={displayRobotStatus}
+                interactiveMouse
+                activate3D
+              />
             </div>
 
             <div className="min-w-0 flex-1">

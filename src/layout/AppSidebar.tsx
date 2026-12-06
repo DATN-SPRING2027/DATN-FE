@@ -1010,6 +1010,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         {resolvedHref ? (
           <Link
             href={resolvedHref}
+            prefetch={false}
             aria-label={label}
             aria-current={isItemActive ? "page" : undefined}
             aria-busy={isPendingActive ? "true" : undefined}
@@ -1017,8 +1018,14 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
             data-active={isVisualActive ? "true" : undefined}
             data-pending={isPendingActive ? "true" : undefined}
             title={!isExpandedView ? label : undefined}
-            onMouseEnter={() => setHoveredItemId(itemId)}
-            onFocus={() => setHoveredItemId(itemId)}
+            onMouseEnter={() => {
+              setHoveredItemId(itemId);
+              router.prefetch?.(resolvedHref);
+            }}
+            onFocus={() => {
+              setHoveredItemId(itemId);
+              router.prefetch?.(resolvedHref);
+            }}
             onClick={(event) => {
               handleNavLinkClick(event, {
                 itemId,
@@ -1153,6 +1160,50 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
           onMouseLeave={() => setHoveredItemId(null)}
           className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
+          {/* Reserve geometry for Project Navigation while active projects load to avoid sidebar CLS */}
+          {!activeProject &&
+            Boolean(organizationId) &&
+            projectsQuery.isLoading && (
+              <div
+                aria-hidden="true"
+                data-testid="sidebar-project-nav-skeleton"
+                className="mb-2.5 border-b border-gray-200/80 pb-2.5 dark:border-gray-800/80"
+              >
+                {isExpandedView && (
+                  <div className="mb-1 flex h-4 items-center px-2.5">
+                    <span className="continuum-shimmer h-2.5 w-14 rounded-sm" />
+                  </div>
+                )}
+                <div className="flex flex-col gap-0.5">
+                  {Array.from(
+                    {
+                      length:
+                        visibleUser &&
+                        "roles" in visibleUser &&
+                        Array.isArray(visibleUser.roles) &&
+                        visibleUser.roles.includes("ADMIN")
+                          ? 7
+                          : 6,
+                    },
+                    (_, index) => (
+                      <div
+                        key={index}
+                        className={cn(
+                          "flex h-8 min-h-8 items-center gap-2.5 rounded-[6px] px-2.5",
+                          !isExpandedView && "justify-center px-1.5",
+                        )}
+                      >
+                        <span className="continuum-shimmer size-[18px] shrink-0 rounded-sm" />
+                        {isExpandedView && (
+                          <span className="continuum-shimmer h-3 w-24 rounded-sm" />
+                        )}
+                      </div>
+                    ),
+                  )}
+                </div>
+              </div>
+            )}
+
           {/* Current Project Navigation (Only renders for the currently selected project) */}
           {activeProject && (
             <nav
@@ -1198,6 +1249,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                     <li key={subItem.key}>
                       <Link
                         href={subItem.href}
+                        prefetch={false}
                         aria-label={subItem.label}
                         aria-current={subItem.isActive ? "page" : undefined}
                         aria-busy={isPendingActive ? "true" : undefined}
@@ -1205,8 +1257,14 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                         data-active={isVisualActive ? "true" : undefined}
                         data-pending={isPendingActive ? "true" : undefined}
                         title={!isExpandedView ? subItem.label : undefined}
-                        onMouseEnter={() => setHoveredItemId(itemId)}
-                        onFocus={() => setHoveredItemId(itemId)}
+                        onMouseEnter={() => {
+                          setHoveredItemId(itemId);
+                          router.prefetch?.(subItem.href);
+                        }}
+                        onFocus={() => {
+                          setHoveredItemId(itemId);
+                          router.prefetch?.(subItem.href);
+                        }}
                         onClick={(event) => {
                           handleNavLinkClick(event, {
                             itemId,

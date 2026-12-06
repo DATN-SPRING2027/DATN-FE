@@ -6,12 +6,21 @@ import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
 import SessionRecoveryPanel from "@/components/auth/SessionRecoveryPanel";
 import AdminSessionLoadingShell from "@/components/auth/AdminSessionLoadingShell";
-import ContinuumAiCompanion from "@/components/ai-companion/ContinuumAiCompanion";
-import FloatingChatDock from "@/components/chat/floating/FloatingChatDock";
+import dynamic from "next/dynamic";
 import {
   BackgroundRefreshError,
   UpdatingStatus,
 } from "@/components/ui/loading/AsyncStatus";
+
+const ContinuumAiCompanion = dynamic(
+  () => import("@/components/ai-companion/ContinuumAiCompanion"),
+  { ssr: false },
+);
+
+const FloatingChatDock = dynamic(
+  () => import("@/components/chat/floating/FloatingChatDock"),
+  { ssr: false },
+);
 import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   ApiError,
