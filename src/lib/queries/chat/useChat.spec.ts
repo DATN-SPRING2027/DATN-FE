@@ -118,7 +118,7 @@ describe("chat history recovery", () => {
     resetChatWsCooldown();
   });
 
-  it("gates DM assistant capability strictly to DIRECT conversations and validates WS assistant.status events", () => {
+  it("evaluates assistant capability for both DIRECT and ROOM conversations and validates WS assistant.status events", () => {
     const directEnabled = {
       type: "DIRECT",
       capabilities: { dmAssistantEnabled: true },
@@ -127,9 +127,13 @@ describe("chat history recovery", () => {
       type: "DIRECT",
       capabilities: { dmAssistantEnabled: false },
     } as ChatConversation;
-    const roomWithFlag = {
+    const roomEnabled = {
       type: "ROOM",
       capabilities: { dmAssistantEnabled: true },
+    } as ChatConversation;
+    const roomDisabled = {
+      type: "ROOM",
+      capabilities: { dmAssistantEnabled: false },
     } as ChatConversation;
 
     expect(isDmAssistantEnabledForConversation(directEnabled)).toBe(true);
@@ -150,10 +154,28 @@ describe("chat history recovery", () => {
       ),
     ).toBe(false);
     expect(
-      isDmAssistantEnabledForConversation(roomWithFlag, {
+      isDmAssistantEnabledForConversation(roomEnabled, {
+        dmAssistantEnabled: true,
+      }),
+    ).toBe(true);
+    expect(
+      isDmAssistantEnabledForConversation(roomDisabled, {
         dmAssistantEnabled: true,
       }),
     ).toBe(false);
+    expect(
+      isDmAssistantEnabledForConversation(
+        { type: "ROOM" } as ChatConversation,
+        { dmAssistantEnabled: true },
+      ),
+    ).toBe(false);
+    expect(
+      isDmAssistantEnabledForConversation(
+        { type: "ROOM" } as ChatConversation,
+        { dmAssistantEnabled: true },
+        { dmAssistantEnabled: true },
+      ),
+    ).toBe(true);
 
     expect(
       extractAssistantMentionQuery("  @continuumAI:  Hôm qua chốt gì?  "),
