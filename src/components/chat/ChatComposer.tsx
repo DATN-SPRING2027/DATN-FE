@@ -483,9 +483,17 @@ export default function ChatComposer({
     if ((!content && files.length === 0) || disabled || submitting || isSending)
       return;
 
+    const activeMentionIds = filterActiveMentions(value, mentions);
+    const activeMentionNames = activeMentionIds
+      .map((id) => members.find((entry) => entry.userId === id)?.displayName)
+      .filter((name): name is string => Boolean(name));
+
     let assistantMentionPayload: ChatAssistantMentionInput | undefined;
     if (effectiveAssistantSelected) {
-      const extractedQuery = extractAssistantMentionQuery(content);
+      const extractedQuery = extractAssistantMentionQuery(
+        content,
+        activeMentionNames,
+      );
       if (!extractedQuery) {
         setAssistantQueryError("empty");
         textareaRef.current?.focus();
@@ -501,7 +509,6 @@ export default function ChatComposer({
 
     setAssistantQueryError(null);
     setSubmitting(true);
-    const activeMentionIds = filterActiveMentions(value, mentions);
     const pending = pendingSend.current;
     const assistantFingerprint = assistantMentionPayload
       ? `${assistantMentionPayload.handle}:${assistantMentionPayload.query ?? ""}:${assistantMentionPayload.timezone ?? ""}`

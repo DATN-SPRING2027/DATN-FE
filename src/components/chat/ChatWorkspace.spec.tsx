@@ -1643,22 +1643,24 @@ it("enables @continuumAI trigger, mention coexistence with room members, and str
   expect(screen.getByRole("button", { name: "Thuy Tien" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Minh Hoang" })).toBeInTheDocument();
 
-  // Selecting @continuumAI activates the scope pill and sends structured assistantMention
+  // Selecting @continuumAI + trailing picked @Minh Hoang preserves both in content/mentionUserIds while stripping trailing tag from recap query
   fireEvent.click(screen.getByTestId("mention-option-continuum-ai"));
   expect(screen.getByTestId("chat-composer-ai-active-pill")).toBeInTheDocument();
   fireEvent.change(input, {
-    target: { value: "@continuumAI Hôm nay nhóm chốt lịch mấy giờ?" },
+    target: { value: "@continuumAI Hôm nay nhóm chốt những gì? @Minh" },
   });
+  fireEvent.click(screen.getByRole("button", { name: "Minh Hoang" }));
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
   await waitFor(() =>
     expect(sendSpy).toHaveBeenCalledWith(
       "room-ai-1",
       expect.objectContaining({
-        content: "@continuumAI Hôm nay nhóm chốt lịch mấy giờ?",
+        content: "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang",
+        mentionUserIds: ["member-2"],
         assistantMention: expect.objectContaining({
           handle: "continuumAI",
-          query: "Hôm nay nhóm chốt lịch mấy giờ?",
+          query: "Hôm nay nhóm chốt những gì?",
         }),
       }),
     ),
@@ -1667,4 +1669,107 @@ it("enables @continuumAI trigger, mention coexistence with room members, and str
     await screen.findByTestId("assistant-trigger-status-pending"),
   ).toBeInTheDocument();
   client.clear();
+});
+
+it("does not let page-level dmAssistantEnabled=true enable @continuumAI for an unlisted ROOM whose detail reports false (old BE safety in Full Chat)", async () => {
+  vi.stubGlobal("WebSocket", TestSocket);
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    value: vi.fn(),
+    configurable: true,
+  });
+
+  const unlistedRoomId = "507f1f77bcf86cd799439123";
+  const receipt = {
+    avatarUrl: null,
+    lastReadMessageId: null,
+    lastReadAt: null,
+    lastDeliveredMessageId: null,
+    lastDeliveredAt: null,
+  };
+  const otherDm: ChatConversation = {
+    id: "507f1f77bcf86cd799439100",
+    type: "DIRECT",
+    title: null,
+    createdBy: "actor",
+    lastMessageAt: "2026-11-28T09:00:00.000Z",
+    lastMessagePreview: "Hi",
+    lastMessageSenderId: "member-1",
+    lastReadMessageId: null,
+    lastReadAt: null,
+    unreadCount: 0,
+    capabilities: { dmAssistantEnabled: true },
+    members: [
+      { userId: "actor", displayName: "Actor", role: "OWNER", ...receipt },
+      { userId: "member-1", displayName: "Thuy Tien", role: "MEMBER", ...receipt },
+    ],
+  };
+  const oldBeRoomDetail: ChatConversation = {
+    id: unlistedRoomId,
+    type: "ROOM",
+    title: "#legacy-room",
+    createdBy: "actor",
+    lastMessageAt: "2026-11-28T09:00:00.000Z",
+    lastMessagePreview: "Hello room",
+    lastMessageSenderId: "member-1",
+    lastReadMessageId: null,
+    lastReadAt: null,
+    unreadCount: 0,
+    capabilities: { dmAssistantEnabled: false },
+    members: [
+      { userId: "actor", displayName: "Actor", role: "OWNER", ...receipt },
+      { userId: "member-1", displayName: "Thuy Tien", role: "MEMBER", ...receipt },
+    ],
+  };
+
+  window.history.replaceState({}, "", `/chat?conversation=${unlistedRoomId}`);
+  try {
+    // List page does NOT contain unlistedRoomId, and its page-level capabilities says dmAssistantEnabled=true
+    vi.spyOn(chatApi, "conversations").mockResolvedValue({
+      data: [otherDm],
+      nextCursor: null,
+      capabilities: { dmAssistantEnabled: true },
+    });
+    vi.spyOn(chatFeatures, "conversation").mockResolvedValue(oldBeRoomDetail);
+    vi.spyOn(chatFeatures, "draft").mockResolvedValue({
+      content: "",
+      mentionUserIds: [],
+      assistantMention: false,
+      updatedAt: null,
+    });
+    vi.spyOn(chatApi, "candidates").mockResolvedValue({ data: [] });
+    vi.spyOn(chatApi, "messages").mockResolvedValue({
+      data: [],
+      nextCursor: null,
+    });
+    vi.spyOn(chatApi, "wsTicket").mockResolvedValue({
+      ticket: "test-old-be-room",
+      expiresInSeconds: 30,
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    // Pre-seed older detail timestamp so conversationsQuery refetch finishes with a strictly NEWER timestamp
+    client.setQueryData(
+      chatKeys.conversation("organization", unlistedRoomId),
+      oldBeRoomDetail,
+      { updatedAt: Date.now() - 60_000 },
+    );
+
+    render(
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="en" messages={translations}>
+          <ChatWorkspace />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByPlaceholderText("Write a message…");
+    expect(
+      screen.queryByTestId("chat-composer-ai-trigger"),
+    ).not.toBeInTheDocument();
+    client.clear();
+  } finally {
+    window.history.replaceState({}, "", "/chat");
+  }
 });

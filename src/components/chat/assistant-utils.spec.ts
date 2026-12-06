@@ -10,6 +10,7 @@ import {
   ASSISTANT_STATE_TOMBSTONE_TTL_MS,
   applyAssistantStatusToMessagePage,
   clearAssistantStateTombstones,
+  extractAssistantMentionQuery,
   getAssistantStateTombstone,
   invalidateConversationMessageQueries,
   isDmAssistantEnabledForConversation,
@@ -517,6 +518,164 @@ describe("resolveFreshDmAssistantCapability", () => {
         },
       }),
     ).toBe(false);
+  });
+
+  it("never allows a page-level list flag to enable or override a ROOM conversation capability (PR-178-P2)", () => {
+    // 1. Page-level true with newer timestamp + ROOM detail false -> MUST stay false
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "ROOM", capabilities: { dmAssistantEnabled: false } },
+        detail: {
+          capabilities: { dmAssistantEnabled: false },
+          dataUpdatedAt: 1_000,
+          enabled: true,
+          scope: "conversation",
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: true },
+          dataUpdatedAt: 9_000,
+          enabled: true,
+          scope: "page",
+        },
+      }),
+    ).toBe(false);
+
+    // 2. Only page-level list flag true and no ROOM capability yet -> MUST stay hidden (false)
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "ROOM" },
+        detail: {
+          capabilities: undefined,
+          dataUpdatedAt: 0,
+          enabled: true,
+          scope: "conversation",
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: true },
+          dataUpdatedAt: 5_000,
+          enabled: true,
+          scope: "page",
+        },
+      }),
+    ).toBe(false);
+
+    // 3. Same-level conversation sources for ROOM preserve freshness ordering
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "ROOM", capabilities: { dmAssistantEnabled: true } },
+        detail: {
+          capabilities: { dmAssistantEnabled: false },
+          dataUpdatedAt: 8_000,
+          enabled: true,
+          scope: "conversation",
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: true },
+          dataUpdatedAt: 4_000,
+          enabled: true,
+          scope: "conversation",
+        },
+      }),
+    ).toBe(false);
+
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "ROOM", capabilities: { dmAssistantEnabled: false } },
+        detail: {
+          capabilities: { dmAssistantEnabled: true },
+          dataUpdatedAt: 3_000,
+          enabled: true,
+          scope: "conversation",
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: false },
+          dataUpdatedAt: 7_000,
+          enabled: true,
+          scope: "conversation",
+        },
+      }),
+    ).toBe(false);
+
+    // 4. DIRECT preserves existing page-level fallback behavior
+    expect(
+      resolveFreshDmAssistantCapability({
+        conversation: { type: "DIRECT" },
+        detail: {
+          capabilities: undefined,
+          dataUpdatedAt: 0,
+          enabled: true,
+          scope: "conversation",
+        },
+        list: {
+          capabilities: { dmAssistantEnabled: true },
+          dataUpdatedAt: 5_000,
+          enabled: true,
+          scope: "page",
+        },
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("extractAssistantMentionQuery with picked member mentions (PR-178-P2)", () => {
+  it("strips trailing picked notification mentions from recap queries while preserving subject mentions and manually typed text", () => {
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Hôm nay nhóm chốt những gì?");
+
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt những gì @Minh Hoang @Thuy Tien",
+        ["Minh Hoang", "Thuy Tien"],
+      ),
+    ).toBe("Hôm nay nhóm chốt những gì");
+
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Tổng hợp phòng này @Minh Hoang",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Tổng hợp phòng này");
+
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt gì về PULSE-9? @Minh Hoang",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Hôm nay nhóm chốt gì về PULSE-9?");
+
+    // Keep member name when they are the subject/object of the question
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay @Minh Hoang báo gì?",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Hôm nay @Minh Hoang báo gì?");
+
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt gì về @Minh Hoang?",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Hôm nay nhóm chốt gì về @Minh Hoang?");
+
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt gì về @Minh Hoang",
+        ["Minh Hoang"],
+      ),
+    ).toBe("Hôm nay nhóm chốt gì về @Minh Hoang");
+
+    // Without picked mention names (manually typed), keep verbatim
+    expect(
+      extractAssistantMentionQuery(
+        "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang",
+        [],
+      ),
+    ).toBe("Hôm nay nhóm chốt những gì? @Minh Hoang");
   });
 });
 

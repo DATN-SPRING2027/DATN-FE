@@ -168,6 +168,13 @@ describe("chat history recovery", () => {
         { type: "ROOM" } as ChatConversation,
         { dmAssistantEnabled: true },
       ),
+    ).toBe(false);
+    expect(
+      isDmAssistantEnabledForConversation(
+        { type: "ROOM" } as ChatConversation,
+        { dmAssistantEnabled: true },
+        { dmAssistantEnabled: true },
+      ),
     ).toBe(true);
 
     expect(

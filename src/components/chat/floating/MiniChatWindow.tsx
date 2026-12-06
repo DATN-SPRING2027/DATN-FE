@@ -186,7 +186,11 @@ export default function MiniChatWindow({
     visibleConversationDetail?.id === conversationId
       ? visibleConversationDetail.capabilities
       : undefined;
-  const listCapabilities = conversation?.capabilities ?? capabilities;
+  const hasListItemCapabilities = conversation?.capabilities !== undefined;
+  const listCapabilities =
+    activeType === "ROOM"
+      ? conversation?.capabilities
+      : (conversation?.capabilities ?? capabilities);
   const listDataUpdatedAt =
     capabilitiesUpdatedAt ??
     queryClient.getQueryState(chatKeys.conversations(organizationId))
@@ -198,6 +202,7 @@ export default function MiniChatWindow({
       capabilities: freshDetailCapabilities,
       dataUpdatedAt: detailQuery.dataUpdatedAt,
       enabled: detailQueryEnabled,
+      scope: "conversation",
     },
     list: {
       capabilities: listCapabilities,
@@ -206,6 +211,7 @@ export default function MiniChatWindow({
         organizationId &&
           (conversation !== undefined || capabilities !== undefined),
       ),
+      scope: hasListItemCapabilities ? "conversation" : "page",
     },
   });
 

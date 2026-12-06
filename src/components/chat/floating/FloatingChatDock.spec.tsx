@@ -2480,8 +2480,9 @@ describe("FloatingChatDock — Facebook-style Mini Chat, Chat Heads & Companion 
     fireEvent.click(triggerBtn);
     const input = within(miniWindow).getByPlaceholderText("Write a message…");
     fireEvent.change(input, {
-      target: { value: "@continuumAI Tóm tắt phòng này giúp mình" },
+      target: { value: "@continuumAI Hôm nay nhóm chốt những gì? @Lan" },
     });
+    fireEvent.click(within(miniWindow).getByRole("button", { name: "Lan Tran" }));
     fireEvent.click(
       within(miniWindow).getByRole("button", { name: "Send message" }),
     );
@@ -2489,10 +2490,11 @@ describe("FloatingChatDock — Facebook-style Mini Chat, Chat Heads & Companion 
     await waitFor(() =>
       expect(sentPayload).toEqual(
         expect.objectContaining({
-          content: "@continuumAI Tóm tắt phòng này giúp mình",
+          content: "@continuumAI Hôm nay nhóm chốt những gì? @Lan Tran",
+          mentionUserIds: ["507f1f77bcf86cd799439099"],
           assistantMention: expect.objectContaining({
             handle: "continuumAI",
-            query: "Tóm tắt phòng này giúp mình",
+            query: "Hôm nay nhóm chốt những gì?",
           }),
         }),
       ),
@@ -2500,6 +2502,122 @@ describe("FloatingChatDock — Facebook-style Mini Chat, Chat Heads & Companion 
     expect(
       await within(miniWindow).findByTestId("assistant-trigger-status-pending"),
     ).toBeInTheDocument();
+    client.clear();
+  });
+
+  it("keeps @continuumAI hidden in MiniChatWindow for an unlisted ROOM when page-level list capability is true but ROOM detail is false (old BE safety)", async () => {
+    const unlistedRoomId = "507f1f77bcf86cd799439255";
+    const otherDirect = {
+      id: convId,
+      type: "DIRECT" as const,
+      title: null,
+      createdBy: actorId,
+      lastMessageAt: "2026-11-28T09:00:00.000Z",
+      lastMessagePreview: "Hi",
+      lastMessageSenderId: "507f1f77bcf86cd799439099",
+      lastReadMessageId: null,
+      lastReadAt: null,
+      unreadCount: 0,
+      capabilities: { dmAssistantEnabled: true },
+      members: [
+        {
+          userId: actorId,
+          displayName: "Phuc Nguyen",
+          avatarUrl: null,
+          role: "MEMBER" as const,
+          lastReadMessageId: null,
+          lastReadAt: null,
+          lastDeliveredMessageId: null,
+          lastDeliveredAt: null,
+          isOnline: true,
+        },
+        {
+          userId: "507f1f77bcf86cd799439099",
+          displayName: "Lan Tran",
+          avatarUrl: null,
+          role: "MEMBER" as const,
+          lastReadMessageId: null,
+          lastReadAt: null,
+          lastDeliveredMessageId: null,
+          lastDeliveredAt: null,
+          isOnline: true,
+        },
+      ],
+    };
+    const oldBeRoomDetail = {
+      id: unlistedRoomId,
+      type: "ROOM" as const,
+      title: "#old-be-room",
+      createdBy: actorId,
+      lastMessageAt: "2026-11-28T09:00:00.000Z",
+      lastMessagePreview: "Hello",
+      lastMessageSenderId: "507f1f77bcf86cd799439099",
+      lastReadMessageId: null,
+      lastReadAt: null,
+      unreadCount: 0,
+      capabilities: { dmAssistantEnabled: false },
+      members: otherDirect.members,
+    };
+
+    let listFetchCount = 0;
+    api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/chat/ws-ticket" && init?.method === "POST") {
+        return { ticket: "ws-ticket-old-be-mini-room", expiresInSeconds: 60 };
+      }
+      if (path.startsWith("/chat/conversations?")) {
+        listFetchCount += 1;
+        // Page does NOT include unlistedRoomId, but page-level capabilities reports true
+        return {
+          data: [otherDirect],
+          nextCursor: null,
+          capabilities: { dmAssistantEnabled: true },
+        };
+      }
+      if (path === `/chat/conversations/${unlistedRoomId}`) {
+        return oldBeRoomDetail;
+      }
+      if (path === `/chat/conversations/${unlistedRoomId}/messages?limit=50`) {
+        return { data: [], nextCursor: null };
+      }
+      if (path === `/chat/conversations/${unlistedRoomId}/draft`) {
+        return { content: "", mentionUserIds: [], assistantMention: false };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    // Pre-seed detail with older timestamp so list refetch has strictly newer timestamp
+    client.setQueryData(
+      chatKeys.conversation(orgId, unlistedRoomId),
+      oldBeRoomDetail,
+      { updatedAt: Date.now() - 60_000 },
+    );
+
+    render(
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <FloatingChatDock />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(listFetchCount).toBeGreaterThanOrEqual(1));
+    await act(async () => {
+      useFloatingChatStore.getState().openConversation(orgId, unlistedRoomId);
+    });
+
+    const miniWindow = await screen.findByTestId(
+      `mini-chat-window-${unlistedRoomId}`,
+    );
+    await within(miniWindow).findByPlaceholderText("Write a message…");
+    expect(
+      within(miniWindow).queryByTestId("chat-composer-ai-trigger"),
+    ).not.toBeInTheDocument();
     client.clear();
   });
 });

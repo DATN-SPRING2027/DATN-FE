@@ -376,3 +376,103 @@ it("scrolls the active mention option into view on ArrowDown and ArrowUp without
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   expect(() => fireEvent.keyDown(input, { key: "ArrowDown" })).not.toThrow();
 });
+
+it("strips trailing picked member notification mentions from recap assistantMention.query while preserving content, mentionUserIds, draft sync, retry idempotency, and subject mentions", async () => {
+  const onSend = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(true);
+  const onDraftChange = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ChatComposer
+        dmAssistantEnabled
+        isSending={false}
+        onSend={onSend}
+        onDraftChange={onDraftChange}
+        onTyping={vi.fn()}
+        members={[
+          { userId: "member-minh", displayName: "Minh Hoang" },
+          { userId: "member-tien", displayName: "Thuy Tien" },
+        ]}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const input = screen.getByRole("textbox");
+
+  // 1. Pick @continuumAI, type recap question, then pick @Minh Hoang at the end
+  fireEvent.change(input, { target: { value: "@" } });
+  fireEvent.click(screen.getByTestId("mention-option-continuum-ai"));
+  fireEvent.change(input, {
+    target: { value: "@continuumAI Hôm nay nhóm chốt những gì? @Minh" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Minh Hoang" }));
+
+  expect(input).toHaveValue(
+    "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang ",
+  );
+  expect(onDraftChange).toHaveBeenLastCalledWith(
+    "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang ",
+    ["member-minh"],
+    true,
+  );
+
+  // First send fails -> verify clean query, full content, and mentionUserIds
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+  const firstClientMessageId = onSend.mock.calls[0]?.[1];
+  expect(onSend).toHaveBeenLastCalledWith(
+    "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang",
+    firstClientMessageId,
+    [],
+    ["member-minh"],
+    {
+      handle: "continuumAI",
+      query: "Hôm nay nhóm chốt những gì?",
+      timezone: expect.any(String),
+    },
+  );
+
+  // Retry preserves exact clientMessageId, content, mentionUserIds, and clean query
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+  expect(onSend.mock.calls[1]?.[1]).toBe(firstClientMessageId);
+  expect(onSend).toHaveBeenLastCalledWith(
+    "@continuumAI Hôm nay nhóm chốt những gì? @Minh Hoang",
+    firstClientMessageId,
+    [],
+    ["member-minh"],
+    {
+      handle: "continuumAI",
+      query: "Hôm nay nhóm chốt những gì?",
+      timezone: expect.any(String),
+    },
+  );
+  await waitFor(() => expect(input).toHaveValue(""));
+
+  // 2. Keep member mention in query when the member is the subject of the question
+  fireEvent.change(input, { target: { value: "@" } });
+  fireEvent.click(screen.getByTestId("mention-option-continuum-ai"));
+  fireEvent.change(input, {
+    target: { value: "@continuumAI Hôm nay @Minh" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Minh Hoang" }));
+  fireEvent.change(input, {
+    target: { value: "@continuumAI Hôm nay @Minh Hoang báo gì?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(3));
+  expect(onSend).toHaveBeenLastCalledWith(
+    "@continuumAI Hôm nay @Minh Hoang báo gì?",
+    expect.any(String),
+    [],
+    ["member-minh"],
+    {
+      handle: "continuumAI",
+      query: "Hôm nay @Minh Hoang báo gì?",
+      timezone: expect.any(String),
+    },
+  );
+});
