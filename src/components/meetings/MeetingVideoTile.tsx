@@ -13,7 +13,7 @@ import {
   MEETING_HAND_ATTRIBUTE,
   meetingInitials,
 } from "@/lib/queries/meetings/meeting-data";
-import type { JavisVoiceState } from "./useJavisVoice";
+import type { JavisVoiceDetail, JavisVoiceState } from "./useJavisVoice";
 
 export default function MeetingVideoTile({
   participant,
@@ -24,6 +24,7 @@ export default function MeetingVideoTile({
   compact = false,
   javisBrainConnected = false,
   javisVoiceState = "IDLE",
+  javisVoiceDetail = null,
 }: {
   participant: Participant;
   source?: Track.Source;
@@ -33,6 +34,7 @@ export default function MeetingVideoTile({
   compact?: boolean;
   javisBrainConnected?: boolean;
   javisVoiceState?: JavisVoiceState;
+  javisVoiceDetail?: JavisVoiceDetail;
 }) {
   const t = useTranslations("meetings");
   const video = useRef<HTMLVideoElement>(null);
@@ -45,12 +47,24 @@ export default function MeetingVideoTile({
     isJavis &&
     javisBrainConnected &&
     (javisVoiceState === "SPEAKING" || javisVoiceState === "LISTENING");
+  const javisThinking =
+    isJavis && javisBrainConnected && javisVoiceState === "THINKING";
+  const javisThinkingLabel =
+    javisVoiceDetail === "transcribing"
+      ? t("javisStatusTranscribing")
+      : javisVoiceDetail === "querying_project"
+        ? t("javisToolExecuteCode")
+        : javisVoiceDetail === "searching_docs"
+          ? t("javisToolSearchDocs")
+          : javisVoiceDetail === "synthesizing"
+            ? t("javisStatusSynthesizing")
+            : t("javisStatusThinking");
   const javisTileStatus = !javisBrainConnected
     ? t("brainDisconnectedShort")
     : javisVoiceState === "LISTENING"
       ? t("javisStatusListening")
       : javisVoiceState === "THINKING"
-        ? t("javisStatusThinking")
+        ? javisThinkingLabel
         : javisVoiceState === "SPEAKING"
           ? t("javisStatusSpeaking")
           : t("brainConnectedShort");
@@ -68,7 +82,7 @@ export default function MeetingVideoTile({
       aria-label={
         source === Track.Source.ScreenShare ? t("screenBy", { name }) : name
       }
-      className={`group relative flex w-full min-w-0 items-center justify-center overflow-hidden ${source === Track.Source.ScreenShare ? "" : "rounded-xl"} ${compact ? "bg-gray-900/80" : "bg-gray-900"} text-white ${fill ? "h-full min-h-0" : "aspect-video min-h-28"} ${participant.isSpeaking || javisActiveAudio ? "ring-2 ring-success-400 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950" : ""}`}
+      className={`group relative flex w-full min-w-0 items-center justify-center overflow-hidden ${source === Track.Source.ScreenShare ? "" : "rounded-xl"} ${compact ? "bg-gray-900/80" : "bg-gray-900"} text-white ${fill ? "h-full min-h-0" : "aspect-video min-h-28"} ${participant.isSpeaking || javisActiveAudio ? "ring-2 ring-success-400 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950" : javisThinking ? "ring-2 ring-brand-400 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950" : ""}`}
     >
       <video
         ref={video}
@@ -95,22 +109,88 @@ export default function MeetingVideoTile({
                 }
               : undefined
           }
-          className={`flex flex-col items-center gap-2 ${compact ? "py-2" : "py-5"}`}
+          className={`flex flex-col items-center gap-3 ${compact ? "py-2" : "py-5"}`}
         >
-          <span
-            className={`flex items-center justify-center rounded-full font-medium ${compact ? "size-8 text-sm" : "size-14 text-xl"} ${isJavis ? "bg-brand-500/20 text-brand-200" : "bg-gray-800 text-gray-100"}`}
-          >
-            {isJavis ? (
-              <MeetingBotIcon
-                className={compact ? "size-5" : "size-9"}
-                strokeWidth={1.5}
+          <div className="relative flex items-center justify-center">
+            {isJavis && !compact && javisVoiceState === "LISTENING" && (
+              <span
+                aria-hidden="true"
+                className="absolute -inset-2 rounded-full border-2 border-success-400/50 animate-ping"
               />
-            ) : (
-              meetingInitials(name)
             )}
-          </span>
+            {isJavis && !compact && javisVoiceState === "THINKING" && (
+              <span
+                aria-hidden="true"
+                className="absolute -inset-2 rounded-full border-2 border-brand-400/25 border-t-brand-400 animate-spin"
+              />
+            )}
+            {isJavis && !compact && javisVoiceState === "SPEAKING" && (
+              <span
+                aria-hidden="true"
+                className="absolute -inset-2 rounded-full bg-success-400/20 animate-pulse"
+              />
+            )}
+            <span
+              className={`relative flex items-center justify-center rounded-full font-medium transition-colors ${compact ? "size-8 text-sm" : "size-16 text-xl"} ${
+                !isJavis
+                  ? "bg-gray-800 text-gray-100"
+                  : javisVoiceState === "LISTENING" ||
+                      javisVoiceState === "SPEAKING"
+                    ? "bg-success-500/25 text-success-200 ring-2 ring-success-400/60"
+                    : javisVoiceState === "THINKING"
+                      ? "bg-brand-500/25 text-brand-100 ring-1 ring-brand-400/50"
+                      : "bg-brand-500/20 text-brand-200"
+              }`}
+            >
+              {isJavis ? (
+                <MeetingBotIcon
+                  className={compact ? "size-5" : "size-9"}
+                  strokeWidth={1.5}
+                />
+              ) : (
+                meetingInitials(name)
+              )}
+            </span>
+          </div>
           {isJavis && !compact && (
-            <span className="text-xs text-gray-300">{javisTileStatus}</span>
+            <span
+              role="status"
+              aria-live="polite"
+              className={`inline-flex max-w-64 items-center gap-2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                !javisBrainConnected
+                  ? "bg-gray-800/90 text-gray-400 ring-1 ring-gray-700"
+                  : javisVoiceState === "LISTENING" ||
+                      javisVoiceState === "SPEAKING"
+                    ? "bg-success-500/20 text-success-200 ring-1 ring-success-400/40"
+                    : javisVoiceState === "THINKING"
+                      ? "bg-brand-500/20 text-brand-100 ring-1 ring-brand-400/40"
+                      : "bg-gray-800/90 text-gray-200 ring-1 ring-gray-700"
+              }`}
+            >
+              {javisBrainConnected && javisVoiceState === "THINKING" ? (
+                <span
+                  aria-hidden="true"
+                  className="size-3 shrink-0 rounded-full border-2 border-brand-300/30 border-t-brand-300 animate-spin"
+                />
+              ) : javisBrainConnected &&
+                (javisVoiceState === "LISTENING" ||
+                  javisVoiceState === "SPEAKING") ? (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-end gap-0.5 h-3 shrink-0"
+                >
+                  <span className="w-0.5 h-2 rounded-full bg-success-300 animate-pulse" />
+                  <span className="w-0.5 h-3 rounded-full bg-success-300 animate-bounce" />
+                  <span className="w-0.5 h-1.5 rounded-full bg-success-300 animate-pulse" />
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`size-2 shrink-0 rounded-full ${javisBrainConnected ? "bg-success-400" : "bg-gray-500"}`}
+                />
+              )}
+              <span className="truncate">{javisTileStatus}</span>
+            </span>
           )}
         </div>
       )}

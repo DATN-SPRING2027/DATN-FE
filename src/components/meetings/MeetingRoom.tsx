@@ -415,6 +415,7 @@ function ConnectedMeetingRoom({
                   participant={participant}
                   javisBrainConnected={meeting.javis.brainConnected}
                   javisVoiceState={javisVoice.voiceState}
+                  javisVoiceDetail={javisVoice.voiceDetail}
                   pinned={!screenSharer && identity === pinnedIdentity}
                   onPin={
                     screenSharer
@@ -434,6 +435,7 @@ function ConnectedMeetingRoom({
                   participant={focused}
                   javisBrainConnected={meeting.javis.brainConnected}
                   javisVoiceState={javisVoice.voiceState}
+                  javisVoiceDetail={javisVoice.voiceDetail}
                   source={
                     screenSharer
                       ? Track.Source.ScreenShare

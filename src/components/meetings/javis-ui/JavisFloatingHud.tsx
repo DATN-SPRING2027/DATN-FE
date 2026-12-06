@@ -38,7 +38,15 @@ export default function JavisFloatingHud({
     voiceState === "LISTENING"
       ? t("javisStatusListening")
       : voiceState === "THINKING"
-        ? t("javisStatusThinking")
+        ? javisVoice.voiceDetail === "transcribing"
+          ? t("javisStatusTranscribing")
+          : javisVoice.voiceDetail === "querying_project"
+            ? t("javisToolExecuteCode")
+            : javisVoice.voiceDetail === "searching_docs"
+              ? t("javisToolSearchDocs")
+              : javisVoice.voiceDetail === "synthesizing"
+                ? t("javisStatusSynthesizing")
+                : t("javisStatusThinking")
         : t("javisStatusSpeaking");
 
   return (

@@ -607,4 +607,88 @@ describe("Phase U2 & U3 JARVIS Rich Agent UI, Editable Drafts & Zero Cross-Impac
     const anchors = container.querySelectorAll("a");
     expect(anchors).toHaveLength(1);
   });
+
+  it("auto-selects the Only you tab when opening MeetingSidePanel with an owned PRIVATE pending draft", () => {
+    const { room, emitJson } = createRoomFixture(`user:${HOST_ID}`);
+    const { result } = renderHook(() => useJavisVoice(room));
+
+    emitJson({
+      v: 1,
+      type: "javis.proposal.pending",
+      turnId: "t-priv-draft",
+      scope: "PRIVATE",
+      proposalId: "prop-private-99",
+      actorId: HOST_ID,
+      speakerName: "Host User",
+      summary: "continuum_create_task(Kiểm thử Javis Hải Đăng)",
+      writes: [
+        {
+          name: "continuum_create_task",
+          args: {
+            projectId: PROJECT_ID,
+            title: "Kiểm thử Javis Hải Đăng",
+            type: "TASK",
+            priority: "MEDIUM",
+          },
+        },
+      ],
+      expiresAt: new Date(Date.now() + 540_000).toISOString(),
+      tsMs: 7000,
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingSidePanel
+          panel="javis"
+          projectId={PROJECT_ID}
+          participants={[] as Participant[]}
+          messages={[]}
+          localIdentity={`user:${HOST_ID}`}
+          hostIdentity={`user:${HOST_ID}`}
+          connected
+          onClose={() => {}}
+          onSend={async () => true}
+          canManage
+          javisPresent
+          javisBrainConnected
+          javisPending={false}
+          javisError={false}
+          onJavis={() => {}}
+          javisVoice={result.current}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const onlyYouBtn = screen.getByRole("button", { name: /only you/i });
+    expect(onlyYouBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Kiểm thử Javis Hải Đăng")).toBeVisible();
+  });
+
+  it("renders unmistakable live THINKING spinner and phase detail on MeetingVideoTile", () => {
+    const fakeJavisParticipant = {
+      identity: "javis",
+      name: "Javis",
+      isLocal: false,
+      isSpeaking: false,
+      isMicrophoneEnabled: true,
+      attributes: {},
+      getTrackPublication: () => undefined,
+    } as unknown as Participant;
+
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingVideoTile
+          participant={fakeJavisParticipant}
+          javisBrainConnected
+          javisVoiceState="THINKING"
+          javisVoiceDetail="querying_project"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.getByText(/Querying live project records/i),
+    ).toBeVisible();
+    expect(container.querySelector(".animate-spin")).not.toBeNull();
+  });
 });

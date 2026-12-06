@@ -26,7 +26,9 @@ type CanonicalToolKey =
   | "activityToolGetEntity"
   | "activityToolSearchTimeline"
   | "activityToolWebSearch"
-  | "activityToolOpenUrl";
+  | "activityToolOpenUrl"
+  | "activityToolExecuteCode"
+  | "activityToolSearchTools";
 
 const CANONICAL_TOOL_LABEL_KEYS: Readonly<Record<string, CanonicalToolKey>> = {
   "Tìm trong kho tri thức": "activityToolSearchContext",
@@ -41,7 +43,60 @@ const CANONICAL_TOOL_LABEL_KEYS: Readonly<Record<string, CanonicalToolKey>> = {
   web_search: "activityToolWebSearch",
   "Mở trang web": "activityToolOpenUrl",
   open_url: "activityToolOpenUrl",
+  "Thực thi truy vấn vận hành": "activityToolExecuteCode",
+  execute_code: "activityToolExecuteCode",
+  "Tìm công cụ vận hành": "activityToolSearchTools",
+  search_tools: "activityToolSearchTools",
 };
+
+type SubToolI18nKey =
+  | "activitySubToolProject"
+  | "activitySubToolTaskSummary"
+  | "activitySubToolTasks"
+  | "activitySubToolTaskDetail"
+  | "activitySubToolMembers"
+  | "activitySubToolSprints"
+  | "activitySubToolWorkNotes"
+  | "activitySubToolWorkReports"
+  | "activitySubToolDocuments"
+  | "activitySubToolHandovers"
+  | "activitySubToolNotifications"
+  | "activitySubToolWriteTask";
+
+const SUB_TOOL_LABEL_KEYS: Readonly<Record<string, SubToolI18nKey>> = {
+  continuum_get_project: "activitySubToolProject",
+  continuum_list_projects: "activitySubToolProject",
+  continuum_get_project_task_summary: "activitySubToolTaskSummary",
+  continuum_list_tasks: "activitySubToolTasks",
+  continuum_get_task: "activitySubToolTaskDetail",
+  continuum_list_project_members: "activitySubToolMembers",
+  continuum_list_sprints: "activitySubToolSprints",
+  continuum_list_work_notes: "activitySubToolWorkNotes",
+  continuum_get_work_note: "activitySubToolWorkNotes",
+  continuum_list_work_reports: "activitySubToolWorkReports",
+  continuum_list_documents: "activitySubToolDocuments",
+  continuum_get_document: "activitySubToolDocuments",
+  continuum_list_handovers: "activitySubToolHandovers",
+  continuum_get_handover: "activitySubToolHandovers",
+  continuum_notifications: "activitySubToolNotifications",
+  continuum_create_task: "activitySubToolWriteTask",
+  continuum_update_task: "activitySubToolWriteTask",
+  continuum_transition_task: "activitySubToolWriteTask",
+};
+
+const PHASE_LABEL_KEYS = {
+  plan: "activityStepThinking",
+  drill_down: "activityPhaseDrillDown",
+  pivot_plane: "activityPhasePivotPlane",
+  replan_error: "activityPhaseReplanError",
+} as const;
+
+const RETRY_REASON_LABEL_KEYS = {
+  invalid_argument: "activityRetryInvalidArg",
+  runtime_error: "activityRetryRuntimeError",
+  syntax_error: "activityRetrySyntaxError",
+  timeout: "activityRetryTimeout",
+} as const;
 
 function ActivityText({ text }: { text: string }) {
   const [characters, setCharacters] = useState(0);
@@ -70,6 +125,59 @@ function ActivityText({ text }: { text: string }) {
         {text}
       </span>
     </span>
+  );
+}
+
+function StepThoughtBlock({
+  thought,
+  isRunning,
+  label,
+  expandLabel,
+  collapseLabel,
+}: {
+  thought: string;
+  isRunning: boolean;
+  label: string;
+  expandLabel: string;
+  collapseLabel: string;
+}) {
+  const [showFull, setShowFull] = useState(false);
+  const PREVIEW_LIMIT = 520;
+  const isLong = !isRunning && thought.length > PREVIEW_LIMIT;
+  const visibleText =
+    isLong && !showFull
+      ? `${thought.slice(0, PREVIEW_LIMIT).trimEnd()}…`
+      : thought;
+
+  return (
+    <div
+      data-testid="step-thought-block"
+      className="mt-1.5 rounded-lg border border-gray-200/80 border-s-2 border-s-brand-500/70 bg-white/90 px-3 py-2 dark:border-white/10 dark:border-s-brand-400/70 dark:bg-white/[0.04]"
+    >
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-brand-700 uppercase dark:text-brand-300">
+          {label}
+        </span>
+        {isLong && (
+          <button
+            type="button"
+            onClick={() => setShowFull((prev) => !prev)}
+            className="text-[11px] font-medium text-brand-600 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-brand-300 dark:hover:text-brand-200"
+          >
+            {showFull ? collapseLabel : expandLabel}
+          </button>
+        )}
+      </div>
+      <p className="max-h-60 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] break-words text-[13px] leading-relaxed text-gray-700 dark:text-gray-200">
+        {visibleText}
+        {isRunning && (
+          <span
+            aria-hidden="true"
+            className="ms-1 inline-block h-3 w-1 rounded-xs bg-brand-500 align-middle motion-safe:animate-pulse dark:bg-brand-400"
+          />
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -116,11 +224,22 @@ export default function AiChatActivityProgress({
     return null;
 
   const resolveStepTitle = (step: AiChatRetrievalStep): string => {
-    if (step.kind === "thinking") return t("activityStepThinking");
+    if (step.kind === "thinking") {
+      const phaseKey = step.phase ? PHASE_LABEL_KEYS[step.phase] : undefined;
+      return t(phaseKey ?? "activityStepThinking");
+    }
     if (step.kind === "session_context") return t("activityStepSessionContext");
     if (step.kind === "answer") return t("activityStepAnswer");
     const canonicalKey = CANONICAL_TOOL_LABEL_KEYS[step.label.trim()];
     return canonicalKey ? t(canonicalKey) : step.label;
+  };
+
+  const formatSubTool = (toolName: string): string => {
+    const knownKey = SUB_TOOL_LABEL_KEYS[toolName];
+    if (knownKey) return t(knownKey);
+    const canonical = CANONICAL_TOOL_LABEL_KEYS[toolName];
+    if (canonical) return t(canonical);
+    return toolName.replace(/^continuum_/, "").replace(/_/g, " ");
   };
 
   const seconds = Math.floor(
@@ -142,6 +261,9 @@ export default function AiChatActivityProgress({
   const activeRunningStep = isStreaming
     ? [...steps].reverse().find((step) => step.status === "running")
     : undefined;
+  const hasThoughtTrace = steps.some(
+    (step) => typeof step.thought === "string" && step.thought.trim().length > 0,
+  );
 
   const stage = hasContent
     ? t("activityWriting")
@@ -150,7 +272,9 @@ export default function AiChatActivityProgress({
       : activeRunningStep?.kind === "answer"
         ? t("activitySynthesizing")
         : activeRunningStep?.kind === "thinking"
-          ? t("activityPlanning")
+          ? activeRunningStep.phase && activeRunningStep.phase !== "plan"
+            ? `${resolveStepTitle(activeRunningStep)}…`
+            : t("activityPlanning")
           : steps.some((step) => step.kind === "answer")
             ? t("activitySynthesizing")
             : steps.some((step) => step.kind === "tool")
@@ -197,6 +321,11 @@ export default function AiChatActivityProgress({
         {startedAt !== undefined && (
           <span className="text-gray-600 tabular-nums dark:text-gray-300">
             {t("activityElapsed", { seconds })}
+          </span>
+        )}
+        {hasThoughtTrace && (
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+            {t("activityHasReasoningBadge")}
           </span>
         )}
         <ChevronDownIcon
@@ -289,12 +418,69 @@ export default function AiChatActivityProgress({
                             })}
                           </span>
                         )}
-                        {step.count !== undefined && (
-                          <span>
-                            {t("retrievalStepCount", { count: step.count })}
+                        {step.count !== undefined &&
+                          !(stepStatus === "failed" && step.count === 0) &&
+                          !(
+                            step.count === 0 &&
+                            Boolean(step.resultSummary?.trim())
+                          ) && (
+                            <span>
+                              {t("retrievalStepCount", { count: step.count })}
+                            </span>
+                          )}
+                        {step.verificationStatus?.startsWith("verified_") && (
+                          <span className="rounded bg-success-50 px-1.5 py-0.5 text-[11px] font-medium text-success-700 dark:bg-success-500/15 dark:text-success-300">
+                            {t("activityVerifiedFastPass")}
                           </span>
                         )}
                       </p>
+                      {step.retryReason && stepStatus === "failed" && (
+                        <p className="text-xs leading-4 text-error-600 dark:text-error-400">
+                          {t(RETRY_REASON_LABEL_KEYS[step.retryReason])}
+                        </p>
+                      )}
+                      {step.thought && step.thought.trim().length > 0 && (
+                        <StepThoughtBlock
+                          thought={step.thought}
+                          isRunning={stepStatus === "running"}
+                          label={t("activityThoughtLabel")}
+                          expandLabel={t("activityThoughtExpand")}
+                          collapseLabel={t("activityThoughtCollapse")}
+                        />
+                      )}
+                      {((step.subTools && step.subTools.length > 0) ||
+                        (step.refs && step.refs.length > 0)) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {step.subTools?.map((toolName) => (
+                            <span
+                              key={toolName}
+                              className="inline-flex items-center rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
+                            >
+                              {formatSubTool(toolName)}
+                            </span>
+                          ))}
+                          {step.refs?.map((refToken) => (
+                            <span
+                              key={refToken}
+                              className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                            >
+                              {`[${refToken}]`}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {step.resultSummary &&
+                        step.resultSummary.trim().length > 0 && (
+                          <p
+                            data-testid="step-result-summary"
+                            className="mt-1.5 rounded-md bg-gray-100/80 px-2.5 py-1.5 text-xs leading-5 text-gray-700 [overflow-wrap:anywhere] break-words dark:bg-white/[0.05] dark:text-gray-300"
+                          >
+                            <span className="font-semibold text-gray-600 dark:text-gray-300">
+                              {t("activityToolFindingLabel")}
+                            </span>{" "}
+                            <span>{step.resultSummary}</span>
+                          </p>
+                        )}
                     </div>
                   </div>
                 </li>

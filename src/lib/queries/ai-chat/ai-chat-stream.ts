@@ -61,6 +61,14 @@ function parseSseFrameBlock(rawBlock: string): AiChatStreamEvent | null {
         event: "step",
         data: parsed as Extract<AiChatStreamEvent, { event: "step" }>["data"],
       };
+    case "thought":
+      return {
+        event: "thought",
+        data: parsed as Extract<
+          AiChatStreamEvent,
+          { event: "thought" }
+        >["data"],
+      };
     case "delta":
       return {
         event: "delta",

@@ -13,6 +13,14 @@ export const JAVIS_COMMAND_TOPIC = "javis.cmd.v1";
 const MAX_VOICE_PACKET_BYTES = 16_384;
 
 export type JavisVoiceState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
+export type JavisVoiceDetail =
+  | "hearing"
+  | "transcribing"
+  | "thinking"
+  | "querying_project"
+  | "searching_docs"
+  | "synthesizing"
+  | null;
 export type JavisScope = "ROOM" | "PRIVATE";
 
 export type JavisUiKpiMetric = {
@@ -93,6 +101,7 @@ export type JavisProposalCardItem = {
 
 export type JavisVoiceController = {
   voiceState: JavisVoiceState;
+  voiceDetail: JavisVoiceDetail;
   activeSpeakerId: string | null;
   roomTurns: JavisTurnItem[];
   privateTurns: JavisTurnItem[];
@@ -179,6 +188,7 @@ export default function useJavisVoice(
   room: Room | null,
 ): JavisVoiceController {
   const [voiceState, setVoiceState] = useState<JavisVoiceState>("IDLE");
+  const [voiceDetail, setVoiceDetail] = useState<JavisVoiceDetail>(null);
   const [activeSpeakerId, setActiveSpeakerId] = useState<string | null>(null);
   const [roomTurns, setRoomTurns] = useState<JavisTurnItem[]>([]);
   const [privateTurns, setPrivateTurns] = useState<JavisTurnItem[]>([]);
@@ -226,6 +236,20 @@ export default function useJavisVoice(
           st === "SPEAKING"
         ) {
           setVoiceState(st);
+          const rawDetail =
+            typeof packet.detail === "string" ? packet.detail : null;
+          setVoiceDetail(
+            st === "IDLE"
+              ? null
+              : rawDetail === "hearing" ||
+                  rawDetail === "transcribing" ||
+                  rawDetail === "thinking" ||
+                  rawDetail === "querying_project" ||
+                  rawDetail === "searching_docs" ||
+                  rawDetail === "synthesizing"
+                ? rawDetail
+                : null,
+          );
           setActiveSpeakerId(
             typeof packet.activeSpeakerId === "string"
               ? packet.activeSpeakerId
@@ -270,6 +294,10 @@ export default function useJavisVoice(
           typeof packet.toolName === "string"
             ? packet.toolName
             : "execute_code";
+        setVoiceState("THINKING");
+        setVoiceDetail(
+          toolName === "search_context" ? "searching_docs" : "querying_project",
+        );
         setTarget((curr) =>
           upsertTurn(curr, turnId, {
             scope,
@@ -413,11 +441,16 @@ export default function useJavisVoice(
     async (scope: JavisScope, text: string): Promise<boolean> => {
       const trimmed = text.trim();
       if (!trimmed || trimmed.length > 2000) return false;
-      return sendCommand({
+      const sent = await sendCommand({
         type: "javis.cmd.ask",
         scope,
         text: trimmed,
       });
+      if (sent) {
+        setVoiceState("THINKING");
+        setVoiceDetail("thinking");
+      }
+      return sent;
     },
     [sendCommand],
   );
@@ -471,6 +504,7 @@ export default function useJavisVoice(
 
   return {
     voiceState,
+    voiceDetail,
     activeSpeakerId,
     roomTurns,
     privateTurns,

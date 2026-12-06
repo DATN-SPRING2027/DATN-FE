@@ -66,7 +66,25 @@ export default function MeetingSidePanel({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
-  const [privateMode, setPrivateMode] = useState(false);
+  const ownedPendingProposal =
+    javisVoice?.pendingProposal?.status === "pending" &&
+    localIdentity === `user:${javisVoice.pendingProposal.actorId}`
+      ? javisVoice.pendingProposal
+      : null;
+  const targetProposalKey =
+    panel === "javis" && ownedPendingProposal
+      ? ownedPendingProposal.proposalId
+      : null;
+  const [privateMode, setPrivateMode] = useState(
+    () => ownedPendingProposal?.scope === "PRIVATE",
+  );
+  const [syncedProposalId, setSyncedProposalId] = useState<string | null>(
+    targetProposalKey,
+  );
+  if (targetProposalKey && targetProposalKey !== syncedProposalId) {
+    setSyncedProposalId(targetProposalKey);
+    setPrivateMode(ownedPendingProposal?.scope === "PRIVATE");
+  }
   const [javisDraft, setJavisDraft] = useState("");
   const [javisSending, setJavisSending] = useState(false);
   const [javisSendFailed, setJavisSendFailed] = useState(false);
@@ -115,6 +133,18 @@ export default function MeetingSidePanel({
       case "LISTENING":
         return t("javisStatusListening");
       case "THINKING":
+        if (javisVoice.voiceDetail === "transcribing") {
+          return t("javisStatusTranscribing");
+        }
+        if (javisVoice.voiceDetail === "querying_project") {
+          return t("javisToolExecuteCode");
+        }
+        if (javisVoice.voiceDetail === "searching_docs") {
+          return t("javisToolSearchDocs");
+        }
+        if (javisVoice.voiceDetail === "synthesizing") {
+          return t("javisStatusSynthesizing");
+        }
         return t("javisStatusThinking");
       case "SPEAKING":
         return t("javisStatusSpeaking");
@@ -397,18 +427,23 @@ export default function MeetingSidePanel({
                   role="status"
                   className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-200"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`size-2 rounded-full ${
-                      javisVoice?.voiceState === "SPEAKING" ||
-                      javisVoice?.voiceState === "LISTENING"
-                        ? "bg-success-500 dark:bg-success-400"
-                        : javisVoice?.voiceState === "THINKING"
-                          ? "bg-warning-500 dark:bg-warning-400"
-                          : "bg-gray-400 dark:bg-gray-500"
-                    }`}
-                  />
-                  {voiceStateLabel()}
+                  {javisVoice?.voiceState === "THINKING" ? (
+                    <span
+                      aria-hidden="true"
+                      className="size-3 shrink-0 rounded-full border-2 border-brand-500/30 border-t-brand-500 animate-spin dark:border-brand-400/30 dark:border-t-brand-400"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className={`size-2 shrink-0 rounded-full ${
+                        javisVoice?.voiceState === "SPEAKING" ||
+                        javisVoice?.voiceState === "LISTENING"
+                          ? "bg-success-500 animate-pulse dark:bg-success-400"
+                          : "bg-success-500/80 dark:bg-success-400/80"
+                      }`}
+                    />
+                  )}
+                  <span className="truncate">{voiceStateLabel()}</span>
                 </span>
                 <div className="flex items-center gap-2">
                   {javisVoice?.voiceState === "SPEAKING" && !privateMode && (
@@ -486,6 +521,22 @@ export default function MeetingSidePanel({
                   />
                 ))}
 
+                {javisVoice?.voiceState === "THINKING" &&
+                  (!visibleTurns.length ||
+                    Boolean(visibleTurns[visibleTurns.length - 1]?.output)) && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-center gap-2.5 rounded-xl border border-brand-200/80 bg-brand-50/60 px-3.5 py-2.5 text-xs font-medium text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 rounded-full border-2 border-brand-500/30 border-t-brand-500 animate-spin dark:border-brand-300/30 dark:border-t-brand-300"
+                      />
+                      <span className="truncate">{voiceStateLabel()}</span>
+                    </div>
+                  )}
+
                 {activeProposal && javisVoice && (
                   <JavisDraftCard
                     key={activeProposal.proposalId}
@@ -528,6 +579,16 @@ export default function MeetingSidePanel({
                     maxLength={2000}
                     value={javisDraft}
                     onChange={(event) => setJavisDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
                     disabled={!connected || javisSending}
                     placeholder={t(
                       privateMode
