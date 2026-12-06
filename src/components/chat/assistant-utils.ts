@@ -64,8 +64,8 @@ const VALID_FAILURE_CODES = new Set<ChatAssistantFailureCode>([
 
 const ASSISTANT_MENTION_TOKEN_RE = /(?:^|\s)@continuumAI(?=$|[\s.,!?;:)\]])/u;
 const ASSISTANT_MENTION_STRIP_RE = /(?:^|\s)@continuumAI(?=$|[\s.,!?;:)\]])/gu;
-const TRAILING_PREPOSITION_RE =
-  /(?:^|\s)(?:cua|cho|ve|voi|tu|boi|theo|cung|gap|den|tai|of|for|about|with|from|by|to|on|regarding|re)$/u;
+const TRAILING_SUBJECT_LINK_RE =
+  /(?:^|\s)(?:cua|cho|ve|voi|tu|boi|theo|cung|gap|den|tai|of|for|about|with|from|by|to|on|regarding|re)(?:\s+(?:anh|chi|em|ban|ong|ba|co|chu|bac|thay))?(?:\s*:)?$/u;
 const QUERY_CODE_TOKEN_RE = /\b[a-z]{2,12}[-_]\d{1,8}\b/i;
 const RECAP_INTENT_PHRASE_RE =
   /\b(?:tom tat|tong hop|summary|summarize|recap|overview|chot|thong nhat|thao luan|trao doi|ban gi|noi gi|dang ban|key points|action items|what happened|what did|catch up)\b/;
@@ -261,7 +261,7 @@ const RECAP_NON_TOPIC_TOKENS = new Set([
 
 function isGeneralRecapPrefix(prefix: string): boolean {
   const folded = foldSearchText(prefix).trim();
-  if (!folded || TRAILING_PREPOSITION_RE.test(folded)) {
+  if (!folded || TRAILING_SUBJECT_LINK_RE.test(folded)) {
     return false;
   }
   if (QUERY_CODE_TOKEN_RE.test(folded)) {
@@ -341,7 +341,7 @@ export function extractAssistantMentionQuery(
   }
 
   // Strip trailing picked mentions when they follow a finished sentence (?, !, ., ;)
-  // or trail a general recap prompt without a preposition linking them as the subject/object.
+  // or trail a general recap prompt without a phrase linking them to the question.
   if (/[?!.;]$/u.test(working) || isGeneralRecapPrefix(working)) {
     return working;
   }

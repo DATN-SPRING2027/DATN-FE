@@ -618,6 +618,16 @@ describe("resolveFreshDmAssistantCapability", () => {
 });
 
 describe("extractAssistantMentionQuery with picked member mentions (PR-178-P2)", () => {
+  it.each([
+    "Tóm tắt tin nhắn của anh @Minh Hoang",
+    "Tổng hợp nội dung trao đổi với bạn @Minh Hoang",
+    "Tóm tắt tin nhắn của chị: @Minh Hoang",
+  ])("keeps the member referenced by %s", (question) => {
+    expect(
+      extractAssistantMentionQuery(`@continuumAI ${question}`, ["Minh Hoang"]),
+    ).toBe(question);
+  });
+
   it("strips trailing picked notification mentions from recap queries while preserving subject mentions and manually typed text", () => {
     expect(
       extractAssistantMentionQuery(
