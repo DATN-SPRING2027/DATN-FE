@@ -26,6 +26,7 @@
   background: var(--surface);
   color: var(--color-white);
   font-family: ScotchInter, Arial, Helvetica, sans-serif;
+  font-size-adjust: from-font;
   overflow: clip;
   -webkit-font-smoothing: antialiased;
   padding-top: 3.75rem;
@@ -443,8 +444,6 @@
   top: 20.75rem;
   width: 40.8125rem;
   pointer-events: none;
-  transform-gpu: translate3d(0, 0, 0);
-  will-change: transform;
 }
 .heroDecorations > img:last-child,
 .heroDecRight {
@@ -453,8 +452,6 @@
   top: 13.75rem;
   width: 47.4375rem;
   pointer-events: none;
-  transform-gpu: translate3d(0, 0, 0);
-  will-change: transform;
 }
 .heroDecImg {
   width: 100%;
@@ -798,6 +795,8 @@
 }
 .integration {
   padding-bottom: 8rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 560px;
 }
 .integrationCard {
   display: flex;
@@ -925,6 +924,8 @@
 }
 .payments {
   padding-bottom: 10.25rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 820px;
 }
 .centerHeading {
   text-align: center;
@@ -1007,6 +1008,8 @@
   isolation: isolate;
   padding-bottom: 10.25rem;
   overflow: clip;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 1500px;
 }
 .oldWay {
   position: relative;
@@ -1078,8 +1081,6 @@
 .decorationCard {
   position: absolute;
   pointer-events: none;
-  transform-gpu: translate3d(0, 0, 0);
-  will-change: transform;
 }
 .decorationImg {
   width: 100%;
@@ -1140,7 +1141,6 @@
   height: auto;
   max-width: 40%;
   width: 15.625rem;
-  will-change: transform;
 }
 .mobileArtCard0 {
   inset-inline-start: 0;
@@ -1176,7 +1176,6 @@
 }
 .newArtWrapper {
   flex-shrink: 0;
-  will-change: transform, opacity;
 }
 .newArtFloating {
   animation: scotchNewArtFloat 6.8s ease-in-out infinite alternate;
@@ -1226,6 +1225,8 @@
 }
 .stories {
   padding-bottom: 10.25rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 700px;
 }
 .storiesHeading {
   border-top: 1px solid var(--line);
@@ -1414,6 +1415,8 @@
 }
 .closing {
   padding-top: 2rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 520px;
 }
 .closingCard {
   border-radius: 0.4rem;
@@ -1425,7 +1428,6 @@
 .closingArt {
   width: 51%;
   flex-shrink: 0;
-  will-change: transform;
 }
 .closingArtFloating {
   animation: scotchClosingFloat 6.5s ease-in-out infinite alternate;
@@ -1471,6 +1473,8 @@
   padding-top: 4.75rem;
   padding-bottom: 6.25rem;
   min-height: 28rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 460px;
 }
 .footerTop {
   display: flex;

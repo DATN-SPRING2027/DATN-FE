@@ -6,6 +6,8 @@ interface ReferenceImageProps {
   height: number;
   className?: string;
   priority?: boolean;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
   alt?: string;
   sizes?: string;
 }

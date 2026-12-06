@@ -66,8 +66,11 @@ export default function SidebarAccountFooter({
       >
         <Link
           href="/profile"
+          prefetch={false}
           aria-label={t("profile", { name })}
           title={!isExpandedView ? name : undefined}
+          onMouseEnter={() => router.prefetch?.("/profile")}
+          onFocus={() => router.prefetch?.("/profile")}
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2 rounded-[5px] focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none",
             !isExpandedView && "flex-none",

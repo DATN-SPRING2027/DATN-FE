@@ -41,7 +41,11 @@ const nextConfig: NextConfig = {
     });
     return config;
   },
+  experimental: {
+    optimizePackageImports: ["motion", "gsap", "@tanstack/react-query"],
+  },
   images: {
+    formats: ["image/avif", "image/webp"],
     localPatterns: [
       {
         pathname: "/**",

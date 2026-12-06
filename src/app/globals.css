@@ -308,6 +308,7 @@
 
   body {
     @apply relative z-1 bg-gray-50 font-outfit font-normal;
+    font-size-adjust: from-font;
   }
 }
 
@@ -2130,5 +2131,17 @@ html.dark[data-keyboard-navigation="true"] :is(input, textarea, select):focus-vi
 
   .cu-ai-wave-dot {
     opacity: 0.85;
+  }
+}
+
+/* Isolate offscreen board card rendering and style/layout recalculations */
+.continuum-board-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+
+@supports not (content-visibility: auto) {
+  .continuum-board-card {
+    contain: layout style paint;
   }
 }
