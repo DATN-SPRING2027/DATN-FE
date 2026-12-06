@@ -83,6 +83,18 @@ export type AiChatSessionCitation = Readonly<{
 
 export type AiChatStepStatus = "running" | "completed" | "failed";
 
+export type AiChatCognitivePhase =
+  | "plan"
+  | "drill_down"
+  | "pivot_plane"
+  | "replan_error";
+
+export type AiChatRetryReason =
+  | "invalid_argument"
+  | "runtime_error"
+  | "syntax_error"
+  | "timeout";
+
 export type AiChatRetrievalStep = Readonly<{
   id?: string;
   status?: AiChatStepStatus;
@@ -91,6 +103,13 @@ export type AiChatRetrievalStep = Readonly<{
   durationMs: number;
   count?: number;
   mode?: string;
+  phase?: AiChatCognitivePhase;
+  subTools?: readonly string[];
+  refs?: readonly string[];
+  retryReason?: AiChatRetryReason;
+  verificationStatus?: string;
+  thought?: string;
+  resultSummary?: string;
 }>;
 
 export type AiChatMessage = Readonly<{
@@ -144,9 +163,15 @@ export type AiChatFailedEventData = Readonly<{
   regeneratedFromMessageId?: string;
 }>;
 
+export type AiChatThoughtEventData = Readonly<{
+  stepId: string;
+  text: string;
+}>;
+
 export type AiChatStreamEvent =
   | Readonly<{ event: "started"; data: AiChatStartedEventData }>
   | Readonly<{ event: "step"; data: AiChatRetrievalStep }>
+  | Readonly<{ event: "thought"; data: AiChatThoughtEventData }>
   | Readonly<{ event: "delta"; data: AiChatDeltaEventData }>
   | Readonly<{ event: "completed"; data: AiChatCompletedEventData }>
   | Readonly<{ event: "failed"; data: AiChatFailedEventData }>;

@@ -111,6 +111,44 @@ export function upsertRetrievalStep(
     ...previous,
     ...incoming,
     label: incoming.label || previous.label,
+    phase: incoming.phase ?? previous.phase,
+    subTools: incoming.subTools ?? previous.subTools,
+    refs: incoming.refs ?? previous.refs,
+    retryReason: incoming.retryReason ?? previous.retryReason,
+    verificationStatus:
+      incoming.verificationStatus ?? previous.verificationStatus,
+    thought: incoming.thought ?? previous.thought,
+    resultSummary: incoming.resultSummary ?? previous.resultSummary,
+  };
+  return next;
+}
+
+export function appendStepThought(
+  steps: readonly AiChatRetrievalStep[],
+  stepId: string,
+  text: string,
+): AiChatRetrievalStep[] {
+  if (!text) return [...steps];
+  const index = steps.findIndex((item) => item.id === stepId);
+  if (index === -1) {
+    return [
+      ...steps,
+      {
+        id: stepId,
+        status: "running",
+        kind: "thinking",
+        label: "Reasoning",
+        durationMs: 0,
+        thought: text.slice(0, 16000),
+      },
+    ];
+  }
+  const next = [...steps];
+  const previous = next[index]!;
+  const combined = `${previous.thought ?? ""}${text}`.slice(0, 16000);
+  next[index] = {
+    ...previous,
+    thought: combined,
   };
   return next;
 }
@@ -1200,6 +1238,24 @@ function AiChatWorkspaceContent() {
                 return;
               }
 
+              if (event.event === "thought") {
+                collectedSteps = appendStepThought(
+                  collectedSteps,
+                  event.data.stepId,
+                  event.data.text,
+                );
+                const snapshot = collectedSteps;
+                updateLocalTurn(
+                  targetThreadId,
+                  activeAssistantTurnId,
+                  (turn) => ({
+                    ...turn,
+                    retrievalSteps: snapshot,
+                  }),
+                );
+                return;
+              }
+
               if (event.event === "delta") {
                 enqueueDelta(event.data.text);
                 return;
@@ -1535,6 +1591,20 @@ function AiChatWorkspaceContent() {
 
             if (event.event === "step") {
               collectedSteps = upsertRetrievalStep(collectedSteps, event.data);
+              const snapshot = collectedSteps;
+              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
+                ...turn,
+                retrievalSteps: snapshot,
+              }));
+              return;
+            }
+
+            if (event.event === "thought") {
+              collectedSteps = appendStepThought(
+                collectedSteps,
+                event.data.stepId,
+                event.data.text,
+              );
               const snapshot = collectedSteps;
               updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
                 ...turn,

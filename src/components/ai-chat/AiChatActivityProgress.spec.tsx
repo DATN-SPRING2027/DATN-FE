@@ -281,4 +281,133 @@ describe("AI Chat activity progress", () => {
       "Đang tổng hợp câu trả lời và đối chiếu trích dẫn…",
     );
   });
+
+  it("renders cognitive phases, localized execute_code sub-tool pills, refs, and retry diagnostics without leaking thinking text", () => {
+    render(
+      ui({
+        ...defaults,
+        isStreaming: false,
+        defaultExpanded: true,
+        steps: [
+          {
+            id: "model-turn-1",
+            status: "completed",
+            kind: "thinking",
+            label: "PRIVATE_REASONING_SHOULD_HIDE",
+            phase: "plan",
+            subTools: ["continuum_get_task"],
+            durationMs: 420,
+          },
+          {
+            id: "tc-1",
+            status: "failed",
+            kind: "tool",
+            label: "Thực thi truy vấn vận hành",
+            retryReason: "invalid_argument",
+            count: 0,
+            durationMs: 120,
+          },
+          {
+            id: "model-turn-2",
+            status: "completed",
+            kind: "thinking",
+            label: "PRIVATE_REASONING_2",
+            phase: "replan_error",
+            subTools: ["continuum_list_tasks", "continuum_list_project_members"],
+            durationMs: 650,
+          },
+          {
+            id: "tc-2",
+            status: "completed",
+            kind: "tool",
+            label: "Thực thi truy vấn vận hành",
+            count: 2,
+            subTools: ["continuum_list_tasks", "continuum_list_project_members"],
+            refs: ["R1", "R2"],
+            durationMs: 310,
+          },
+          {
+            id: "model-turn-3",
+            status: "completed",
+            kind: "answer",
+            label: "Answer Synthesis",
+            count: 2,
+            verificationStatus: "verified_operational_fast_pass",
+            durationMs: 900,
+          },
+        ],
+      }),
+    );
+
+    expect(
+      screen.queryByText("PRIVATE_REASONING_SHOULD_HIDE"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Adjusting strategy after query error")).toBeVisible();
+    expect(
+      screen.getByText("Invalid ID/argument — resolving exact ID"),
+    ).toBeVisible();
+    expect(screen.getAllByText("Query live project workspace").length).toBe(2);
+    expect(screen.getAllByText("Tasks").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Members").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("[R1]")).toBeVisible();
+    expect(screen.getByText("[R2]")).toBeVisible();
+    expect(screen.getByText("Deterministic check verified")).toBeVisible();
+  });
+
+  it("renders real streamed/persisted AI reasoning and tool result summaries while keeping raw thinking labels hidden", () => {
+    const longThought =
+      "Câu hỏi yêu cầu biết dự án này đang làm gì, nên ưu tiên kiểm tra thông tin tổng quan dự án và tài liệu trước thay vì nhảy ngay sang danh sách task. " +
+      "Chi tiết kiểm tra thêm ".repeat(28);
+    render(
+      ui(
+        {
+          ...defaults,
+          isStreaming: false,
+          defaultExpanded: true,
+          steps: [
+            {
+              id: "model-turn-1",
+              status: "completed",
+              kind: "thinking",
+              label: "PRIVATE_RAW_LABEL_HIDDEN",
+              phase: "plan",
+              thought: longThought,
+              durationMs: 850,
+            },
+            {
+              id: "tc-1",
+              status: "completed",
+              kind: "tool",
+              label: "Thực thi truy vấn vận hành",
+              count: 0,
+              subTools: ["continuum_get_project", "continuum_list_documents"],
+              resultSummary: "project: Đồ án tốt nghiệp – Kỳ 8 · docs (4)",
+              durationMs: 240,
+            },
+          ],
+        },
+        "vi",
+      ),
+    );
+
+    expect(
+      screen.queryByText("PRIVATE_RAW_LABEL_HIDDEN"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Có nhật ký tư duy")).toBeVisible();
+    expect(screen.getByTestId("step-thought-block")).toHaveTextContent(
+      "Câu hỏi yêu cầu biết dự án này đang làm gì",
+    );
+    const expandBtn = screen.getByRole("button", {
+      name: "Xem toàn bộ suy luận",
+    });
+    expect(expandBtn).toBeVisible();
+    fireEvent.click(expandBtn);
+    expect(
+      screen.getByRole("button", { name: "Thu gọn" }),
+    ).toBeVisible();
+    expect(screen.getByTestId("step-result-summary")).toHaveTextContent(
+      "Thu được: project: Đồ án tốt nghiệp – Kỳ 8 · docs (4)",
+    );
+    expect(screen.queryByText("0 mục")).not.toBeInTheDocument();
+  });
 });
