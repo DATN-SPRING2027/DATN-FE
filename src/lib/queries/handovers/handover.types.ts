@@ -366,6 +366,7 @@ export interface TransferListDto {
 export interface AnswerSectionDto {
   text: string;
   citations: CitationDto[];
+  groundedInPackageContext?: boolean;
 }
 
 export type HandoverAiWarning = "AI_EVIDENCE_INCOMPLETE";
@@ -451,10 +452,16 @@ export interface AcceptRequestDto {
   revisionId: string;
 }
 
+export interface HandoverQuestionTurnDto {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface QuestionRequestDto {
   revisionId: string;
   assignmentVersion: number;
   question: string;
+  history?: HandoverQuestionTurnDto[];
 }
 
 export interface AcknowledgeRequestDto {
