@@ -403,6 +403,85 @@ describe("protected dashboard layout", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/signin"));
   });
 
+  it("redirects immediately to /signin when session recovery fails with 403 AUTH_CSRF_INVALID", async () => {
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: undefined,
+      error: new ApiError(
+        403,
+        "AUTH_CSRF_INVALID",
+        "CSRF validation failed.",
+        undefined,
+        true,
+      ),
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as never);
+
+    render(
+      <AdminLayout>
+        <div>Protected content</div>
+      </AdminLayout>,
+    );
+
+    expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+    expect(screen.queryByText("sessionUnavailable")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("redirectingToSignIn");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/signin"));
+  });
+
+  it("hides stale dashboard data and redirects when recovery fails with 403 AUTH_CSRF_INVALID", async () => {
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: { id: "stale-user" },
+      error: new ApiError(
+        403,
+        "AUTH_CSRF_INVALID",
+        "CSRF validation failed.",
+        undefined,
+        true,
+      ),
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as never);
+
+    render(
+      <AdminLayout>
+        <div>Protected content</div>
+      </AdminLayout>,
+    );
+
+    expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/signin"));
+  });
+
+  it("keeps the retry panel without redirecting when session recovery fails transiently with 503", () => {
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: undefined,
+      error: new ApiError(
+        503,
+        "SESSION_RECOVERY_FAILED",
+        "Service unavailable",
+        undefined,
+        true,
+      ),
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as never);
+
+    render(
+      <AdminLayout>
+        <div>Protected content</div>
+      </AdminLayout>,
+    );
+
+    expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+    expect(screen.getByText("sessionUnavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tryAgain" })).toBeEnabled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("routes an authenticated Account without membership to onboarding", async () => {
     vi.mocked(useCurrentUserQuery).mockReturnValue({
       data: {
