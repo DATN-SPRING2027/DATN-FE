@@ -7,17 +7,7 @@ import type {
   HandoverParticipantView,
   HandoverSummaryDto,
 } from "@/lib/queries/handovers/handover.types";
-import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
-import {
-  AlertIcon,
-  CheckCircleIcon,
-  CheckLineIcon,
-  InfoIcon,
-  PencilIcon,
-  ShieldCheckIcon,
-  SlidersIcon,
-} from "@/icons";
 import { resolveMemberName } from "./handover-ui.utils";
 import { ParticipantPeopleFlowStrip } from "./handover-participant-shared";
 
@@ -35,6 +25,7 @@ export default function DepartingHandoverHeader({
   totalTasks,
   notesReadyCount,
   openQuestions,
+  readinessPct,
   firstMissingNoteTask,
   onOpenFirstMissingNote,
 }: {
@@ -49,6 +40,7 @@ export default function DepartingHandoverHeader({
   totalTasks: number;
   notesReadyCount: number;
   openQuestions: number;
+  readinessPct: number;
   firstMissingNoteTask: ParticipantTask | null;
   onOpenFirstMissingNote: (task: ParticipantTask) => void;
 }) {
@@ -69,96 +61,36 @@ export default function DepartingHandoverHeader({
   const isCompleted = handover.status === "COMPLETED";
   const isCancelled = handover.status === "CANCELLED";
 
-  // Contextual next-step guidance banner so Role A understands status & action in 1 second
-  type CalloutTone = "warning" | "success" | "info" | "neutral";
-  let calloutTone: CalloutTone = "info";
-  let calloutTitle = "";
-  let calloutDesc = "";
+  // Concise 1-line status summary (replaces heavy colored callout box)
+  let statusSummary = "";
   let showFirstNoteCta = false;
 
   if (isCancelled) {
-    calloutTone = "neutral";
-    calloutTitle = t("nextActionCancelledTitle");
-    calloutDesc = t("nextActionCancelledDesc");
+    statusSummary = t("nextActionCancelledTitle");
   } else if (isCompleted) {
-    calloutTone = "success";
-    calloutTitle = t("nextActionCompletedTitle");
-    calloutDesc = t("nextActionCompletedDesc");
+    statusSummary = t("nextActionCompletedTitle");
   } else if (missingNotesCount > 0) {
-    calloutTone = "warning";
-    calloutTitle = t("nextActionMissingNotesTitle", {
+    statusSummary = t("nextActionMissingNotesTitle", {
       count: String(missingNotesCount),
-    });
-    calloutDesc = t("nextActionMissingNotesDesc", {
-      successor: successorName,
     });
     showFirstNoteCta = Boolean(firstMissingNoteTask);
   } else if (openQuestions > 0) {
-    calloutTone = "warning";
-    calloutTitle = t("nextActionQuestionsTitle", {
+    statusSummary = t("nextActionQuestionsTitle", {
       count: String(openQuestions),
     });
-    calloutDesc = t("nextActionQuestionsDesc", {
-      successor: successorName,
-    });
   } else if (published && view.packageAccepted) {
-    calloutTone = "success";
-    calloutTitle = t("nextActionWaitingCompleteTitle", {
+    statusSummary = t("nextActionWaitingCompleteTitle", {
       successor: successorName,
-    });
-    calloutDesc = t("nextActionWaitingCompleteDesc", {
-      coordinator: coordinatorName,
     });
   } else if (published) {
-    calloutTone = "info";
-    calloutTitle = t("nextActionWaitingSuccessorTitle", {
+    statusSummary = t("nextActionWaitingSuccessorTitle", {
       successor: successorName,
     });
-    calloutDesc = t("nextActionWaitingSuccessorDesc");
   } else {
-    calloutTone = "info";
-    calloutTitle = t("nextActionWaitingPublishTitle", {
+    statusSummary = t("nextActionWaitingPublishTitle", {
       coordinator: coordinatorName,
     });
-    calloutDesc = t("nextActionWaitingPublishDesc", {
-      successor: successorName,
-    });
   }
-
-  const calloutStyleMap: Record<
-    CalloutTone,
-    { box: string; iconWrap: string; title: string; desc: string }
-  > = {
-    warning: {
-      box: "border-warning-200/90 bg-warning-50/70 dark:border-warning-500/30 dark:bg-warning-500/10",
-      iconWrap:
-        "bg-warning-100 text-warning-700 dark:bg-warning-500/20 dark:text-warning-300",
-      title: "text-warning-900 dark:text-warning-200",
-      desc: "text-warning-800/90 dark:text-warning-300/90",
-    },
-    success: {
-      box: "border-success-200/90 bg-success-50/70 dark:border-success-500/30 dark:bg-success-500/10",
-      iconWrap:
-        "bg-success-100 text-success-700 dark:bg-success-500/20 dark:text-success-300",
-      title: "text-success-900 dark:text-success-200",
-      desc: "text-success-800/90 dark:text-success-300/90",
-    },
-    info: {
-      box: "border-brand-200/80 bg-brand-50/60 dark:border-brand-500/30 dark:bg-brand-500/10",
-      iconWrap:
-        "bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300",
-      title: "text-brand-900 dark:text-brand-200",
-      desc: "text-gray-700 dark:text-gray-300",
-    },
-    neutral: {
-      box: "border-gray-200 bg-gray-50/80 dark:border-gray-800 dark:bg-gray-800/50",
-      iconWrap:
-        "bg-gray-200/80 text-gray-700 dark:bg-gray-700 dark:text-gray-300",
-      title: "text-gray-900 dark:text-white",
-      desc: "text-gray-600 dark:text-gray-400",
-    },
-  };
-  const calloutStyles = calloutStyleMap[calloutTone];
 
   // 3-Step Departing Journey Progress
   const step1Done =
@@ -210,59 +142,130 @@ export default function DepartingHandoverHeader({
     },
   ];
 
+  const topAccentClass = isCompleted
+    ? "from-success-500 via-success-400/70 to-transparent"
+    : isCancelled
+      ? "from-error-500 via-error-400/60 to-transparent"
+      : missingNotesCount > 0 || openQuestions > 0
+        ? "from-warning-500 via-warning-400/60 to-transparent"
+        : "from-brand-500 via-brand-400/70 to-transparent";
+
+  const statusDotClass = isCompleted
+    ? "bg-success-500"
+    : isCancelled
+      ? "bg-error-500"
+      : published
+        ? "bg-brand-500"
+        : "bg-warning-500";
+
+  const statusPillClass = isCompleted
+    ? "border-success-200/90 bg-success-50/70 text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300"
+    : isCancelled
+      ? "border-error-200/90 bg-error-50/70 text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+      : published
+        ? "border-brand-200/90 bg-brand-50/70 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300"
+        : "border-warning-200/90 bg-warning-50/70 text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300";
+
+  const statusLabel = isCompleted
+    ? t("statusCompleted")
+    : isCancelled
+      ? t("statusCancelled")
+      : published
+        ? t("statusPublished")
+        : t("statusPreparing");
+
   return (
-    <header className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
-      {/* Row 1: Identity badges + Title + Optional Manage Link */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-1.5">
+    <header className="relative min-w-0 overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+      {/* Precision 2px top status accent hairline */}
+      <div
+        aria-hidden="true"
+        className={`h-[2px] w-full bg-gradient-to-r ${topAccentClass}`}
+      />
+
+      {/* Row 1: Technical Identity + Readiness Readout + Single CTA */}
+      <div className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge color="primary" size="sm">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-gray-500 dark:text-gray-400">
               {t("views.DEPARTING")}
-            </Badge>
-            <Badge
-              color={
-                isCompleted
-                  ? "success"
-                  : isCancelled
-                    ? "error"
-                    : published
-                      ? "info"
-                      : "warning"
-              }
-              size="sm"
+            </span>
+            <span
+              aria-hidden="true"
+              className="font-mono text-xs text-gray-300 dark:text-gray-700"
             >
-              {isCompleted
-                ? t("statusCompleted")
-                : isCancelled
-                  ? t("statusCancelled")
-                  : published
-                    ? t("statusPublished")
-                    : t("statusPreparing")}
-            </Badge>
+              /
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusPillClass}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${statusDotClass}`}
+              />
+              <span>{statusLabel}</span>
+            </span>
+            {!isCancelled && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-gray-200/90 bg-gray-50 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                <span>{t("readinessTitle")}:</span>
+                <span
+                  className={
+                    readinessPct === 100
+                      ? "font-semibold text-success-700 dark:text-success-400"
+                      : "font-semibold text-brand-700 dark:text-brand-300"
+                  }
+                >
+                  {readinessPct}%
+                </span>
+              </span>
+            )}
             {handover.overdue && handover.status === "OPEN" && (
-              <Badge color="error" size="sm">
-                {t("overdueBadge")}
-              </Badge>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-error-200 bg-error-50 px-2.5 py-0.5 text-[11px] font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-error-500"
+                />
+                <span>{t("overdueBadge")}</span>
+              </span>
             )}
           </div>
 
-          <h1 className="text-xl font-semibold tracking-tight text-gray-900 [overflow-wrap:anywhere] sm:text-2xl dark:text-white">
+          <h1 className="mt-2.5 text-xl font-semibold tracking-tight text-gray-950 [overflow-wrap:anywhere] sm:text-2xl dark:text-white">
             {handover.title}
           </h1>
+
+          <p
+            role="status"
+            className="mt-1.5 text-sm text-gray-500 dark:text-gray-400"
+          >
+            {statusSummary}
+          </p>
         </div>
 
-        {canManage && (
-          <Link
-            href={manageHref}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700/70"
-          >
-            <SlidersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t("manage")}</span>
-          </Link>
+        {(showFirstNoteCta || canManage) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {showFirstNoteCta && firstMissingNoteTask && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => onOpenFirstMissingNote(firstMissingNoteTask)}
+              >
+                {t("nextActionOpenFirstNoteCta")}
+              </Button>
+            )}
+            {canManage && (
+              <Link
+                href={manageHref}
+                className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700/70"
+              >
+                {t("manage")}
+              </Link>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Row 2: People Flow (A -> B | D) + Target Deadline */}
+      {/* Row 2: 4-Column Hairline Metadata Strip */}
       <ParticipantPeopleFlowStrip
         handover={handover}
         membersById={membersById}
@@ -270,98 +273,53 @@ export default function DepartingHandoverHeader({
         localeCode={localeCode}
       />
 
-      {/* Row 3: Contextual Next-Step Status Callout */}
-      <div
-        role="status"
-        className={`mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between ${calloutStyles.box}`}
+      {/* Row 3: Sleek Numbered 3-Step Tech Rail */}
+      <nav
+        aria-label={t("departingStepperAria")}
+        className="border-t border-gray-100 bg-gray-50/50 px-5 py-4 sm:px-6 dark:border-gray-800/80 dark:bg-gray-950/35"
       >
-        <div className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden="true"
-            className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${calloutStyles.iconWrap}`}
-          >
-            {calloutTone === "warning" ? (
-              <AlertIcon className="size-4" />
-            ) : calloutTone === "success" ? (
-              <CheckCircleIcon className="size-4" />
-            ) : calloutTone === "info" ? (
-              <ShieldCheckIcon className="size-4" />
-            ) : (
-              <InfoIcon className="size-4" />
-            )}
-          </span>
-          <div className="min-w-0 space-y-0.5">
-            <p className={`text-sm font-semibold ${calloutStyles.title}`}>
-              {calloutTitle}
-            </p>
-            <p className={`text-xs leading-5 ${calloutStyles.desc}`}>
-              {calloutDesc}
-            </p>
-          </div>
-        </div>
-
-        {showFirstNoteCta && firstMissingNoteTask && (
-          <div className="shrink-0">
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              startIcon={<PencilIcon className="size-3.5" />}
-              onClick={() => onOpenFirstMissingNote(firstMissingNoteTask)}
-            >
-              {t("nextActionOpenFirstNoteCta")}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Row 4: 3-Step Visual Journey Tracker */}
-      <nav aria-label={t("departingStepperAria")} className="mt-4">
-        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <ol className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {steps.map((step) => (
             <li
               key={step.number}
               aria-current={step.active ? "step" : undefined}
-              className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 ${
-                step.active
-                  ? "border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/15"
-                  : step.done
-                    ? "border-success-200/80 bg-success-50/40 dark:border-success-500/25 dark:bg-success-500/10"
-                    : "border-gray-200/80 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-800/40"
-              }`}
+              className="min-w-0"
             >
-              <span
+              <div
                 aria-hidden="true"
-                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                className={`h-[2px] w-full rounded-full transition-colors ${
                   step.done
-                    ? "bg-success-600 text-white dark:bg-success-500"
+                    ? "bg-success-500"
                     : step.active
-                      ? "bg-brand-600 text-white dark:bg-brand-500"
-                      : "bg-white text-gray-500 ring-1 ring-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700"
+                      ? "bg-brand-500"
+                      : "bg-gray-200 dark:bg-gray-800"
                 }`}
-              >
-                {step.done ? (
-                  <CheckLineIcon className="size-3.5" />
-                ) : (
-                  step.number
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-xs leading-snug font-semibold ${
-                    step.active
-                      ? "text-brand-800 dark:text-brand-200"
-                      : step.done
-                        ? "text-gray-900 dark:text-white"
-                        : "text-gray-700 dark:text-gray-300"
+              />
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span
+                  className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
+                    step.done
+                      ? "text-success-600 dark:text-success-400"
+                      : step.active
+                        ? "text-brand-600 dark:text-brand-400"
+                        : "text-gray-400 dark:text-gray-500"
                   }`}
                 >
-                  {step.title}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-tight tabular-nums text-gray-500 dark:text-gray-400">
-                  {step.desc}
-                </p>
+                  0{step.number}
+                </span>
+                <span
+                  className={`truncate text-xs font-semibold ${
+                    step.done || step.active
+                      ? "text-gray-900 dark:text-gray-100"
+                      : "text-gray-500 dark:text-gray-400"
+                  }`}
+                >
+                  {step.title.replace(/^\d+\.\s*/, "")}
+                </span>
               </div>
+              <p className="mt-0.5 ps-6 truncate font-mono text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                {step.desc}
+              </p>
             </li>
           ))}
         </ol>
