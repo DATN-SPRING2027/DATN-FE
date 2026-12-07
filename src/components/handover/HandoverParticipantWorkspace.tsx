@@ -118,8 +118,7 @@ export default function HandoverParticipantWorkspace({
   } | null>(null);
 
   const isSuccessor = view.role === "SUCCESSOR";
-  const showQaPanel =
-    isSuccessor && published && handover.status !== "CANCELLED";
+  const showQaPanel = published && handover.status !== "CANCELLED";
   const canViewFollowUps = capabilities.includes("FOLLOW_UP");
   const emptyMembersMap = useMemo(
     () => new Map<string, ProjectMembership>(),
@@ -370,6 +369,7 @@ export default function HandoverParticipantWorkspace({
           hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
           queuedPrompt={queuedPrompt}
           onJumpNotes={isSuccessor ? () => selectSection("notes") : undefined}
+          onJumpSources={() => selectSection("sources")}
         />
       ) : (
         /* Minimalist 2-Block Tech Overview: (1) Package Dossier & Progress + (2) Metric Entry Grid */

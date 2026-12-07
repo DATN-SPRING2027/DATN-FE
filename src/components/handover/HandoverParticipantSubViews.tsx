@@ -322,6 +322,7 @@ export function HandoverQaSubView({
   hasOnlyTaskNoteSources,
   queuedPrompt,
   onJumpNotes,
+  onJumpSources,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -336,52 +337,9 @@ export function HandoverQaSubView({
   hasOnlyTaskNoteSources: boolean;
   queuedPrompt: { id: number; text: string; scopeKey: string } | null;
   onJumpNotes?: () => void;
+  onJumpSources?: () => void;
 }) {
   const t = useTranslations("handover.participant");
-
-  if (!isSuccessor) {
-    return canViewFollowUps ? (
-      <HandoverFollowUpsPanel
-        projectId={projectId}
-        handoverId={handover.id}
-        handoverStatus={handover.status}
-        capabilities={capabilities}
-        currentUserId={currentUserId}
-        membersById={membersById}
-        compact
-        enabled={canViewFollowUps}
-        titleOverride={t("clarificationsTitleA")}
-        resolveCtaOverride={t("answerQuestionCta")}
-      />
-    ) : (
-      <section className={cardSurface}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
-            >
-              <ChatIcon className="size-4" />
-            </span>
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-              {t("clarificationsTitleA")}
-            </h2>
-          </div>
-          <Badge color="success" size="sm">
-            {t("readinessQuestionsNone")}
-          </Badge>
-        </div>
-        <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50/50 px-3.5 py-3 dark:border-gray-800 dark:bg-gray-800/30">
-          <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-            {t("noQuestionsYet")}
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {t("questionsEmptyHint")}
-          </p>
-        </div>
-      </section>
-    );
-  }
 
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-12">
@@ -390,10 +348,13 @@ export function HandoverQaSubView({
           <HandoverQaPanel
             projectId={projectId}
             handover={handover}
+            actorRole={isSuccessor ? "SUCCESSOR" : "DEPARTING"}
             sourceTitles={sourceTitles}
             sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             queuedPrompt={queuedPrompt}
+            onJumpNotes={onJumpNotes}
+            onJumpSources={onJumpSources}
             variant="chat"
           />
         </div>
@@ -414,9 +375,14 @@ export function HandoverQaSubView({
             membersById={membersById}
             compact
             enabled={canViewFollowUps}
-            titleOverride={t("clarificationsTitleB")}
+            titleOverride={
+              isSuccessor ? t("clarificationsTitleB") : t("clarificationsTitleA")
+            }
+            resolveCtaOverride={
+              isSuccessor ? undefined : t("answerQuestionCta")
+            }
           />
-        ) : (
+        ) : isSuccessor ? (
           <section className={cardSurface}>
             <div className="flex items-center gap-2.5">
               <span
@@ -433,6 +399,33 @@ export function HandoverQaSubView({
               {t("qaFollowUpEmptyHint")}
             </p>
           </section>
+        ) : (
+          <section className={cardSurface}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                >
+                  <ChatIcon className="size-4" />
+                </span>
+                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                  {t("clarificationsTitleA")}
+                </h2>
+              </div>
+              <Badge color="success" size="sm">
+                {t("readinessQuestionsNone")}
+              </Badge>
+            </div>
+            <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50/50 px-3.5 py-3 dark:border-gray-800 dark:bg-gray-800/30">
+              <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                {t("noQuestionsYet")}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                {t("questionsEmptyHint")}
+              </p>
+            </div>
+          </section>
         )}
 
         {/* Helpful AI vs Clarify Tip Card */}
@@ -444,18 +437,31 @@ export function HandoverQaSubView({
             />
             <div className="min-w-0 space-y-1">
               <p className="text-xs font-semibold text-brand-900 dark:text-brand-200">
-                {t("qaGuideTitle")}
+                {t(isSuccessor ? "qaGuideTitle" : "qaGuideTitleDeparting")}
               </p>
               <p className="text-xs leading-5 text-gray-700 dark:text-gray-300">
-                {t("qaGuideBody")}
+                {t(isSuccessor ? "qaGuideBody" : "qaGuideBodyDeparting")}
               </p>
-              {onJumpNotes && (
+              {isSuccessor && onJumpNotes && (
                 <button
                   type="button"
                   onClick={onJumpNotes}
                   className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
                 >
                   <span>{t("qaGuideNotesCta")}</span>
+                  <ArrowRightIcon
+                    className="size-3.5 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              {!isSuccessor && onJumpSources && (
+                <button
+                  type="button"
+                  onClick={onJumpSources}
+                  className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                >
+                  <span>{t("qaGuideSourcesCta")}</span>
                   <ArrowRightIcon
                     className="size-3.5 rtl:rotate-180"
                     aria-hidden="true"
