@@ -44,11 +44,13 @@ vi.mock("@/components/work-notes/TaskNotesPanel", () => ({
 vi.mock("../HandoverQaPanel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../HandoverQaPanel")>()),
   default: ({
+    actorRole,
     queuedPrompt,
   }: {
+    actorRole?: "DEPARTING" | "SUCCESSOR";
     queuedPrompt?: { id: number; text: string } | null;
   }) => (
-    <div data-testid="handover-ai-chat">
+    <div data-testid="handover-ai-chat" data-actor-role={actorRole ?? "SUCCESSOR"}>
       <span>Cited Package Q&amp;A</span>
       {queuedPrompt && (
         <span data-testid="queued-ai-prompt">{queuedPrompt.text}</span>
@@ -440,32 +442,45 @@ describe("HandoverParticipantWorkspace", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
 
-    // Questions sub-page renders Questions from successor
+    // AI & Questions sub-page renders both AI Chat (DEPARTING role) and Questions from successor
     const tablist = screen.getByRole("tablist", {
       name: "Handover sections navigation",
     });
-    fireEvent.click(within(tablist).getByRole("tab", { name: /Questions/ }));
+    fireEvent.click(within(tablist).getByRole("tab", { name: /AI & Questions/ }));
+    expect(screen.getByTestId("handover-ai-chat")).toHaveAttribute(
+      "data-actor-role",
+      "DEPARTING",
+    );
     expect(
       screen.getByRole("heading", { name: "Questions from successor" }),
     ).toBeVisible();
   });
 
-  it("hides AI Q&A for departing member and on CANCELLED handovers", () => {
-    const departingView: HandoverParticipantView = {
-      role: "DEPARTING",
-      packageAccepted: false,
-      canQuickAccept: false,
-      tasks: [],
-      sources: [],
-    };
-    const { unmount } = renderWorkspace(departingView);
-    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
-    unmount();
-
+  it("enables AI Q&A for departing member on published OPEN handovers and hides it on CANCELLED handovers for both roles", () => {
     const cancelledHandover: HandoverSummaryDto = {
       ...handover,
       status: "CANCELLED",
     };
+
+    const { unmount } = renderWorkspace(
+      {
+        role: "DEPARTING",
+        packageAccepted: false,
+        canQuickAccept: false,
+        tasks: [],
+        sources: [],
+      },
+      { handoverOverride: cancelledHandover },
+    );
+    const departingTablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(departingTablist).getByRole("tab", { name: /AI & Questions/ }),
+    );
+    expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
+    unmount();
+
     renderWorkspace(
       {
         role: "SUCCESSOR",
