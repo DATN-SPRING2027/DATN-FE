@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
+  Activity,
   ArrowLeft,
   Eye,
   FileEdit,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
 } from "lucide-react";
 import Button from "@/components/ui/button/Button";
 import { getLocalTimeZone } from "@/lib/date-format";
@@ -79,6 +81,17 @@ import {
   UploadIndexReadyIcon,
   UploadProgressArcIcon,
 } from "./UploadIcons";
+import {
+  useWorkReportAutoDraftMutation,
+  type WorkReportAiLanguage,
+  type WorkReportAutoDraftResult,
+} from "@/lib/queries/work-notes/work-report-ai.api";
+import WorkReportAutoDraftPanel from "./work-report-ai/WorkReportAutoDraftPanel";
+import WorkReportDriftBadge from "./work-report-ai/WorkReportDriftBadge";
+import WorkReportDriftPanel from "./work-report-ai/WorkReportDriftPanel";
+import WorkReportPeriodPulseDrawer, {
+  type LeaderDraftSeedPayload,
+} from "./work-report-ai/WorkReportPeriodPulseDrawer";
 
 const FIELD_CLASS =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:placeholder:text-gray-500";
@@ -262,6 +275,7 @@ function MiniProgressDots({
 }
 
 function ReportEditor({
+  projectId,
   report,
   displayMemberName,
   effectiveStatus,
@@ -278,6 +292,7 @@ function ReportEditor({
   onClose,
   onAgent,
 }: {
+  projectId: string;
   report: WorkReport;
   displayMemberName: string;
   effectiveStatus: WorkReportStatus;
@@ -298,14 +313,53 @@ function ReportEditor({
   onAgent?: (draft?: { title: string; contentMarkdown: string }) => void;
 }) {
   const t = useTranslations("workNotes.reports");
+  const tai = useTranslations("workNotes.reports.ai");
   const tg = useTranslations("workNotes.governance");
   const format = useFormatter();
+  const locale = useLocale();
+  const aiLanguage: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
+  const autoDraftMutation = useWorkReportAutoDraftMutation(projectId);
+  const [autoDraftPreview, setAutoDraftPreview] =
+    useState<WorkReportAutoDraftResult | null>(null);
+  const [autoDraftError, setAutoDraftError] = useState<string | null>(null);
   const baseTitle = initialDraft?.title ?? report.title ?? "";
   const baseContent = initialDraft?.content ?? reportBodyText(report);
   const [form, setForm] = useState<WorkReportInput>({
     title: baseTitle,
     content: baseContent,
   });
+
+  async function handleGenerateAutoDraft() {
+    setAutoDraftError(null);
+    try {
+      const result = await autoDraftMutation.mutateAsync({
+        reportId: report.id,
+        language: aiLanguage,
+      });
+      setAutoDraftPreview(result);
+    } catch (err) {
+      setAutoDraftError(
+        err instanceof Error ? err.message : tai("autoDraftFailed"),
+      );
+    }
+  }
+
+  function handleApplyAutoDraft(mode: "replace" | "append") {
+    if (!autoDraftPreview) return;
+    setForm((current) => ({
+      title:
+        mode === "replace" || !current.title.trim()
+          ? autoDraftPreview.title
+          : current.title,
+      content:
+        mode === "replace" || !current.content.trim()
+          ? autoDraftPreview.contentMarkdown
+          : `${current.content.trimEnd()}\n\n${autoDraftPreview.contentMarkdown}`,
+    }));
+    setAutoDraftPreview(null);
+    setAutoDraftError(null);
+    setEditorMode("write");
+  }
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
   const [validationError, setValidationError] = useState("");
   const [autoApprove, setAutoApprove] = useState(true);
@@ -432,6 +486,17 @@ function ReportEditor({
               </button>
             </div>
 
+            <button
+              type="button"
+              disabled={autoDraftMutation.isPending}
+              onClick={() => void handleGenerateAutoDraft()}
+              data-testid="work-report-auto-draft-trigger"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/70 px-2.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{tai("autoDraftCta")}</span>
+            </button>
+
             {onAgent && (
               <Button
                 type="button"
@@ -481,6 +546,18 @@ function ReportEditor({
 
       {/* Bounded Scrollable Editor Body */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+        <WorkReportAutoDraftPanel
+          draft={autoDraftPreview}
+          isLoading={autoDraftMutation.isPending}
+          error={autoDraftError}
+          hasExistingContent={Boolean(form.content.trim())}
+          onApply={handleApplyAutoDraft}
+          onDismiss={() => {
+            setAutoDraftPreview(null);
+            setAutoDraftError(null);
+          }}
+        />
+
         {editorMode === "preview" ? (
           form.title.trim() || form.content.trim() ? (
             <div className="space-y-4">
@@ -1142,6 +1219,13 @@ function WorkReportReadingPane({
               </div>
             )}
 
+            <WorkReportDriftPanel
+              projectId={projectId}
+              reportId={report.id}
+              reportStatus={report.status}
+              summary={report.aiVerification}
+            />
+
             <MarkdownArtifactStrip
               variant="editorial"
               viewMode={viewMode}
@@ -1301,6 +1385,11 @@ export default function ProjectWorkReportsWorkspace({
   );
   const [isBulkBusy, setIsBulkBusy] = useState(false);
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
+  const [isPeriodPulseOpen, setIsPeriodPulseOpen] = useState(false);
+  const [pendingLeaderSeed, setPendingLeaderSeed] =
+    useState<LeaderDraftSeedPayload | null>(null);
+  const [leaderSeedNotice, setLeaderSeedNotice] = useState<string | null>(null);
+  const tai = useTranslations("workNotes.reports.ai");
   const splitRoster = useResizableSplitWidth({
     storageKey: "continuum:work-reports:roster-width",
     defaultWidth: 300,
@@ -1418,6 +1507,63 @@ export default function ProjectWorkReportsWorkspace({
     () => activePeriodReports.find((report) => report.permissions.canEdit),
     [activePeriodReports],
   );
+
+  // When Team Leader seeds a Leader draft from Period Pulse, wait for LEADER reports to load,
+  // match the editable Leader report of the EXACT same period, and show a clear notice if none exists.
+  useEffect(() => {
+    if (!pendingLeaderSeed || activeScope !== "LEADER") return;
+    if (!reportsQuery.isSuccess || reportsQuery.isFetching) return;
+
+    const seedStartMs = Date.parse(pendingLeaderSeed.periodStart);
+    const seedStartDay = pendingLeaderSeed.periodStart.slice(0, 10);
+    const target = allScopeReports.find((report) => {
+      if (!report.permissions.canEdit) return false;
+      const reportStartMs = Date.parse(report.periodStart);
+      if (
+        Number.isFinite(seedStartMs) &&
+        Number.isFinite(reportStartMs) &&
+        reportStartMs === seedStartMs
+      ) {
+        return true;
+      }
+      return report.periodStart.slice(0, 10) === seedStartDay;
+    });
+
+    if (!target) {
+      const periodRange = `${pendingLeaderSeed.periodStart.slice(0, 10)} → ${pendingLeaderSeed.periodEnd.slice(0, 10)}`;
+      setLeaderSeedNotice(
+        tai("leaderSeedNoMatchingDraft", { period: periodRange }),
+      );
+      setPendingLeaderSeed(null);
+      return;
+    }
+
+    const versionKey = `${target.id}-${target.updatedAt}`;
+    setLeaderSeedNotice(null);
+    setPeriodFilter(target.periodStart);
+    setReportDraftOverrides((prev) => ({
+      ...prev,
+      [target.id]: {
+        versionKey,
+        seq: (prev[target.id]?.seq ?? 0) + 1,
+        input: {
+          title: pendingLeaderSeed.title,
+          content: pendingLeaderSeed.content,
+        },
+      },
+    }));
+    setSelectedReportId(target.id);
+    setEditingReportId(target.id);
+    setMobileDetailOpen(true);
+    setPendingLeaderSeed(null);
+  }, [
+    pendingLeaderSeed,
+    activeScope,
+    reportsQuery.isSuccess,
+    reportsQuery.isFetching,
+    allScopeReports,
+    tai,
+  ]);
 
   const isReviewerOnlyScope =
     actorRole === "MANAGER" ||
@@ -1950,6 +2096,7 @@ export default function ProjectWorkReportsWorkspace({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <WorkReportDriftBadge summary={item.aiVerification} />
             {effectiveStatus === "DRAFT" && hasContent ? (
               <MiniProgressDots
                 filled={coreFilled}
@@ -2228,6 +2375,21 @@ export default function ProjectWorkReportsWorkspace({
                 </select>
               )}
 
+              {canSwitchLeaderTier && (
+                <button
+                  type="button"
+                  onClick={() => setIsPeriodPulseOpen(true)}
+                  data-testid="work-report-period-pulse-trigger"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+                >
+                  <Activity
+                    className="h-3.5 w-3.5 shrink-0 text-brand-500"
+                    aria-hidden="true"
+                  />
+                  <span>{tai("periodPulseCta")}</span>
+                </button>
+              )}
+
               <WorkReportCadencePopover
                 activeScope={activeScope}
                 actorRole={actorRole}
@@ -2446,6 +2608,23 @@ export default function ProjectWorkReportsWorkspace({
                 </div>
               </div>
 
+              {leaderSeedNotice && (
+                <div
+                  role="alert"
+                  data-testid="work-report-leader-seed-notice"
+                  className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 sm:px-5 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                >
+                  <span>{leaderSeedNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLeaderSeedNotice(null)}
+                    className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                  >
+                    {tai("dismiss")}
+                  </button>
+                </div>
+              )}
+
               {/* 2-PANE VIEWPORT-BOUNDED BODY: LEFT ROSTER + RIGHT EDITORIAL SHEET */}
               {allScopeReports.length === 0 ? (
                 <div className="px-6 py-16 text-center">
@@ -2597,6 +2776,7 @@ export default function ProjectWorkReportsWorkspace({
                         return (
                           <ReportEditor
                             key={`${reportVersionKey}-${activeOverride?.seq ?? 0}`}
+                            projectId={projectId}
                             report={selectedReport}
                             displayMemberName={resolveReportMemberName(
                               selectedReport,
@@ -2708,6 +2888,25 @@ export default function ProjectWorkReportsWorkspace({
           onExecute={handleExecuteBulk}
         />
       </div>
+
+      <WorkReportPeriodPulseDrawer
+        isOpen={isPeriodPulseOpen}
+        onClose={() => setIsPeriodPulseOpen(false)}
+        projectId={projectId}
+        periodStart={
+          effectivePeriod !== "ALL" ? effectivePeriod : activePeriodKey
+        }
+        actorRole={actorRole}
+        onSeedLeaderDraft={(seed) => {
+          setLeaderSeedNotice(null);
+          setPendingLeaderSeed(seed);
+          setActiveScope("LEADER");
+          setPeriodFilter("DEFAULT");
+          setStatusFilter("ALL");
+          setSelectedBulkIds(new Set());
+          setPage(1);
+        }}
+      />
 
       {agentReportId && (
         <WorkNoteComposer

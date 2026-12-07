@@ -1125,3 +1125,270 @@ it("shows Stageshow auto-approve toggle and short-content guardrail (< 30 chars)
     ),
   );
 });
+
+it("seeds Leader draft into the matching period report and warns without overwriting another period when no editable draft exists for that period", async () => {
+  const currentPeriodStart = "2026-12-07T00:00:00.000Z";
+  const currentPeriodEnd = "2026-12-14T00:00:00.000Z";
+  const olderPeriodStart = "2026-11-30T00:00:00.000Z";
+  const olderPeriodEnd = "2026-12-07T00:00:00.000Z";
+
+  const memberCurrentReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0e01",
+    periodStart: currentPeriodStart,
+    periodEnd: currentPeriodEnd,
+    status: "APPROVED" as const,
+    permissions: {
+      canCreate: false,
+      canEdit: false,
+      canSubmit: false,
+      canReview: false,
+      canConfigure: true,
+    },
+  };
+  const memberOlderReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0e02",
+    periodStart: olderPeriodStart,
+    periodEnd: olderPeriodEnd,
+    status: "APPROVED" as const,
+    permissions: {
+      canCreate: false,
+      canEdit: false,
+      canSubmit: false,
+      canReview: false,
+      canConfigure: true,
+    },
+  };
+  const leaderCurrentEditable = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0f01",
+    reportScope: "LEADER" as const,
+    periodStart: currentPeriodStart,
+    periodEnd: currentPeriodEnd,
+    title: "Current Dec 07 Leader Draft",
+    content: "Original Dec 07 content",
+    status: "DRAFT" as const,
+    permissions: {
+      canCreate: true,
+      canEdit: true,
+      canSubmit: true,
+      canReview: false,
+      canConfigure: true,
+    },
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: path.includes("scope=LEADER") ? "LEADER" : "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: olderPeriodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path.includes("/ai/period-pulse")) {
+      return {
+        projectId,
+        periodStart: olderPeriodStart,
+        periodEnd: olderPeriodEnd,
+        mode: "SYMBOLIC_FALLBACK",
+        embeddingBackend: "LOCAL_HASHED_NGRAM",
+        coverage: {
+          totalReports: 1,
+          submittedCount: 1,
+          approvedCount: 1,
+          pendingReviewCount: 0,
+          overdueOrDraftCount: 0,
+          verifiedReportsCount: 1,
+        },
+        blockerClusters: [],
+        driftHighlights: [],
+        summaryMarkdown: "### Nov 30 Pulse",
+        leaderDraftSeed: {
+          title: "Leader Summary (2026-11-30 → 2026-12-07)",
+          contentMarkdown: "## Nov 30 Seed Body",
+        },
+        generatedAt: "2026-12-07T12:00:00.000Z",
+      } as never;
+    }
+    if (path.includes("/work-reports?") && path.includes("scope=LEADER")) {
+      return {
+        scope: "LEADER",
+        data: [leaderCurrentEditable],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [memberCurrentReport, memberOlderReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  mount();
+
+  // Open Period Pulse and seed from older period (2026-11-30) where Leader has NO editable draft
+  fireEvent.click(
+    await screen.findByTestId("work-report-period-pulse-trigger"),
+  );
+  const seedBtn = await screen.findByRole("button", {
+    name: /Seed Leader Draft/i,
+  });
+  fireEvent.click(seedBtn);
+
+  // Must display clear warning notice and NOT overwrite the Dec 07 Leader draft!
+  const notice = await screen.findByTestId("work-report-leader-seed-notice");
+  expect(notice).toBeVisible();
+  expect(notice).toHaveTextContent("2026-11-30");
+  expect(screen.queryByText("## Nov 30 Seed Body")).not.toBeInTheDocument();
+  expect(screen.getByText("Original Dec 07 content")).toBeVisible();
+});
+
+it("seeds Leader draft into the exact matching period when multiple editable Leader drafts exist", async () => {
+  const currentPeriodStart = "2026-12-07T00:00:00.000Z";
+  const currentPeriodEnd = "2026-12-14T00:00:00.000Z";
+  const olderPeriodStart = "2026-11-30T00:00:00.000Z";
+  const olderPeriodEnd = "2026-12-07T00:00:00.000Z";
+
+  const leaderCurrentEditable = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0f11",
+    reportScope: "LEADER" as const,
+    periodStart: currentPeriodStart,
+    periodEnd: currentPeriodEnd,
+    title: "Current Dec 07 Leader Draft",
+    content: "Original Dec 07 content",
+    status: "DRAFT" as const,
+    permissions: {
+      canCreate: true,
+      canEdit: true,
+      canSubmit: true,
+      canReview: false,
+      canConfigure: true,
+    },
+  };
+  const leaderOlderEditable = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0f12",
+    reportScope: "LEADER" as const,
+    periodStart: olderPeriodStart,
+    periodEnd: olderPeriodEnd,
+    title: "Older Nov 30 Leader Draft",
+    content: "Original Nov 30 content",
+    status: "DRAFT" as const,
+    permissions: {
+      canCreate: true,
+      canEdit: true,
+      canSubmit: true,
+      canReview: false,
+      canConfigure: true,
+    },
+  };
+
+  api.mockImplementation(async (path, options) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: path.includes("scope=LEADER") ? "LEADER" : "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: olderPeriodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path.includes("/ai/period-pulse")) {
+      return {
+        projectId,
+        periodStart: olderPeriodStart,
+        periodEnd: olderPeriodEnd,
+        mode: "SYMBOLIC_FALLBACK",
+        embeddingBackend: "LOCAL_HASHED_NGRAM",
+        coverage: {
+          totalReports: 1,
+          submittedCount: 1,
+          approvedCount: 1,
+          pendingReviewCount: 0,
+          overdueOrDraftCount: 0,
+          verifiedReportsCount: 1,
+        },
+        blockerClusters: [],
+        driftHighlights: [],
+        summaryMarkdown: "### Nov 30 Pulse",
+        leaderDraftSeed: {
+          title: "Leader Summary (2026-11-30 → 2026-12-07)",
+          contentMarkdown: "## Nov 30 Seed Body",
+        },
+        generatedAt: "2026-12-07T12:00:00.000Z",
+      } as never;
+    }
+    if (path.includes("/work-reports?") && path.includes("scope=LEADER")) {
+      return {
+        scope: "LEADER",
+        data: [leaderCurrentEditable, leaderOlderEditable],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [
+          {
+            ...report,
+            periodStart: currentPeriodStart,
+            periodEnd: currentPeriodEnd,
+          },
+        ],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (
+      path ===
+        `/capture/projects/${projectId}/work-reports/${leaderOlderEditable.id}` &&
+      options?.method === "PATCH"
+    ) {
+      return {
+        ...leaderOlderEditable,
+        title: "Leader Summary (2026-11-30 → 2026-12-07)",
+        content: "## Nov 30 Seed Body",
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${options?.method ?? "GET"} ${path}`);
+  });
+
+  mount();
+
+  fireEvent.click(
+    await screen.findByTestId("work-report-period-pulse-trigger"),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Seed Leader Draft/i }),
+  );
+
+  await waitFor(() => {
+    expect(
+      screen.getByDisplayValue("Leader Summary (2026-11-30 → 2026-12-07)"),
+    ).toBeVisible();
+  });
+  expect(
+    screen.queryByTestId("work-report-leader-seed-notice"),
+  ).not.toBeInTheDocument();
+
+  // Saving MUST PATCH leaderOlderEditable (2026-11-30), NOT leaderCurrentEditable (2026-12-07)!
+  fireEvent.click(screen.getByRole("button", { name: /Save draft/i }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      `/capture/projects/${projectId}/work-reports/${leaderOlderEditable.id}`,
+      expect.objectContaining({ method: "PATCH" }),
+    ),
+  );
+});
