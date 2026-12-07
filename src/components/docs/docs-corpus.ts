@@ -464,7 +464,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     metaTitle: "Tài liệu nhà phát triển & MCP · Continuum",
     ui: {
       headerBadge: "Docs · MCP v1.0",
-      searchPlaceholder: "Tìm tài liệu & 36 công cụ MCP (nhấn / để tìm)…",
+      searchPlaceholder: "Tìm tài liệu & 36 năng lực MCP (nhấn / để tìm)…",
       searchAriaLabel: "Tìm kiếm tài liệu nhà phát triển và công cụ MCP",
       clearSearchAria: "Xóa từ khóa tìm kiếm",
       langGroupAria: "Ngôn ngữ tài liệu",
