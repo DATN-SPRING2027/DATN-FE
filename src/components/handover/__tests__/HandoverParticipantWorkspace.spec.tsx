@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
+import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
   HandoverCapability,
   HandoverParticipantView,
@@ -127,6 +128,8 @@ function renderWorkspace(
     publishedRevision?: RevisionProjectionDto | null;
     capabilities?: HandoverCapability[];
     readinessSummary?: HandoverReadinessSummaryDto;
+    membersById?: ReadonlyMap<string, ProjectMembership>;
+    currentUserId?: string;
   } = {},
 ) {
   const onAccept = options.onAccept ?? vi.fn<() => void>();
@@ -146,6 +149,8 @@ function renderWorkspace(
             publishedRevision={options.publishedRevision ?? null}
             etag={`"handover:${handover.id}:${handover.version}"`}
             capabilities={options.capabilities ?? []}
+            currentUserId={options.currentUserId ?? ""}
+            membersById={options.membersById}
             readinessSummary={options.readinessSummary}
             canManage={false}
             busy={false}
@@ -441,5 +446,167 @@ describe("HandoverParticipantWorkspace", () => {
       { handoverOverride: cancelledHandover },
     );
     expect(screen.queryByTestId("handover-ai-chat")).not.toBeInTheDocument();
+  });
+
+  it("renders Departing A people-flow orientation, 3-step progress, contextual next-action callout, and 1-click missing-note CTA", () => {
+    const membersById = new Map<string, ProjectMembership>([
+      [
+        handover.departingUserId,
+        {
+          id: "m1",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.departingUserId,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.departingUserId,
+            fullName: "Pham Anh",
+            email: "anh@example.com",
+          },
+        },
+      ],
+      [
+        handover.successorUserId!,
+        {
+          id: "m2",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.successorUserId!,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.successorUserId!,
+            fullName: "Vo Khoa",
+            email: "khoa@example.com",
+          },
+        },
+      ],
+      [
+        handover.assignedLeaderId,
+        {
+          id: "m3",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.assignedLeaderId,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.assignedLeaderId,
+            fullName: "Tran Minh Leader",
+            email: "leader@example.com",
+          },
+        },
+      ],
+    ]);
+
+    const missingTask = task(
+      "666666666666666666666666",
+      "2026-11-05T00:00:00.000Z",
+      "IN_PROGRESS",
+      true,
+      { hasNote: false, noteCount: 0, disposition: "DEPARTING" },
+    );
+    const readyTask = task(
+      "777777777777777777777777",
+      "2026-11-08T00:00:00.000Z",
+      "IN_REVIEW",
+      true,
+      { hasNote: true, noteCount: 1, disposition: "DEPARTING" },
+    );
+
+    renderWorkspace(
+      {
+        role: "DEPARTING",
+        packageAccepted: false,
+        canQuickAccept: false,
+        tasks: [missingTask, readyTask],
+        sources: [],
+      },
+      {
+        membersById,
+        currentUserId: handover.departingUserId,
+      },
+    );
+
+    // People flow & 3-step journey tracker are visible
+    expect(screen.getByText("Pham Anh")).toBeVisible();
+    expect(screen.getByText("You")).toBeVisible();
+    expect(screen.getByText("Vo Khoa")).toBeVisible();
+    expect(screen.getByText("Tran Minh Leader")).toBeVisible();
+    expect(
+      screen.getByRole("navigation", { name: "Your handover progress" }),
+    ).toBeVisible();
+
+    // No redundant header KPI strip for Departing A
+    expect(screen.queryByText("Notes ready")).not.toBeInTheDocument();
+
+    // Documented task uses edit/view CTA while missing-note task uses Add CTA
+    expect(
+      screen.getByRole("button", { name: "View / edit note" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Add a handover note" }),
+    ).toBeVisible();
+
+    // Contextual callout guides A to document missing note with 1-click CTA
+    expect(
+      screen.getByText("Add handover notes for 1 task(s)"),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open next missing note" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Add a handover note" });
+    expect(within(dialog).getByTestId("task-note-editor")).toHaveTextContent(
+      missingTask.id,
+    );
+  });
+
+  it("shows waiting-for-successor guidance when Departing A is 100% ready and progressively discloses >6 sources with search", () => {
+    const documentedTask = task(
+      "888888888888888888888888",
+      null,
+      "IN_PROGRESS",
+      true,
+      { hasNote: true, noteCount: 2, disposition: "DEPARTING" },
+    );
+    const sources: HandoverParticipantView["sources"] = Array.from(
+      { length: 9 },
+      (_, idx) => ({
+        kind: idx % 3 === 0 ? "TASK_NOTE" : "PROJECT_DOCUMENT",
+        id: `src-${idx + 1}`,
+        version: "1",
+        title: idx === 7 ? "deploy/k8s/02-workloads.yaml" : `Source doc #${idx + 1}`,
+        isCurrent: true,
+      }),
+    );
+
+    renderWorkspace({
+      role: "DEPARTING",
+      packageAccepted: false,
+      canQuickAccept: false,
+      tasks: [documentedTask],
+      sources,
+    });
+
+    // Contextual waiting-for-successor status callout
+    expect(screen.getByText(/Your part is ready — waiting for/)).toBeVisible();
+
+    // Sources collapsed to 6 by default with progressive disclosure toggle
+    expect(screen.getByText("Source doc #1")).toBeVisible();
+    expect(screen.queryByText("deploy/k8s/02-workloads.yaml")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show 3 more source(s)" }),
+    );
+    expect(screen.getByText("deploy/k8s/02-workloads.yaml")).toBeVisible();
+
+    // Quick search filters sources immediately
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Filter handover sources",
+    });
+    fireEvent.change(searchInput, { target: { value: "workloads" } });
+    expect(screen.getByText("deploy/k8s/02-workloads.yaml")).toBeVisible();
+    expect(screen.queryByText("Source doc #1")).not.toBeInTheDocument();
   });
 });
