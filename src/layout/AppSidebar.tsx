@@ -25,6 +25,8 @@ import {
   BookOpenIcon,
   BoxCubeIcon,
   ChatIcon,
+  ChevronDownIcon,
+  DocsIcon,
   FileIcon,
   FolderIcon,
   GridIcon,
@@ -36,6 +38,13 @@ import {
   TaskIcon,
   VideoIcon,
 } from "@/icons/index";
+import {
+  HANDOVER_NAV_SYNC_EVENT,
+  dispatchHandoverSectionChange,
+  getAllowedHandoverSections,
+  type HandoverParticipantSection,
+  type HandoverSidebarSyncPayload,
+} from "@/components/handover/handover-section-nav";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { cn } from "@/utils";
@@ -402,6 +411,28 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     projectId: string;
     tab: "overview" | "members" | "settings";
   } | null>(null);
+  const [handoverNav, setHandoverNav] =
+    useState<HandoverSidebarSyncPayload | null>(null);
+  const [isHandoverDropdownOpen, setIsHandoverDropdownOpen] = useState(true);
+
+  useEffect(() => {
+    const handleHandoverNavSync = (event: Event) => {
+      const detail = (
+        event as CustomEvent<HandoverSidebarSyncPayload | null>
+      ).detail;
+      setHandoverNav(detail ?? null);
+      if (detail) {
+        setIsHandoverDropdownOpen(true);
+      }
+    };
+    window.addEventListener(HANDOVER_NAV_SYNC_EVENT, handleHandoverNavSync);
+    return () => {
+      window.removeEventListener(
+        HANDOVER_NAV_SYNC_EVENT,
+        handleHandoverNavSync,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const handleProjectTabSync = (event: Event) => {
@@ -1245,75 +1276,264 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                   const isHovered =
                     hoveredItemId === itemId && !isVisualActive;
 
+                  const activeHandoverNav =
+                    subItem.key === "handover" &&
+                    handoverNav &&
+                    activeProject &&
+                    handoverNav.projectId === activeProject.id &&
+                    pathname.startsWith(
+                      `${subItem.href}/${handoverNav.handoverId}`,
+                    )
+                      ? handoverNav
+                      : null;
+
+                  const handoverSectionLinks = activeHandoverNav
+                    ? getAllowedHandoverSections(
+                        activeHandoverNav.role,
+                        activeHandoverNav.published,
+                      ).map((section) => {
+                        const isSuccessorRole =
+                          activeHandoverNav.role === "SUCCESSOR";
+                        const labelKey =
+                          section === "overview"
+                            ? "handoverSections.overview"
+                            : section === "tasks"
+                              ? isSuccessorRole
+                                ? "handoverSections.tasksSuccessor"
+                                : "handoverSections.tasksDeparting"
+                              : section === "notes"
+                                ? "handoverSections.notes"
+                                : section === "sources"
+                                  ? isSuccessorRole
+                                    ? "handoverSections.sourcesSuccessor"
+                                    : "handoverSections.sourcesDeparting"
+                                  : isSuccessorRole
+                                    ? "handoverSections.qaSuccessor"
+                                    : "handoverSections.qaDeparting";
+
+                        const SectionIcon =
+                          section === "overview"
+                            ? BoxCubeIcon
+                            : section === "tasks"
+                              ? TaskIcon
+                              : section === "notes"
+                                ? BookOpenIcon
+                                : section === "sources"
+                                  ? DocsIcon
+                                  : ChatIcon;
+
+                        let badgeText: string | null = null;
+                        let badgeTone: "neutral" | "warning" = "neutral";
+
+                        if (section === "tasks") {
+                          if (
+                            !isSuccessorRole &&
+                            activeHandoverNav.counts.missingNotes > 0
+                          ) {
+                            badgeText = String(
+                              activeHandoverNav.counts.missingNotes,
+                            );
+                            badgeTone = "warning";
+                          } else if (activeHandoverNav.counts.tasks > 0) {
+                            badgeText = String(activeHandoverNav.counts.tasks);
+                          }
+                        } else if (section === "notes") {
+                          if (activeHandoverNav.counts.pendingChecklist > 0) {
+                            badgeText = String(
+                              activeHandoverNav.counts.pendingChecklist,
+                            );
+                            badgeTone = "warning";
+                          } else if (activeHandoverNav.counts.notes > 0) {
+                            badgeText = String(activeHandoverNav.counts.notes);
+                          }
+                        } else if (section === "sources") {
+                          if (activeHandoverNav.counts.sources > 0) {
+                            badgeText = String(
+                              activeHandoverNav.counts.sources,
+                            );
+                          }
+                        } else if (
+                          section === "qa" &&
+                          activeHandoverNav.counts.openQuestions > 0
+                        ) {
+                          badgeText = String(
+                            activeHandoverNav.counts.openQuestions,
+                          );
+                          badgeTone = "warning";
+                        }
+
+                        return {
+                          section: section as HandoverParticipantSection,
+                          label: t(labelKey),
+                          Icon: SectionIcon,
+                          badgeText,
+                          badgeTone,
+                          isActive:
+                            activeHandoverNav.activeSection === section,
+                        };
+                      })
+                    : [];
+
                   const navigationItem = (
                     <li key={subItem.key}>
-                      <Link
-                        href={subItem.href}
-                        prefetch={false}
-                        aria-label={subItem.label}
-                        aria-current={subItem.isActive ? "page" : undefined}
-                        aria-busy={isPendingActive ? "true" : undefined}
-                        data-motion-indicator="true"
-                        data-active={isVisualActive ? "true" : undefined}
-                        data-pending={isPendingActive ? "true" : undefined}
-                        title={!isExpandedView ? subItem.label : undefined}
-                        onMouseEnter={() => {
-                          setHoveredItemId(itemId);
-                          router.prefetch?.(subItem.href);
-                        }}
-                        onFocus={() => {
-                          setHoveredItemId(itemId);
-                          router.prefetch?.(subItem.href);
-                        }}
-                        onClick={(event) => {
-                          handleNavLinkClick(event, {
-                            itemId,
-                            targetHref: subItem.href,
-                            isCurrentlyActive: subItem.isActive,
-                            projectTab: subItem.tab,
-                          });
-                        }}
-                        className={cn(
-                          "group menu-item h-8 min-h-8 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
-                          isVisualActive
-                            ? "menu-item-active"
-                            : "menu-item-inactive",
-                          !isExpandedView && "justify-center px-1.5",
-                        )}
-                      >
-                        {renderMotionIndicators(
-                          itemId,
-                          isVisualActive,
-                          isPendingActive,
-                          isHovered,
-                        )}
-                        <span
-                          aria-hidden="true"
+                      <div className="relative flex items-center gap-0.5">
+                        <Link
+                          href={subItem.href}
+                          prefetch={false}
+                          aria-label={subItem.label}
+                          aria-current={subItem.isActive ? "page" : undefined}
+                          aria-busy={isPendingActive ? "true" : undefined}
+                          data-motion-indicator="true"
+                          data-active={isVisualActive ? "true" : undefined}
+                          data-pending={isPendingActive ? "true" : undefined}
+                          title={!isExpandedView ? subItem.label : undefined}
+                          onMouseEnter={() => {
+                            setHoveredItemId(itemId);
+                            router.prefetch?.(subItem.href);
+                          }}
+                          onFocus={() => {
+                            setHoveredItemId(itemId);
+                            router.prefetch?.(subItem.href);
+                          }}
+                          onClick={(event) => {
+                            handleNavLinkClick(event, {
+                              itemId,
+                              targetHref: subItem.href,
+                              isCurrentlyActive: subItem.isActive,
+                              projectTab: subItem.tab,
+                            });
+                          }}
                           className={cn(
-                            "relative z-10 menu-item-icon",
+                            "group menu-item h-8 min-h-8 flex-1 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
                             isVisualActive
-                              ? "menu-item-icon-active"
-                              : "menu-item-icon-inactive",
+                              ? "menu-item-active"
+                              : "menu-item-inactive",
+                            !isExpandedView && "justify-center px-1.5",
                           )}
                         >
-                          <SubIcon
-                            viewBox={subItem.viewBox}
-                            preserveAspectRatio="xMidYMid meet"
+                          {renderMotionIndicators(
+                            itemId,
+                            isVisualActive,
+                            isPendingActive,
+                            isHovered,
+                          )}
+                          <span
+                            aria-hidden="true"
                             className={cn(
-                              "size-[18px] shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                              subItem.key === "settings" &&
-                                "group-hover:rotate-12",
-                              subItem.key === "handover" &&
-                                "group-hover:-translate-y-[0.5px] group-hover:scale-105",
+                              "relative z-10 menu-item-icon",
+                              isVisualActive
+                                ? "menu-item-icon-active"
+                                : "menu-item-icon-inactive",
                             )}
-                          />
-                        </span>
-                        {isExpandedView && (
-                          <span className="relative z-10 menu-item-text flex-1 truncate">
-                            {subItem.label}
+                          >
+                            <SubIcon
+                              viewBox={subItem.viewBox}
+                              preserveAspectRatio="xMidYMid meet"
+                              className={cn(
+                                "size-[18px] shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                subItem.key === "settings" &&
+                                  "group-hover:rotate-12",
+                                subItem.key === "handover" &&
+                                  "group-hover:-translate-y-[0.5px] group-hover:scale-105",
+                              )}
+                            />
                           </span>
+                          {isExpandedView && (
+                            <span className="relative z-10 menu-item-text flex-1 truncate">
+                              {subItem.label}
+                            </span>
+                          )}
+                        </Link>
+
+                        {isExpandedView && activeHandoverNav && (
+                          <button
+                            type="button"
+                            aria-label={t("handoverSections.toggleAria")}
+                            aria-expanded={isHandoverDropdownOpen}
+                            onClick={() =>
+                              setIsHandoverDropdownOpen((prev) => !prev)
+                            }
+                            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-gray-200"
+                          >
+                            <ChevronDownIcon
+                              className={cn(
+                                "size-3.5 transition-transform duration-200",
+                                isHandoverDropdownOpen && "rotate-180",
+                              )}
+                              aria-hidden="true"
+                            />
+                          </button>
                         )}
-                      </Link>
+                      </div>
+
+                      {isExpandedView &&
+                        activeHandoverNav &&
+                        isHandoverDropdownOpen &&
+                        handoverSectionLinks.length > 0 && (
+                          <ul
+                            role="group"
+                            aria-label={t("handoverSections.groupAria")}
+                            className="ms-3.5 mt-1 space-y-0.5 border-s border-gray-200/90 ps-2 dark:border-gray-800"
+                          >
+                            {handoverSectionLinks.map((entry) => {
+                              const EntryIcon = entry.Icon;
+                              return (
+                                <li key={entry.section}>
+                                  <button
+                                    type="button"
+                                    aria-current={
+                                      entry.isActive ? "page" : undefined
+                                    }
+                                    onClick={() => {
+                                      dispatchHandoverSectionChange({
+                                        projectId: activeHandoverNav.projectId,
+                                        handoverId:
+                                          activeHandoverNav.handoverId,
+                                        section: entry.section,
+                                      });
+                                      if (isMobileOpen) {
+                                        toggleMobileSidebar();
+                                      }
+                                    }}
+                                    className={cn(
+                                      "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none",
+                                      entry.isActive
+                                        ? "bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                                        : "font-medium text-gray-600 hover:bg-gray-100/80 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/[0.05] dark:hover:text-gray-200",
+                                    )}
+                                  >
+                                    <EntryIcon
+                                      className={cn(
+                                        "size-3.5 shrink-0",
+                                        entry.isActive
+                                          ? "text-brand-600 dark:text-brand-300"
+                                          : "text-gray-400 dark:text-gray-500",
+                                      )}
+                                      aria-hidden="true"
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">
+                                      {entry.label}
+                                    </span>
+                                    {entry.badgeText && (
+                                      <span
+                                        className={cn(
+                                          "inline-flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                          entry.badgeTone === "warning"
+                                            ? "bg-warning-100 text-warning-800 dark:bg-warning-500/20 dark:text-warning-300"
+                                            : entry.isActive
+                                              ? "bg-brand-100 text-brand-800 dark:bg-brand-500/25 dark:text-brand-200"
+                                              : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+                                        )}
+                                      >
+                                        {entry.badgeText}
+                                      </span>
+                                    )}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                     </li>
                   );
 

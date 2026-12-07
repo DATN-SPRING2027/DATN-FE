@@ -9,6 +9,7 @@ import type {
 } from "@/lib/queries/handovers/handover.types";
 import Badge from "@/components/ui/badge/Badge";
 import {
+  ArrowRightIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
   ChevronDownIcon,
@@ -21,7 +22,6 @@ import { buildSourceWorkspaceHref } from "./handover-ui.utils";
 
 type ParticipantSource = HandoverParticipantView["sources"][number];
 
-const DEFAULT_VISIBLE_COUNT = 6;
 const SEARCH_THRESHOLD = 6;
 
 function renderSourceKindIcon(kind: SourceRefKind) {
@@ -38,16 +38,36 @@ function renderSourceKindIcon(kind: SourceRefKind) {
   }
 }
 
+function getSourceIconTone(kind: SourceRefKind): string {
+  switch (kind) {
+    case "TASK_NOTE":
+      return "bg-success-50 text-success-700 group-hover:bg-success-100 dark:bg-success-500/15 dark:text-success-300";
+    case "WORK_REPORT":
+      return "bg-warning-50 text-warning-700 group-hover:bg-warning-100 dark:bg-warning-500/15 dark:text-warning-300";
+    case "KNOWLEDGE_OBJECT":
+      return "bg-brand-50 text-brand-700 group-hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300";
+    case "PROJECT_DOCUMENT":
+    default:
+      return "bg-gray-100 text-gray-600 group-hover:bg-brand-50 group-hover:text-brand-600 dark:bg-gray-800 dark:text-gray-300 dark:group-hover:bg-brand-500/15 dark:group-hover:text-brand-300";
+  }
+}
+
 export default function HandoverSourcesCard({
   projectId,
   sources,
   driftedSourcesCount,
   variant = "default",
+  layout = "list",
+  defaultVisibleCount = 6,
+  onOpenAllSection,
 }: {
   projectId: string;
   sources: readonly ParticipantSource[];
   driftedSourcesCount: number;
   variant?: "default" | "rail";
+  layout?: "list" | "grid";
+  defaultVisibleCount?: number;
+  onOpenAllSection?: () => void;
 }) {
   const t = useTranslations("handover.participant");
   const [expanded, setExpanded] = useState(false);
@@ -65,6 +85,7 @@ export default function HandoverSourcesCard({
   }, [sources]);
 
   const showKindFilters = kindCounts.length > 1;
+  const singleKind = kindCounts.length === 1 ? kindCounts[0]![0] : null;
   const showSearch = sources.length > SEARCH_THRESHOLD;
 
   const filteredSources = useMemo(() => {
@@ -81,26 +102,27 @@ export default function HandoverSourcesCard({
   const isFiltering =
     selectedKind !== "ALL" || searchTerm.trim().length > 0;
   const shouldClamp =
-    !expanded && !isFiltering && filteredSources.length > DEFAULT_VISIBLE_COUNT;
+    !expanded && !isFiltering && filteredSources.length > defaultVisibleCount;
   const visibleSources = shouldClamp
-    ? filteredSources.slice(0, DEFAULT_VISIBLE_COUNT)
+    ? filteredSources.slice(0, defaultVisibleCount)
     : filteredSources;
   const hiddenCount = filteredSources.length - visibleSources.length;
 
   const isRail = variant === "rail";
+  const isGrid = layout === "grid";
 
   return (
     <section
       className={
-        isRail
+        isRail || isGrid
           ? "min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
           : "min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900"
       }
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* Header Row (inline search when in wide 2-col grid layout) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-center gap-2.5">
-          {isRail && (
+          {(isRail || isGrid) && (
             <span
               aria-hidden="true"
               className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
@@ -118,8 +140,20 @@ export default function HandoverSourcesCard({
                   {sources.length}
                 </span>
               )}
+              {isGrid && singleKind && sources.length > 0 && (
+                <span className="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-600 ring-1 ring-gray-200/80 dark:bg-gray-800/70 dark:text-gray-300 dark:ring-gray-700">
+                  {t(`sourceKind.${singleKind}`)}
+                </span>
+              )}
+              {driftedSourcesCount > 0 && (
+                <Badge color="warning" size="sm">
+                  {t("driftedSourcesCount", {
+                    count: String(driftedSourcesCount),
+                  })}
+                </Badge>
+              )}
             </div>
-            {isRail && sources.length > 0 && (
+            {(isRail || isGrid) && sources.length > 0 && (
               <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {t("sourcesSubtitle")}
               </p>
@@ -127,19 +161,45 @@ export default function HandoverSourcesCard({
           </div>
         </div>
 
-        {driftedSourcesCount > 0 && (
-          <Badge color="warning" size="sm">
-            {t("driftedSourcesCount", {
-              count: String(driftedSourcesCount),
-            })}
-          </Badge>
-        )}
+        {/* Inline Controls on Grid Header */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {isGrid && showSearch && (
+            <div className="relative w-full sm:w-52">
+              <SearchIcon
+                className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                aria-label={t("sourcesSearchAria")}
+                placeholder={t("sourcesSearchPlaceholder")}
+                className="w-full rounded-lg border border-gray-200 bg-gray-50/70 py-1.5 ps-8 pe-3 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800/70 dark:text-white dark:placeholder:text-gray-500 dark:focus:border-brand-500 dark:focus:bg-gray-900"
+              />
+            </div>
+          )}
+
+          {onOpenAllSection && sources.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenAllSection}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/15"
+            >
+              <span>{t("openSourcesSectionCta")}</span>
+              <ArrowRightIcon
+                className="size-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Progressive Controls: Search + Kind Filters (only when useful) */}
-      {(showSearch || showKindFilters) && (
+      {/* Stacked Search (for narrow rail) + Kind Filter Pills (when >= 2 kinds exist) */}
+      {((!isGrid && showSearch) || showKindFilters) && (
         <div className="mt-3 space-y-2">
-          {showSearch && (
+          {!isGrid && showSearch && (
             <div className="relative">
               <SearchIcon
                 className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-gray-400 dark:text-gray-500"
@@ -188,7 +248,7 @@ export default function HandoverSourcesCard({
         </div>
       )}
 
-      {/* List or Empty State */}
+      {/* List / Grid or Empty State */}
       {sources.length === 0 ? (
         <p className="mt-3 rounded-xl border border-dashed border-gray-200 px-3.5 py-3 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-400">
           {t("noSources")}
@@ -197,7 +257,97 @@ export default function HandoverSourcesCard({
         <p className="mt-3 rounded-xl border border-dashed border-gray-200 px-3.5 py-3 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-400">
           {t("sourcesNoMatches")}
         </p>
+      ) : isGrid ? (
+        /* Compact 2-Column File Card Grid (eliminates wide-column whitespace & repeated kind labels) */
+        <>
+          <ul className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {visibleSources.map((source) => {
+              const href = buildSourceWorkspaceHref(
+                projectId,
+                source.kind,
+                source.id,
+              );
+              const showItemKindSubtitle = showKindFilters;
+              return (
+                <li
+                  key={`${source.kind}:${source.id}:${source.version}`}
+                  className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-gray-200/80 bg-gray-50/50 px-3 py-2.5 transition-all hover:border-brand-300 hover:bg-white hover:shadow-theme-xs dark:border-gray-800 dark:bg-gray-800/35 dark:hover:border-brand-500/40 dark:hover:bg-gray-800/80"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${getSourceIconTone(source.kind)}`}
+                  >
+                    {renderSourceKindIcon(source.kind)}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    {href ? (
+                      <Link
+                        href={href}
+                        title={source.title}
+                        className="inline-flex max-w-full items-center gap-1 text-xs font-semibold text-gray-900 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:text-sm dark:text-gray-100 dark:hover:text-brand-300"
+                      >
+                        <span className="truncate">{source.title}</span>
+                        <ArrowUpRightIcon
+                          className="size-3 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-gray-500"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    ) : (
+                      <span
+                        title={source.title}
+                        className="block truncate text-xs font-semibold text-gray-900 sm:text-sm dark:text-gray-100"
+                      >
+                        {source.title}
+                      </span>
+                    )}
+                    {showItemKindSubtitle && (
+                      <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                        {t(`sourceKind.${source.kind}`)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                    <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-700 ring-1 ring-gray-200/80 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700">
+                      v{source.version}
+                    </span>
+                    {source.isCurrent === false && (
+                      <Badge color="warning" size="sm">
+                        {t("sourceDriftedBadge")}
+                      </Badge>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {!isFiltering && filteredSources.length > defaultVisibleCount && (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                aria-expanded={expanded}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 bg-gray-50/70 px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-800 dark:bg-gray-800/60 dark:text-gray-300 dark:hover:bg-gray-800"
+              >
+                <span className="tabular-nums">
+                  {expanded
+                    ? t("sourcesShowLess")
+                    : t("sourcesShowMore", { count: String(hiddenCount) })}
+                </span>
+                <ChevronDownIcon
+                  className={`size-3.5 transition-transform duration-200 ${
+                    expanded ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          )}
+        </>
       ) : (
+        /* Compact Single-Column Rail List (ideal for narrow 4-col sticky sidebar) */
         <>
           <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800/80">
             {visibleSources.map((source) => {
@@ -213,7 +363,7 @@ export default function HandoverSourcesCard({
                 >
                   <span
                     aria-hidden="true"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 transition-colors group-hover:bg-brand-50 group-hover:text-brand-600 dark:bg-gray-800 dark:text-gray-400 dark:group-hover:bg-brand-500/15 dark:group-hover:text-brand-300"
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${getSourceIconTone(source.kind)}`}
                   >
                     {renderSourceKindIcon(source.kind)}
                   </span>
@@ -239,9 +389,11 @@ export default function HandoverSourcesCard({
                         {source.title}
                       </span>
                     )}
-                    <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
-                      {t(`sourceKind.${source.kind}`)}
-                    </p>
+                    {showKindFilters && (
+                      <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                        {t(`sourceKind.${source.kind}`)}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5 text-xs">
@@ -259,7 +411,7 @@ export default function HandoverSourcesCard({
             })}
           </ul>
 
-          {!isFiltering && filteredSources.length > DEFAULT_VISIBLE_COUNT && (
+          {!isFiltering && filteredSources.length > defaultVisibleCount && (
             <div className="mt-3 border-t border-gray-100 pt-2.5 dark:border-gray-800">
               <button
                 type="button"

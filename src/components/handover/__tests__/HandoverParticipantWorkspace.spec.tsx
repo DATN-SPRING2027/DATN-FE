@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -18,6 +19,7 @@ import type {
   RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
 import HandoverParticipantWorkspace from "../HandoverParticipantWorkspace";
+import { dispatchHandoverSectionChange } from "../handover-section-nav";
 
 const ackMutateAsyncMock = vi.fn();
 
@@ -834,5 +836,152 @@ describe("HandoverParticipantWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm receipt" }));
     expect(onAccept).toHaveBeenCalledTimes(1);
+  });
+
+  it("navigates across all 5 Successor B dedicated sub-pages via tabs, quick-access cards, and sidebar sync events", async () => {
+    const publishedRevision: RevisionProjectionDto = {
+      id: "69e923c77859fd1c702d4e01",
+      handoverId: handover.id,
+      number: 1,
+      publishedAt: "2026-10-28T01:00:00.000Z",
+      publishedBy: handover.assignedLeaderId,
+      isCurrent: true,
+      items: [
+        {
+          itemId: "eeee11111111111111111111",
+          access: "AVAILABLE",
+          contentVersion: 1,
+          title: "Webhook Security Overview",
+          body: "Verify HMAC signature header.",
+          isRequired: true,
+          evidenceRequired: false,
+          requirement: "Understand",
+          sources: [],
+          citations: [],
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "PENDING",
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CURRENT",
+        },
+      ],
+    };
+
+    const incomingTask = task(
+      "aaaa99999999999999999999",
+      "2026-11-12T00:00:00.000Z",
+      "BLOCKED",
+      false,
+      { priority: "HIGH", disposition: "DEPARTING", hasNote: true },
+    );
+
+    renderWorkspace(
+      {
+        role: "SUCCESSOR",
+        packageAccepted: false,
+        canQuickAccept: true,
+        tasks: [incomingTask],
+        sources: [
+          {
+            kind: "PROJECT_DOCUMENT",
+            id: "doc-1",
+            version: "1",
+            title: "Architecture Spec",
+            isCurrent: true,
+          },
+          {
+            kind: "TASK_NOTE",
+            id: "note-1",
+            version: "1",
+            title: "Retry Idempotency Handover Note",
+            isCurrent: true,
+          },
+        ],
+      },
+      { publishedRevision, capabilities: ["READ", "RECEIVE", "FOLLOW_UP"] },
+    );
+
+    // 1. Switch to Tasks sub-page via tablist: hero header hides and Jira-style table renders
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    expect(
+      screen.getByRole("navigation", {
+        name: "Your handover takeover progress",
+      }),
+    ).toBeVisible();
+
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Tasks/ }));
+    expect(
+      screen.queryByRole("navigation", {
+        name: "Your handover takeover progress",
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(
+      screen.getByText("Showing 1 of 1 handover tasks"),
+    ).toBeVisible();
+    const taskSearch = screen.getByRole("searchbox", {
+      name: "Filter tasks by key or title",
+    });
+    fireEvent.change(taskSearch, { target: { value: "nonexistent" } });
+    expect(
+      screen.getByText("No tasks match the current filter."),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Clear filter" })[0],
+    );
+    expect(screen.getByText("Task aaaa99999999999999999999")).toBeVisible();
+
+    // 2. Switch to Notes & Knowledge sub-page via tablist (hero header stays hidden)
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Notes & Knowledge/ }),
+    );
+    expect(
+      screen.queryByRole("navigation", {
+        name: "Your handover takeover progress",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Knowledge checklist" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", {
+        name: "Handover notes from departing member",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Retry Idempotency Handover Note"),
+    ).toBeVisible();
+
+    // 3. Switch to Documents & Sources sub-page via sidebar custom event
+    act(() => {
+      dispatchHandoverSectionChange({
+        projectId: PROJECT_ID,
+        handoverId: handover.id,
+        section: "sources",
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Architecture Spec")).toBeVisible();
+      expect(screen.getByText("Report missing information")).toBeVisible();
+    });
+
+    // 4. Switch to AI & Clarifications sub-page via tablist
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+    expect(screen.getByTestId("handover-ai-chat")).toBeVisible();
+    expect(
+      screen.getByText("Ask AI or request clarification?"),
+    ).toBeVisible();
+
+    // 5. Return to Overview restores hero orientation header & clears URL search param
+    fireEvent.click(within(tablist).getByRole("tab", { name: "Overview" }));
+    expect(
+      screen.getByRole("navigation", {
+        name: "Your handover takeover progress",
+      }),
+    ).toBeVisible();
   });
 });

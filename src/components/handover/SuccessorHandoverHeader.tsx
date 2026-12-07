@@ -34,6 +34,8 @@ export default function SuccessorHandoverHeader({
   understoodItems,
   openQuestions,
   hasChecklistSection,
+  onJumpToChecklist,
+  onJumpToReceipt,
 }: {
   handover: HandoverSummaryDto;
   view: HandoverParticipantView;
@@ -47,6 +49,8 @@ export default function SuccessorHandoverHeader({
   understoodItems: number;
   openQuestions: number;
   hasChecklistSection: boolean;
+  onJumpToChecklist?: () => void;
+  onJumpToReceipt?: () => void;
 }) {
   const t = useTranslations("handover.participant");
 
@@ -325,7 +329,23 @@ export default function SuccessorHandoverHeader({
               size="sm"
               variant="outline"
               endIcon={<ArrowDownIcon className="size-3" />}
-              onClick={() => scrollToSection(jumpTarget.id)}
+              onClick={() => {
+                if (
+                  jumpTarget.id === "handover-knowledge-checklist" &&
+                  onJumpToChecklist
+                ) {
+                  onJumpToChecklist();
+                  return;
+                }
+                if (
+                  jumpTarget.id === "handover-receipt-card" &&
+                  onJumpToReceipt
+                ) {
+                  onJumpToReceipt();
+                  return;
+                }
+                scrollToSection(jumpTarget.id);
+              }}
             >
               {jumpTarget.label}
             </Button>

@@ -6,7 +6,16 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
-import { AlertIcon, ChatIcon, ChevronDownIcon, DocsIcon } from "@/icons";
+import {
+  AlertIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ChatIcon,
+  ChevronDownIcon,
+  ClipboardListIcon,
+  DocsIcon,
+  ShootingStarIcon,
+} from "@/icons";
 import type {
   HandoverAnswerDto,
   HandoverSummaryDto,
@@ -75,18 +84,22 @@ export default function HandoverQaPanel({
   projectId,
   handover,
   sourceTitles,
+  sourceCount,
   hasOnlyTaskNoteSources = false,
   queuedPrompt = null,
   compact = false,
+  variant = "card",
   sessionState,
   onSessionStateChange,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
   sourceTitles?: Record<string, string>;
+  sourceCount?: number;
   hasOnlyTaskNoteSources?: boolean;
   queuedPrompt?: { id: number; text: string; scopeKey: string } | null;
   compact?: boolean;
+  variant?: "card" | "chat";
   sessionState?: HandoverQaSessionState;
   onSessionStateChange?: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -249,6 +262,438 @@ export default function HandoverQaPanel({
     }
     return answer.message;
   };
+
+  const renderCitedSections = (entry: { q: string; a: HandoverAnswerDto }, idx: number) => (
+    <>
+      <HandoverAiCoverageWarning
+        warnings={entry.a.warnings}
+        coverage={entry.a.coverage}
+      />
+      {entry.a.sections.length > 0 && (
+        <div className="mt-3 space-y-2.5">
+          {entry.a.sections.map((sec, sIdx) => {
+            const primaryCitation = sec.citations[0];
+            const lookupTitle = primaryCitation
+              ? (sourceTitles?.[
+                  `${primaryCitation.source.kind}:${primaryCitation.source.id}`
+                ] ?? sourceTitles?.[primaryCitation.source.id])
+              : undefined;
+            const { title, body } = parseAndCleanSectionText(
+              sec.text,
+              lookupTitle,
+            );
+            const displayTitle =
+              title ??
+              t5("qaSectionDefaultTitle", {
+                index: String(sIdx + 1),
+              });
+            const primaryHref = primaryCitation
+              ? buildSourceWorkspaceHref(
+                  projectId,
+                  primaryCitation.source.kind,
+                  primaryCitation.source.id,
+                )
+              : null;
+
+            const sectionKey = `${idx}-${sIdx}`;
+            const isExpanded = Boolean(expandedSections[sectionKey]);
+            const isLongExcerpt =
+              body.length > 220 || body.split("\n").length > 3;
+            const isRedundantBody =
+              body.trim().toLowerCase() === displayTitle.trim().toLowerCase();
+
+            return (
+              <div
+                key={sIdx}
+                className="rounded-xl border border-gray-200/90 bg-gray-50/50 p-3.5 transition-colors hover:border-gray-300/90 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:border-gray-700"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700 ring-1 ring-brand-200/80 tabular-nums dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30">
+                      {sIdx + 1}
+                    </span>
+                    <DocsIcon className="h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-400" />
+                    <h3 className="truncate text-xs font-semibold text-gray-900 sm:text-sm dark:text-white">
+                      {displayTitle}
+                    </h3>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {primaryCitation && (
+                      <Badge color="info" size="sm">
+                        {formatHandoverSourceKind(
+                          primaryCitation.source.kind,
+                          localeCode,
+                        )}{" "}
+                        · v{primaryCitation.source.version}
+                      </Badge>
+                    )}
+                    {primaryHref && (
+                      <Link
+                        href={primaryHref}
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand-200/80 bg-white px-2 py-0.5 text-xs font-semibold text-brand-600 shadow-theme-xs transition-colors hover:bg-brand-50 dark:border-brand-500/30 dark:bg-gray-900 dark:text-brand-400 dark:hover:bg-brand-500/15"
+                      >
+                        <span>{t5("qaOpenSource")}</span>
+                        <span aria-hidden="true">↗</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                {!isRedundantBody && (
+                  <div className="mt-2 ps-7">
+                    {isExpanded ? (
+                      <div className="text-sm leading-6 text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
+                        <MarkdownDocumentView markdown={body} compact />
+                      </div>
+                    ) : (
+                      <p
+                        className={`whitespace-pre-line text-sm leading-6 text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300 ${
+                          isLongExcerpt ? "line-clamp-3" : ""
+                        }`}
+                      >
+                        {body}
+                      </p>
+                    )}
+
+                    {isLongExcerpt && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSession((prev) => ({
+                            ...prev,
+                            expandedSections: {
+                              ...prev.expandedSections,
+                              [sectionKey]: !prev.expandedSections[sectionKey],
+                            },
+                          }))
+                        }
+                        className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+                      >
+                        <span>
+                          {isExpanded
+                            ? t5("qaCollapseExcerpt")
+                            : t5("qaExpandExcerpt")}
+                        </span>
+                        <ChevronDownIcon
+                          className={`h-3.5 w-3.5 transition-transform ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {sec.citations.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 ps-7">
+                    {sec.citations.map((cit, cIdx) => {
+                      const href = buildSourceWorkspaceHref(
+                        projectId,
+                        cit.source.kind,
+                        cit.source.id,
+                      );
+                      const label = `${cit.source.kind}:${formatShortId(cit.source.id)} v${cit.source.version} (${cit.locator.value})`;
+                      return href ? (
+                        <Link
+                          key={cIdx}
+                          href={href}
+                          className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                        >
+                          <DocsIcon className="h-3 w-3" />
+                          <span>{label}</span>
+                        </Link>
+                      ) : (
+                        <span
+                          key={cIdx}
+                          className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                        >
+                          <DocsIcon className="h-3 w-3" />
+                          <span>{label}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+
+  if (variant === "chat") {
+    const chronologicalHistory = [...history].reverse();
+    const chatStarterCards = [
+      {
+        title: t("compactPrompt1Label"),
+        prompt: t5("qaPrompt1"),
+        Icon: ClipboardListIcon,
+      },
+      {
+        title: t("compactPrompt2Label"),
+        prompt: t5("qaPrompt2"),
+        Icon: DocsIcon,
+      },
+      {
+        title: t("compactPrompt3Label"),
+        prompt: t5("qaPrompt3"),
+        Icon: ArrowRightIcon,
+      },
+    ];
+
+    return (
+      <section className="flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs lg:min-h-[calc(100dvh-13rem)] dark:border-gray-800 dark:bg-gray-900">
+        {/* AI Chat Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 sm:px-5 dark:border-gray-800">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
+            >
+              <ShootingStarIcon className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                {t("compactTitle")}
+              </h2>
+              <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                {t("compactSubtitle")}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {typeof sourceCount === "number" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                <DocsIcon
+                  className="size-3.5 text-brand-500 dark:text-brand-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t("chatSourcesPill", { count: String(sourceCount) })}
+                </span>
+              </span>
+            )}
+            {history.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  updateSession((prev) => ({
+                    ...prev,
+                    history: [],
+                    expandedSections: {},
+                  }))
+                }
+                className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+              >
+                {t5("qaClearHistory")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Scrollable AI Chat Canvas */}
+        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          {hasOnlyTaskNoteSources && (
+            <div
+              role="status"
+              className="mx-auto mb-5 flex max-w-3xl items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/75 px-3.5 py-2.5 text-xs leading-5 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300"
+            >
+              <AlertIcon
+                className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
+                aria-hidden="true"
+              />
+              <span>{t("taskNotesOnlyNotice")}</span>
+            </div>
+          )}
+
+          {chronologicalHistory.length === 0 && !isSubmitting ? (
+            /* Centered AI Chat Welcome Hero */
+            <div className="mx-auto flex max-w-2xl flex-col items-center py-6 text-center sm:py-10">
+              <span
+                aria-hidden="true"
+                className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 shadow-theme-xs ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
+              >
+                <ShootingStarIcon className="size-6" />
+              </span>
+              <h3 className="mt-4 text-lg font-semibold tracking-tight text-gray-900 sm:text-xl dark:text-white">
+                {t("chatHeroTitle")}
+              </h3>
+              <p className="mt-1.5 max-w-lg text-xs leading-5 text-gray-500 sm:text-sm dark:text-gray-400">
+                {t("chatHeroSubtitle")}
+              </p>
+
+              <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {chatStarterCards.map((card, idx) => {
+                  const CardIcon = card.Icon;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        updateSession((prev) => ({
+                          ...prev,
+                          question: card.prompt,
+                        }));
+                        void submitQuestion(card.prompt);
+                      }}
+                      className="group flex cursor-pointer flex-col items-start gap-2 rounded-2xl border border-gray-200/90 bg-gray-50/50 p-3.5 text-start transition-all hover:border-brand-300 hover:bg-white hover:shadow-theme-xs disabled:opacity-50 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:border-brand-500/40 dark:hover:bg-gray-800/80"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
+                      >
+                        <CardIcon className="size-3.5" />
+                      </span>
+                      <span className="text-xs font-semibold text-gray-900 dark:text-white">
+                        {card.title}
+                      </span>
+                      <span className="line-clamp-2 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+                        {card.prompt}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            /* Chronological Chat Message Stream */
+            <div className="mx-auto max-w-3xl space-y-6">
+              {chronologicalHistory.map((entry, idx) => (
+                <div key={`${idx}-${entry.q}`} className="space-y-4">
+                  {/* Right-aligned User Message Bubble */}
+                  <div className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-ee-sm bg-brand-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-theme-xs [overflow-wrap:anywhere] dark:bg-brand-500">
+                      {entry.q}
+                    </div>
+                  </div>
+
+                  {/* Left-aligned AI Assistant Response */}
+                  <article className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
+                    >
+                      <ShootingStarIcon className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-gray-900 dark:text-white">
+                          {t("compactTitle")}
+                        </span>
+                        <Badge
+                          color={
+                            entry.a.answerStatus === "ANSWERED"
+                              ? "success"
+                              : "warning"
+                          }
+                          size="sm"
+                        >
+                          {entry.a.answerStatus === "ANSWERED"
+                            ? t("statusAnswered")
+                            : t("statusInsufficient")}
+                        </Badge>
+                      </div>
+                      <p className="text-sm leading-6 text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
+                        {resolveSummaryMessage(entry.a)}
+                      </p>
+                      {renderCitedSections(entry, idx)}
+                    </div>
+                  </article>
+                </div>
+              ))}
+
+              {isSubmitting && (
+                <div
+                  role="status"
+                  className="flex items-start gap-3"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30"
+                  >
+                    <ShootingStarIcon className="size-4 animate-pulse" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-2 pt-1">
+                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                      {t("asking")}
+                    </p>
+                    <div className="h-3 w-3/4 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-gray-100 dark:bg-gray-800/70" />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom-Anchored Capsule Composer (AI Chat Style) */}
+        <div className="border-t border-gray-100 bg-white/95 px-4 py-3.5 sm:px-6 dark:border-gray-800 dark:bg-gray-900/95">
+          <form onSubmit={handleAsk} className="mx-auto max-w-3xl space-y-2">
+            {localError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2 text-xs text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+              >
+                <span className="min-w-0 flex-1">{localError}</span>
+                {lastFailedQuestion && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isSubmitting}
+                    onClick={() => void submitQuestion(lastFailedQuestion)}
+                  >
+                    {tHandover("retry")}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-end gap-2 rounded-2xl border border-gray-300/90 bg-gray-50/70 p-2 shadow-theme-xs transition-all focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/15 dark:border-gray-700 dark:bg-gray-800/70 dark:focus-within:border-brand-400 dark:focus-within:bg-gray-900">
+              <label htmlFor="handover-qa-input" className="sr-only">
+                {t("questionLabel")}
+              </label>
+              <textarea
+                id="handover-qa-input"
+                rows={1}
+                value={question}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  updateSession((prev) => ({ ...prev, question: nextValue }));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (question.trim() && !isSubmitting) {
+                      void submitQuestion(question);
+                    }
+                  }
+                }}
+                placeholder={t("compactPlaceholder")}
+                className="max-h-36 min-h-9 flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-5 text-gray-900 placeholder:text-gray-500 focus:outline-none dark:text-white dark:placeholder:text-gray-400"
+              />
+              <button
+                type="submit"
+                aria-label={t("compactAskCta")}
+                title={t("compactAskCta")}
+                disabled={!question.trim() || isSubmitting}
+                className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-white shadow-theme-xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none dark:bg-brand-500 dark:hover:bg-brand-400 dark:disabled:bg-gray-700 dark:disabled:text-gray-400"
+              >
+                <ArrowUpIcon className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-center text-[11px] text-gray-400 dark:text-gray-500">
+              {t("chatComposerFootnote")}
+            </p>
+          </form>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-4">
