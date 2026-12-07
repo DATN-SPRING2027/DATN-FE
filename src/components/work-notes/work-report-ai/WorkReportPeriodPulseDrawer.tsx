@@ -13,6 +13,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import Button from "@/components/ui/button/Button";
 import { cn } from "@/utils";
+import { MarkdownDocumentView } from "../MarkdownArtifactStrip";
 import {
   useRefreshWorkReportPeriodPulseMutation,
   useWorkReportPeriodPulseQuery,
@@ -293,9 +294,13 @@ export default function WorkReportPeriodPulseDrawer({
                 <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
                   {t("periodSummaryHeading")}
                 </h3>
-                <pre className="whitespace-pre-wrap rounded-xl border border-gray-200 bg-gray-50/60 p-3.5 font-mono text-[11px] leading-relaxed text-gray-700 dark:border-gray-800 dark:bg-gray-950/50 dark:text-gray-300">
-                  {pulse.summaryMarkdown}
-                </pre>
+                <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-800 dark:bg-gray-950/40">
+                  <MarkdownDocumentView
+                    markdown={pulse.summaryMarkdown}
+                    compact
+                    className="text-xs leading-relaxed"
+                  />
+                </div>
               </section>
             </>
           ) : null}

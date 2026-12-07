@@ -228,6 +228,7 @@ export const workReportAiApi = {
   async runVerification(
     projectId: string,
     reportId: string,
+    language?: WorkReportAiLanguage,
   ): Promise<WorkReportVerificationRecord> {
     const res = await apiClient<{
       verification: WorkReportVerificationRecord;
@@ -236,6 +237,7 @@ export const workReportAiApi = {
       {
         method: "POST",
         headers: csrfHeaders(),
+        ...(language ? { body: JSON.stringify({ language }) } : {}),
       },
     );
     return res.verification;
@@ -316,10 +318,12 @@ export function useWorkReportVerificationQuery(
 export function useRunWorkReportVerificationMutation(
   projectId: string,
   reportId: string,
+  language?: WorkReportAiLanguage,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => workReportAiApi.runVerification(projectId, reportId),
+    mutationFn: () =>
+      workReportAiApi.runVerification(projectId, reportId, language),
     onSuccess: (record) => {
       queryClient.setQueryData(
         workReportAiKeys.verification(projectId, reportId),

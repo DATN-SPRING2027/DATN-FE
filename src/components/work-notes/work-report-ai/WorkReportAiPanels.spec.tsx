@@ -272,6 +272,9 @@ describe("Work Report AI UI components", () => {
     await waitFor(() => {
       expect(screen.getByText("Staging Stripe webhook timeout")).toBeVisible();
       expect(screen.getByText("An Nguyen, Binh Tran")).toBeVisible();
+      expect(
+        screen.getByRole("heading", { name: "Period Pulse" }),
+      ).toBeVisible();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Seed Leader Draft/i }));

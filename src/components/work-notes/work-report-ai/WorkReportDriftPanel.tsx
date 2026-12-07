@@ -12,12 +12,13 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/utils";
 import {
   useRunWorkReportVerificationMutation,
   useWorkReportVerificationQuery,
   type DriftClaimItem,
+  type WorkReportAiLanguage,
   type WorkReportVerificationSummary,
 } from "@/lib/queries/work-notes/work-report-ai.api";
 
@@ -48,6 +49,8 @@ export default function WorkReportDriftPanel({
   summary,
 }: Readonly<WorkReportDriftPanelProps>) {
   const t = useTranslations("workNotes.reports.ai");
+  const locale = useLocale();
+  const language: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
   const [userRequestedLoad, setUserRequestedLoad] = useState(false);
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
 
@@ -58,7 +61,11 @@ export default function WorkReportDriftPanel({
     shouldFetch,
     summary?.status === "PENDING",
   );
-  const runMutation = useRunWorkReportVerificationMutation(projectId, reportId);
+  const runMutation = useRunWorkReportVerificationMutation(
+    projectId,
+    reportId,
+    language,
+  );
 
   const record = query.data ?? null;
   const effectiveStatus = record?.status ?? summary?.status ?? null;
