@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import HandoverAiCoverageWarning from "./HandoverAiCoverageWarning";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import {
@@ -29,12 +30,24 @@ import {
   formatShortId,
 } from "./handover-ui.utils";
 
+export type HandoverQaActorRole = "DEPARTING" | "SUCCESSOR" | "COORDINATOR";
+
+export interface HandoverQaScopeContext {
+  userId?: string | null;
+  organizationId?: string | null;
+  projectId?: string | null;
+  actorRole?: HandoverQaActorRole;
+}
+
+export const MAX_HANDOVER_QA_HISTORY = 20;
+
 export interface HandoverQaSessionState {
   question: string;
   history: Array<{ q: string; a: HandoverAnswerDto }>;
   expandedSections: Record<string, boolean>;
   localError: string | null;
   lastFailedQuestion: string | null;
+  lastConsumedPromptId?: number | null;
 }
 
 export function createEmptyQaSessionState(): HandoverQaSessionState {
@@ -44,11 +57,95 @@ export function createEmptyQaSessionState(): HandoverQaSessionState {
     expandedSections: {},
     localError: null,
     lastFailedQuestion: null,
+    lastConsumedPromptId: null,
   };
 }
 
-export function buildHandoverQaScopeKey(handover: HandoverSummaryDto): string {
-  return `${handover.id}:${handover.publishedRevisionId ?? "none"}:${handover.assignmentVersion}`;
+export function buildHandoverQaScopeKey(
+  handover: HandoverSummaryDto,
+  context?: HandoverQaScopeContext,
+): string {
+  const userId = context?.userId?.trim() || "anonymous";
+  const organizationId = context?.organizationId?.trim() || "unknown-org";
+  const projectId = context?.projectId?.trim() || handover.projectId;
+  const actorRole = context?.actorRole ?? "SUCCESSOR";
+  return [
+    userId,
+    organizationId,
+    projectId,
+    handover.id,
+    handover.publishedRevisionId ?? "none",
+    String(handover.assignmentVersion),
+    actorRole,
+  ].join(":");
+}
+
+export function useScopedHandoverQaSession(
+  scopeKey: string | null,
+  enabled = true,
+): {
+  sessionState: HandoverQaSessionState;
+  updateSessionState: (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => void;
+  resetSessionState: () => void;
+} {
+  const effectiveScopeKey = enabled && scopeKey ? scopeKey : null;
+  const [scopedSession, setScopedSession] = useState<{
+    scopeKey: string | null;
+    state: HandoverQaSessionState;
+  }>(() => ({
+    scopeKey: effectiveScopeKey,
+    state: createEmptyQaSessionState(),
+  }));
+
+  const currentScopeKeyRef = useRef<string | null>(effectiveScopeKey);
+
+  if (scopedSession.scopeKey !== effectiveScopeKey) {
+    setScopedSession({
+      scopeKey: effectiveScopeKey,
+      state: createEmptyQaSessionState(),
+    });
+  }
+
+  useEffect(() => {
+    currentScopeKeyRef.current = effectiveScopeKey;
+  }, [effectiveScopeKey]);
+
+  const sessionState =
+    effectiveScopeKey !== null && scopedSession.scopeKey === effectiveScopeKey
+      ? scopedSession.state
+      : createEmptyQaSessionState();
+
+  const updateSessionState = useCallback(
+    (updater: (prev: HandoverQaSessionState) => HandoverQaSessionState) => {
+      const capturedScopeKey = effectiveScopeKey;
+      if (!capturedScopeKey) return;
+      setScopedSession((prev) => {
+        if (currentScopeKeyRef.current !== capturedScopeKey) {
+          return prev;
+        }
+        const base =
+          prev.scopeKey === capturedScopeKey
+            ? prev.state
+            : createEmptyQaSessionState();
+        return {
+          scopeKey: capturedScopeKey,
+          state: updater(base),
+        };
+      });
+    },
+    [effectiveScopeKey],
+  );
+
+  const resetSessionState = useCallback(() => {
+    setScopedSession({
+      scopeKey: currentScopeKeyRef.current,
+      state: createEmptyQaSessionState(),
+    });
+  }, []);
+
+  return { sessionState, updateSessionState, resetSessionState };
 }
 
 function parseAndCleanSectionText(
@@ -85,6 +182,8 @@ import { formatHandoverSourceKind } from "./handover-ui.utils";
 export default function HandoverQaPanel({
   projectId,
   handover,
+  organizationId,
+  currentUserId,
   actorRole = "SUCCESSOR",
   sourceTitles,
   sourceCount,
@@ -99,7 +198,9 @@ export default function HandoverQaPanel({
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
-  actorRole?: "DEPARTING" | "SUCCESSOR";
+  organizationId?: string;
+  currentUserId?: string;
+  actorRole?: HandoverQaActorRole;
   sourceTitles?: Record<string, string>;
   sourceCount?: number;
   hasOnlyTaskNoteSources?: boolean;
@@ -118,22 +219,24 @@ export default function HandoverQaPanel({
   const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
+  const inputId = useId();
   const askMutation = useAskHandoverQuestionMutation(projectId, handover.id);
-  const scopeKey = buildHandoverQaScopeKey(handover);
-  const [uncontrolledSession, setUncontrolledSession] = useState<{
-    scopeKey: string;
-    state: HandoverQaSessionState;
-  }>(() => ({
-    scopeKey,
-    state: createEmptyQaSessionState(),
-  }));
+  const scopeKey = buildHandoverQaScopeKey(handover, {
+    userId: currentUserId,
+    organizationId,
+    projectId,
+    actorRole,
+  });
 
   const isControlled = Boolean(sessionState && onSessionStateChange);
+  const {
+    sessionState: uncontrolledSessionState,
+    updateSessionState: updateUncontrolledSession,
+  } = useScopedHandoverQaSession(scopeKey, !isControlled);
+
   const activeSession = isControlled
     ? sessionState!
-    : uncontrolledSession.scopeKey === scopeKey
-      ? uncontrolledSession.state
-      : createEmptyQaSessionState();
+    : uncontrolledSessionState;
 
   const updateSession = (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -142,25 +245,30 @@ export default function HandoverQaPanel({
       onSessionStateChange!(updater);
       return;
     }
-    setUncontrolledSession((prev) => {
-      const base =
-        prev.scopeKey === scopeKey ? prev.state : createEmptyQaSessionState();
-      return { scopeKey, state: updater(base) };
-    });
+    updateUncontrolledSession(updater);
   };
 
   const activeScopeRef = useRef(scopeKey);
-  useEffect(() => {
-    activeScopeRef.current = scopeKey;
-  }, [scopeKey]);
-
   const isDeparting = actorRole === "DEPARTING";
+  const isCoordinator = actorRole === "COORDINATOR";
   const questionInFlight = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [scopedPendingQuestion, setScopedPendingQuestion] = useState<{
+    scopeKey: string;
+    text: string;
+  } | null>(null);
+  const pendingQuestion =
+    scopedPendingQuestion?.scopeKey === scopeKey
+      ? scopedPendingQuestion.text
+      : null;
   const lastQueuedPromptIdRef = useRef<number | null>(null);
   const submitQuestionRef = useRef<(raw: string) => Promise<void>>(async () => {});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    activeScopeRef.current = scopeKey;
+    lastQueuedPromptIdRef.current = null;
+  }, [scopeKey]);
 
   const { question, history, expandedSections, localError, lastFailedQuestion } =
     activeSession;
@@ -209,8 +317,8 @@ export default function HandoverQaPanel({
     const conversationHistory = buildConversationHistoryPayload();
     questionInFlight.current = true;
     setIsSubmitting(true);
-    setPendingQuestion(trimmed);
     const requestScopeKey = scopeKey;
+    setScopedPendingQuestion({ scopeKey: requestScopeKey, text: trimmed });
     updateSession((prev) => ({
       ...prev,
       question: prev.question.trim() === trimmed ? "" : prev.question,
@@ -230,23 +338,41 @@ export default function HandoverQaPanel({
       if (activeScopeRef.current !== requestScopeKey) return;
       updateSession((prev) => ({
         ...prev,
-        history: [{ q: trimmed, a: res.data }, ...prev.history],
+        history: [{ q: trimmed, a: res.data }, ...prev.history].slice(
+          0,
+          MAX_HANDOVER_QA_HISTORY,
+        ),
         question: prev.question.trim() === trimmed ? "" : prev.question,
         localError: null,
         lastFailedQuestion: null,
       }));
     } catch (err) {
       if (activeScopeRef.current !== requestScopeKey) return;
-      updateSession((prev) => ({
-        ...prev,
-        question: prev.question.trim() ? prev.question : trimmed,
-        localError: extractHandoverErrorMessage(err, t("answerErrorFallback")),
-        lastFailedQuestion: trimmed,
-      }));
+      if (isAccessOrResourceUnavailableError(err)) {
+        updateSession(() => ({
+          ...createEmptyQaSessionState(),
+          localError: extractHandoverErrorMessage(
+            err,
+            t("answerErrorFallback"),
+          ),
+        }));
+      } else {
+        updateSession((prev) => ({
+          ...prev,
+          question: prev.question.trim() ? prev.question : trimmed,
+          localError: extractHandoverErrorMessage(
+            err,
+            t("answerErrorFallback"),
+          ),
+          lastFailedQuestion: trimmed,
+        }));
+      }
     } finally {
       questionInFlight.current = false;
       setIsSubmitting(false);
-      setPendingQuestion(null);
+      setScopedPendingQuestion((prev) =>
+        prev?.scopeKey === requestScopeKey ? null : prev,
+      );
     }
   };
   submitQuestionRef.current = submitQuestion;
@@ -258,17 +384,22 @@ export default function HandoverQaPanel({
       !handover.publishedRevisionId ||
       isSubmitting ||
       questionInFlight.current ||
-      lastQueuedPromptIdRef.current === queuedPrompt.id
+      lastQueuedPromptIdRef.current === queuedPrompt.id ||
+      activeSession.lastConsumedPromptId === queuedPrompt.id
     ) {
       return;
     }
     lastQueuedPromptIdRef.current = queuedPrompt.id;
     const text = queuedPrompt.text.trim();
     if (!text) return;
-    updateSession((prev) => ({ ...prev, question: text }));
+    updateSession((prev) => ({
+      ...prev,
+      question: text,
+      lastConsumedPromptId: queuedPrompt.id,
+    }));
     void submitQuestionRef.current(text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queuedPrompt?.id, scopeKey, isSubmitting]);
+  }, [queuedPrompt?.id, scopeKey, isSubmitting, activeSession.lastConsumedPromptId]);
 
   if (!handover.publishedRevisionId) {
     return (
@@ -323,10 +454,18 @@ export default function HandoverQaPanel({
       entry.a.answerStatus === "ANSWERED" && entry.a.sections.length > 0;
 
     if (!isAnswered) {
-      const fallbackAction = isDeparting ? onJumpSources : onJumpNotes;
+      const fallbackAction =
+        isDeparting || isCoordinator ? onJumpSources : onJumpNotes;
       const fallbackActionLabel = isDeparting
         ? t("chatInsufficientCtaDeparting")
-        : t("chatInsufficientCtaSuccessor");
+        : isCoordinator
+          ? t("chatInsufficientCtaCoordinator")
+          : t("chatInsufficientCtaSuccessor");
+      const insufficientGuideKey = isDeparting
+        ? "chatInsufficientGuideDeparting"
+        : isCoordinator
+          ? "chatInsufficientGuideCoordinator"
+          : "chatInsufficientGuideSuccessor";
 
       const hasCoverageWarning = Boolean(
         entry.a.warnings?.includes("AI_EVIDENCE_INCOMPLETE"),
@@ -336,11 +475,7 @@ export default function HandoverQaPanel({
         <div className="space-y-2.5">
           <div className="rounded-xl border border-warning-200/80 bg-warning-50/60 p-3.5 text-sm leading-6 text-gray-800 dark:border-warning-500/25 dark:bg-warning-500/10 dark:text-gray-200">
             <p className="[overflow-wrap:anywhere]">
-              {t(
-                isDeparting
-                  ? "chatInsufficientGuideDeparting"
-                  : "chatInsufficientGuideSuccessor",
-              )}
+              {t(insufficientGuideKey)}
             </p>
             {fallbackAction && (
               <button
@@ -516,26 +651,68 @@ export default function HandoverQaPanel({
             Icon: ChatIcon,
           },
         ]
-      : [
-          {
-            title: t("compactPrompt1Label"),
-            prompt: t5("qaPrompt1"),
-            Icon: ClipboardListIcon,
-          },
-          {
-            title: t("compactPrompt2Label"),
-            prompt: t5("qaPrompt2"),
-            Icon: DocsIcon,
-          },
-          {
-            title: t("compactPrompt3Label"),
-            prompt: t5("qaPrompt3"),
-            Icon: ArrowRightIcon,
-          },
-        ];
+      : isCoordinator
+        ? [
+            {
+              title: t("coordinatorPrompt1Label"),
+              prompt: t("coordinatorPrompt1"),
+              Icon: ClipboardListIcon,
+            },
+            {
+              title: t("coordinatorPrompt2Label"),
+              prompt: t("coordinatorPrompt2"),
+              Icon: DocsIcon,
+            },
+            {
+              title: t("coordinatorPrompt3Label"),
+              prompt: t("coordinatorPrompt3"),
+              Icon: ChatIcon,
+            },
+          ]
+        : [
+            {
+              title: t("compactPrompt1Label"),
+              prompt: t5("qaPrompt1"),
+              Icon: ClipboardListIcon,
+            },
+            {
+              title: t("compactPrompt2Label"),
+              prompt: t5("qaPrompt2"),
+              Icon: DocsIcon,
+            },
+            {
+              title: t("compactPrompt3Label"),
+              prompt: t5("qaPrompt3"),
+              Icon: ArrowRightIcon,
+            },
+          ];
+
+    const chatHeroTitleKey = isDeparting
+      ? "chatHeroTitleDeparting"
+      : isCoordinator
+        ? "chatHeroTitleCoordinator"
+        : "chatHeroTitle";
+    const chatHeroSubtitleKey = isDeparting
+      ? "chatHeroSubtitleDeparting"
+      : isCoordinator
+        ? "chatHeroSubtitleCoordinator"
+        : "chatHeroSubtitle";
+    const chatPlaceholderKey = isDeparting
+      ? "compactPlaceholderDeparting"
+      : isCoordinator
+        ? "compactPlaceholderCoordinator"
+        : "compactPlaceholder";
 
     return (
-      <section className="flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs lg:min-h-[calc(100dvh-13rem)] dark:border-gray-800 dark:bg-gray-900">
+      <section
+        data-qa-variant="chat"
+        data-actor-role={actorRole}
+        className={
+          compact
+            ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
+            : "flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs lg:min-h-[calc(100dvh-13rem)] dark:border-gray-800 dark:bg-gray-900"
+        }
+      >
         {/* AI Chat Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 sm:px-5 dark:border-gray-800">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -610,17 +787,19 @@ export default function HandoverQaPanel({
                 <ShootingStarIcon className="size-6" />
               </span>
               <h3 className="mt-4 text-lg font-semibold tracking-tight text-gray-900 sm:text-xl dark:text-white">
-                {t(isDeparting ? "chatHeroTitleDeparting" : "chatHeroTitle")}
+                {t(chatHeroTitleKey)}
               </h3>
               <p className="mt-1.5 max-w-lg text-xs leading-5 text-gray-500 sm:text-sm dark:text-gray-400">
-                {t(
-                  isDeparting
-                    ? "chatHeroSubtitleDeparting"
-                    : "chatHeroSubtitle",
-                )}
+                {t(chatHeroSubtitleKey)}
               </p>
 
-              <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div
+                className={
+                  compact
+                    ? "mt-5 grid w-full grid-cols-1 gap-2.5"
+                    : "mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3"
+                }
+              >
                 {chatStarterCards.map((card, idx) => {
                   const CardIcon = card.Icon;
                   return (
@@ -746,11 +925,11 @@ export default function HandoverQaPanel({
             )}
 
             <div className="flex items-end gap-2 rounded-2xl border border-gray-300/90 bg-gray-50/70 p-2 shadow-theme-xs transition-all focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/15 dark:border-gray-700 dark:bg-gray-800/70 dark:focus-within:border-brand-400 dark:focus-within:bg-gray-900">
-              <label htmlFor="handover-qa-input" className="sr-only">
+              <label htmlFor={inputId} className="sr-only">
                 {t("questionLabel")}
               </label>
               <textarea
-                id="handover-qa-input"
+                id={inputId}
                 rows={1}
                 value={question}
                 onChange={(e) => {
@@ -765,11 +944,7 @@ export default function HandoverQaPanel({
                     }
                   }
                 }}
-                placeholder={t(
-                  isDeparting
-                    ? "compactPlaceholderDeparting"
-                    : "compactPlaceholder",
-                )}
+                placeholder={t(chatPlaceholderKey)}
                 className="max-h-36 min-h-9 flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-5 text-gray-900 placeholder:text-gray-500 focus:outline-none dark:text-white dark:placeholder:text-gray-400"
               />
               <button
@@ -892,11 +1067,11 @@ export default function HandoverQaPanel({
           )}
 
           <div className="space-y-2.5">
-            <label htmlFor="handover-qa-input" className="sr-only">
+            <label htmlFor={inputId} className="sr-only">
               {t("questionLabel")}
             </label>
             <textarea
-              id="handover-qa-input"
+              id={inputId}
               rows={2}
               value={question}
               onChange={(e) => {

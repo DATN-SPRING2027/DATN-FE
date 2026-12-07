@@ -6,7 +6,6 @@ import { Dropdown } from "@/components/ui/dropdown/Dropdown";
 import { Link, usePathname } from "@/i18n/navigation";
 import {
   BellOutlineIcon,
-  ExternalLinkIcon,
   MonitorIcon,
   OrbitIcon,
   PieChartIcon,
@@ -29,8 +28,17 @@ type SettingsItem = {
   description: string;
   href?: string;
   icon: React.ReactNode;
-  showExternalIcon?: boolean;
 };
+
+function extractProjectIdFromPath(pathname: string): string {
+  const rawSegment = /^\/projects\/([^/]+)/.exec(pathname)?.[1];
+  if (!rawSegment || rawSegment === "new") return "";
+  try {
+    return decodeURIComponent(rawSegment);
+  } catch {
+    return rawSegment;
+  }
+}
 
 export default function HeaderSettingsDropdown({
   onFocusSearch,
@@ -49,8 +57,12 @@ export default function HeaderSettingsDropdown({
       : "";
   const isManager = canReadOrganizationMemberships(visibleCurrentUser);
   const pathname = usePathname();
-  const projectId = /^\/projects\/([^/]+)/.exec(pathname)?.[1] ?? "";
-  const projectAccess = useProjectManagementAccess(organizationId, projectId, isOpen && Boolean(organizationId && projectId));
+  const projectId = extractProjectIdFromPath(pathname);
+  const projectAccess = useProjectManagementAccess(
+    organizationId,
+    projectId,
+    isOpen && Boolean(organizationId && projectId),
+  );
   const isProjectLeader = !isManager && projectAccess.canUpdateProject;
   const openTokenUsageModal = useTokenUsageModalStore((s) => s.openModal);
 
@@ -121,7 +133,6 @@ export default function HeaderSettingsDropdown({
           title: t("settingsMenu.userManagementTitle"),
           description: t("settingsMenu.userManagementDesc"),
           href: "/organization/members",
-          showExternalIcon: true,
           icon: usersIcon,
         },
       ]
@@ -174,13 +185,6 @@ export default function HeaderSettingsDropdown({
             </span>
           </div>
         </div>
-
-        {item.showExternalIcon && (
-          <ExternalLinkIcon
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-gray-400 group-hover:text-gray-700 rtl:-scale-x-100 dark:text-gray-500 dark:group-hover:text-gray-300"
-          />
-        )}
       </>
     );
 
@@ -239,7 +243,7 @@ export default function HeaderSettingsDropdown({
           <button
             type="button"
             onClick={handleSearchShortcutClick}
-            className="hidden items-center gap-1 rounded-md border border-gray-200 bg-gray-50/80 px-2 py-0.5 text-[11px] font-medium text-gray-600 transition-colors hover:bg-gray-100 xl:inline-flex dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50/80 px-2 py-0.5 text-[11px] font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             <span>{t("settingsMenu.searchLabel")}</span>
             <kbd className="rounded bg-white px-1 py-px text-[10px] font-semibold text-gray-500 shadow-2xs dark:bg-gray-700 dark:text-gray-300">

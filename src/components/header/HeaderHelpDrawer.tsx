@@ -246,7 +246,7 @@ export default function HeaderHelpDrawer() {
                   {t("helpDrawer.keyboardShortcuts")}
                 </p>
                 <div className="space-y-2 text-xs text-gray-600 dark:text-gray-300">
-                  <div className="hidden items-center justify-between xl:flex">
+                  <div className="flex items-center justify-between">
                     <span>{t("helpDrawer.shortcutSearch")}</span>
                     <kbd className="rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold dark:border-gray-700 dark:bg-gray-800">
                       Ctrl + K

@@ -22,6 +22,7 @@ import {
   PlusIcon,
   TimeIcon,
   UsersOutlineIcon,
+  VideoIcon,
 } from "@/icons";
 
 export type ProjectTab = "overview" | "members" | "settings" | "teams";
@@ -500,6 +501,29 @@ export default function ProjectOverview({
                     </div>
                     <h4 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white/90">{t("handoverTitle")}</h4>
                     <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t("handoverModuleDesc")}</p>
+                  </div>
+                </Link>
+
+                <Link
+                  href={`/projects/${encodeURIComponent(project.id)}/meetings`}
+                  aria-label={t("openMeetingsModule")}
+                  className="group flex flex-col justify-between rounded-xl border border-gray-200/90 bg-gray-50/50 p-4 transition-all hover:border-brand-300 hover:bg-white hover:shadow-theme-xs dark:border-gray-800 dark:bg-gray-800/40 dark:hover:border-brand-500/40 dark:hover:bg-gray-800"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-blue-light-300">
+                        <VideoIcon aria-hidden="true" className="h-4 w-4" />
+                      </span>
+                      <span className="text-xs font-semibold text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400">
+                        →
+                      </span>
+                    </div>
+                    <h4 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white/90">
+                      {t("meetingsTitle")}
+                    </h4>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                      {t("meetingsModuleDesc")}
+                    </p>
                   </div>
                 </Link>
 

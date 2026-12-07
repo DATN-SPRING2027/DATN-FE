@@ -63,7 +63,10 @@ import HandoverDraftEditor from "./HandoverDraftEditor";
 import HandoverPublishedView from "./HandoverPublishedView";
 import HandoverParticipantWorkspace from "./HandoverParticipantWorkspace";
 import HandoverTaskTransfersPanel from "./HandoverTaskTransfersPanel";
-import HandoverQaPanel from "./HandoverQaPanel";
+import HandoverQaPanel, {
+  buildHandoverQaScopeKey,
+  useScopedHandoverQaSession,
+} from "./HandoverQaPanel";
 import HandoverQaDrawer from "./HandoverQaDrawer";
 import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
@@ -477,6 +480,42 @@ export default function HandoverDetailWorkspace({
     return "published";
   }, [activeTab, publishedRevision, capabilities, isCoordinatorRecoveryOnly]);
 
+  const hasCoordinatorQaAccess =
+    Boolean(handover) &&
+    Boolean(publishedRevision) &&
+    handover!.status !== "CANCELLED" &&
+    !isAccessDenied &&
+    !projectAccessLost &&
+    !isCoordinatorRecoveryOnly &&
+    (detailResource?.detail.qaSourceScope !== undefined ||
+      capabilities.includes("MANAGE") ||
+      capabilities.includes("RECEIVE") ||
+      Boolean(participantView) ||
+      (Boolean(currentUserId) &&
+        (currentUserId === handover!.departingUserId ||
+          currentUserId === handover!.successorUserId)));
+
+  const coordinatorQaScopeKey = handover
+    ? buildHandoverQaScopeKey(handover, {
+        userId: currentUserId,
+        organizationId,
+        projectId,
+        actorRole: "COORDINATOR",
+      })
+    : null;
+
+  const {
+    sessionState: coordinatorQaSession,
+    updateSessionState: updateCoordinatorQaSession,
+  } = useScopedHandoverQaSession(
+    coordinatorQaScopeKey,
+    hasCoordinatorQaAccess && !useParticipantView,
+  );
+
+  if (isQaDrawerOpen && (!hasCoordinatorQaAccess || useParticipantView)) {
+    setIsQaDrawerOpen(false);
+  }
+
   const viewerRolePill = useMemo(() => {
     if (!handover) return null;
     if (currentUserId && currentUserId === handover.assignedLeaderId) {
@@ -816,7 +855,7 @@ export default function HandoverDetailWorkspace({
               {t("participant.refreshError")}
             </BackgroundRefreshError>
           )}
-          <HandoverParticipantWorkspace projectId={projectId} handover={handover}
+          <HandoverParticipantWorkspace projectId={projectId} organizationId={organizationId} handover={handover}
             view={participantView} qaSourceScope={detailResource?.detail.qaSourceScope}
             published={Boolean(publishedRevision)} publishedRevision={publishedRevision}
             etag={etag} capabilities={capabilities} currentUserId={currentUserId}
@@ -825,7 +864,7 @@ export default function HandoverDetailWorkspace({
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
-              currentUserId={currentUserId} members={members} hidePackageAcceptance />
+              currentUserId={currentUserId} members={members} hidePackageAcceptance hideParticipantReceiveForms />
           </HandoverParticipantWorkspace>
         </>
       )}
@@ -2141,9 +2180,17 @@ export default function HandoverDetailWorkspace({
                     hasQaRoleAccess && (
                       <HandoverQaPanel
                         projectId={projectId}
+                        organizationId={organizationId}
+                        currentUserId={currentUserId}
                         handover={handover}
+                        actorRole="COORDINATOR"
+                        variant="chat"
                         sourceTitles={sourceTitleMap}
+                        sourceCount={publishedSourceCount}
                         hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
+                        sessionState={coordinatorQaSession}
+                        onSessionStateChange={updateCoordinatorQaSession}
+                        onJumpSources={() => setActiveTab("published")}
                       />
                     )}
 
@@ -2168,9 +2215,19 @@ export default function HandoverDetailWorkspace({
                   title={ts("qaDrawerTitle")}
                   closeLabel={ts("qaDrawerClose")}
                   projectId={projectId}
+                  organizationId={organizationId}
+                  currentUserId={currentUserId}
                   handover={handover}
+                  actorRole="COORDINATOR"
                   sourceTitles={sourceTitleMap}
+                  sourceCount={publishedSourceCount}
                   hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
+                  sessionState={coordinatorQaSession}
+                  onSessionStateChange={updateCoordinatorQaSession}
+                  onJumpSources={() => {
+                    setIsQaDrawerOpen(false);
+                    openAdvancedTab("published");
+                  }}
                 />
               )}
             </>

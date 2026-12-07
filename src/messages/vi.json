@@ -693,7 +693,10 @@
       "removed": "Đã gỡ",
       "archived": "Đã lưu trữ",
       "noDistribution": "Không có bản ghi nào ở các trạng thái được báo cáo.",
-      "openMetric": "Mở {name}"
+      "openMetric": "Mở {name}",
+      "total": "Tổng số",
+      "pendingInvite": "Chờ chấp nhận lời mời",
+      "pendingVerification": "Chờ xác minh"
     },
     "referenceCharts": {
       "simulated": "Biểu đồ mô phỏng",
@@ -1241,7 +1244,9 @@
       "projectWorkNotes": "Ghi chú công việc",
       "projectSettings": "Cài đặt",
       "projectHandover": "Bàn giao",
-      "projectMeetings": "Meet"
+      "projectMeetings": "Cuộc họp",
+      "projectDocuments": "Tài liệu",
+      "projectWorkReports": "Báo cáo định kỳ"
     },
     "handoverSections": {
       "toggleAria": "Mở rộng hoặc thu gọn các mục con của Bàn giao",
@@ -1447,8 +1452,52 @@
       "categoryProjects": "Dự án",
       "categoryAdministration": "Quản trị",
       "categoryAccount": "Tài khoản",
-      "categorySupport": "Hỗ trợ"
-    }
+      "categorySupport": "Hỗ trợ",
+      "aiChatTitle": "Trò chuyện AI",
+      "aiChatDesc": "Hỏi đáp có trích dẫn trên kho tri thức dự án được cấp quyền",
+      "knowledgeTitle": "Vũ trụ Tri thức",
+      "knowledgeDesc": "Khám phá tài liệu đã lập chỉ mục, thực thể và bản đồ tri thức dự án",
+      "notificationsTitle": "Thông báo",
+      "notificationsDesc": "Xem các lượt nhắc tên, phê duyệt và cảnh báo không gian làm việc",
+      "myWorkspaceTitle": "Không gian của tôi",
+      "myWorkspaceDesc": "Tập trung vào công việc được giao và danh sách thực thi cá nhân",
+      "activeProjectOverviewTitle": "Dự án hiện tại — Tổng quan",
+      "activeProjectMembersTitle": "Dự án hiện tại — Thành viên",
+      "activeProjectMembersDesc": "Xem danh sách thành viên, vai trò và quyền truy cập dự án",
+      "activeProjectWorkTitle": "Dự án hiện tại — Công việc",
+      "activeProjectWorkDesc": "Mở danh sách công việc, bảng Kanban và chế độ xem tiến độ",
+      "activeProjectWorkNotesTitle": "Dự án hiện tại — Ghi chú công việc",
+      "activeProjectWorkNotesDesc": "Ghi chép và rà soát ghi chú vận hành gắn với công việc",
+      "activeProjectDocumentsTitle": "Dự án hiện tại — Tài liệu",
+      "activeProjectDocumentsDesc": "Duyệt tài liệu đặc tả dự án theo phiên bản và trạng thái xét duyệt",
+      "activeProjectWorkReportsTitle": "Dự án hiện tại — Báo cáo định kỳ",
+      "activeProjectWorkReportsDesc": "Nộp và xét duyệt báo cáo tiến độ định kỳ của dự án",
+      "activeProjectHandoverTitle": "Dự án hiện tại — Bàn giao",
+      "activeProjectHandoverDesc": "Điều phối chuyển giao nhân sự và rà soát gói bàn giao có trích dẫn",
+      "activeProjectMeetingsTitle": "Dự án hiện tại — Cuộc họp",
+      "activeProjectMeetingsDesc": "Lên lịch, tham gia và xem lại các cuộc họp dự án",
+      "activeProjectSettingsTitle": "Dự án hiện tại — Cài đặt",
+      "activeProjectSettingsDesc": "Cấu hình thông tin, quyền hiển thị và quản trị dự án",
+      "projectDocumentsTitle": "{name} — Tài liệu",
+      "projectDocumentsDesc": "Tài liệu dự án và đặc tả của {code}",
+      "projectWorkReportsTitle": "{name} — Báo cáo định kỳ",
+      "projectWorkReportsDesc": "Báo cáo công việc định kỳ của {code}",
+      "projectMeetingsTitle": "{name} — Cuộc họp",
+      "projectMeetingsDesc": "Cuộc họp và ghi chú dự án của {code}",
+      "projectHandoverTitle": "{name} — Bàn giao",
+      "projectHandoverDesc": "Các gói bàn giao tri thức của {code}",
+      "projectWorkNotesTitle": "{name} — Ghi chú công việc",
+      "projectWorkNotesDesc": "Ghi chú công việc vận hành của {code}",
+      "projectMembersTitle": "{name} — Thành viên",
+      "projectMembersDesc": "Thành viên và trưởng nhóm trong {code}",
+      "projectSettingsTitle": "{name} — Cài đặt",
+      "projectSettingsDesc": "Cấu hình và quản trị dự án của {code}"
+    },
+    "openSearch": "Mở tìm kiếm",
+    "closeSearch": "Đóng tìm kiếm",
+    "searchDialogLabel": "Tìm kiếm toàn hệ thống",
+    "brandHomeLabel": "Đi tới bảng điều khiển",
+    "brandPlatformLabel": "Đi tới bảng điều khiển hệ thống"
   },
   "userDropdown": {
     "accountMenu": "Menu tài khoản",
@@ -2678,7 +2727,10 @@
       "organizationMembersScope": "Thành viên tổ chức",
       "infoCallout": "Bạn có thể mời thêm thành viên và cấu hình chi tiết sau khi dự án được tạo."
     },
-    "tokenUsageButton": "Thống kê Token AI"
+    "tokenUsageButton": "Thống kê Token AI",
+    "meetingsTitle": "Cuộc họp",
+    "meetingsModuleDesc": "Lên lịch, tham gia và xem lại các cuộc họp trực tuyến cùng ghi chú của dự án.",
+    "openMeetingsModule": "Mở Cuộc họp dự án"
   },
   "projectLeaders": {
     "title": "Trưởng nhóm",
@@ -3050,6 +3102,48 @@
       "updatePriorityAria": "Cập nhật độ ưu tiên công việc",
       "completeSubtaskAria": "Đánh dấu hoàn thành công việc phụ {key}",
       "saveDescriptionError": "Không thể lưu mô tả. Vui lòng thử lại."
+    },
+    "reports": {
+      "sectionLabel": "Phân tích công việc dự án",
+      "title": "Phân tích công việc",
+      "subtitle": "Tổng hợp công việc trực tiếp theo trạng thái, mức ưu tiên, loại và người phụ trách.",
+      "asOf": "Cập nhật lúc {time}",
+      "refresh": "Làm mới",
+      "refreshing": "Đang làm mới…",
+      "loading": "Đang tải tổng hợp công việc dự án…",
+      "loadError": "Không thể tải tổng hợp công việc dự án.",
+      "refreshError": "Không thể làm mới dữ liệu tổng hợp. Đang hiển thị ảnh chụp gần nhất.",
+      "emptyTitle": "Chưa có hạng mục công việc nào",
+      "emptyDescription": "Tạo công việc trong dự án này để hiển thị số liệu và phân bổ trực tiếp.",
+      "kpiCompletedLabel": "Hoàn thành",
+      "kpiCompletedWindow": "7 ngày qua",
+      "kpiCompletedPreviewWindow": "Chế độ xem hiện tại",
+      "kpiCreatedLabel": "Tạo mới",
+      "kpiCreatedWindow": "7 ngày qua",
+      "kpiDueSoonLabel": "Sắp đến hạn",
+      "kpiDueSoonWindow": "7 ngày tới",
+      "kpiOverdueLabel": "Quá hạn",
+      "kpiOverdueWindow": "Công việc mở đã quá hạn",
+      "byStatusTitle": "Theo trạng thái",
+      "byPriorityTitle": "Theo mức ưu tiên",
+      "byTypeTitle": "Theo loại công việc",
+      "byAssigneeTitle": "Theo người phụ trách",
+      "unassigned": "Chưa phân công",
+      "cancelledStatus": "Đã hủy",
+      "noBreakdownData": "Chưa có dữ liệu phân bổ.",
+      "tableTitle": "Danh sách công việc ({count})",
+      "filterPriorityLabel": "Lọc bảng theo mức ưu tiên",
+      "pageOf": "Trang {page} / {total}",
+      "previousPage": "Trước",
+      "nextPage": "Tiếp",
+      "colKey": "Mã",
+      "colSummary": "Tiêu đề",
+      "colType": "Loại",
+      "colStatus": "Trạng thái",
+      "colPriority": "Ưu tiên",
+      "colAssignee": "Người phụ trách",
+      "tableEmpty": "Không có công việc nào khớp bộ lọc mức ưu tiên hiện tại.",
+      "countAndPercent": "{count} ({percent}%)"
     }
   },
   "organizationMembers": {
@@ -3575,7 +3669,7 @@
       "reviewCommentPlaceholder": "Nhập nhận xét xét duyệt (bắt buộc khi yêu cầu chỉnh sửa hoặc từ chối)…",
       "reviewCommentRequired": "Vui lòng nhập nhận xét khi yêu cầu chỉnh sửa hoặc từ chối.",
       "reviewerFeedbackLabel": "Nhận xét xét duyệt",
-      "submitGovernanceHint": "Lưu ghi chú sẽ gửi yêu cầu duyệt nội dung (hoặc tự động duyệt & đồng bộ SAG nếu bạn là Trưởng nhóm/Quản lý).",
+      "submitGovernanceHint": "Ghi chú công việc sau khi lưu sẽ chuyển sang Chờ duyệt để Trưởng nhóm hoặc Quản lý độc lập xét duyệt trước khi đồng bộ vào SAG.",
       "groupByTask": "Gom theo công việc",
       "groupByTimeline": "Theo thời gian",
       "unassignedGroup": "Ghi chú chung dự án",
@@ -4196,7 +4290,9 @@
         "leaderSeedHint": "Chuyển sang tab báo cáo Leader và điền sẵn sườn nháp tổng hợp.",
         "seedLeaderDraftCta": "Dùng làm sườn báo cáo Leader",
         "leaderSeedNoMatchingDraft": "Chưa có bản nháp báo cáo Leader có thể chỉnh sửa cho kỳ {period}. Không thể tự động nạp sườn để tránh ghi đè sang kỳ khác."
-      }
+      },
+      "reviewRoutingMemberHint": "Gửi báo cáo sẽ chuyển sang Chờ duyệt để Trưởng nhóm dự án hoặc Quản lý tổ chức xét duyệt độc lập trước khi đồng bộ SAG.",
+      "reviewRoutingLeaderHint": "Gửi báo cáo Trưởng nhóm sẽ chuyển sang Chờ duyệt để Quản lý tổ chức xét duyệt độc lập trước khi đồng bộ SAG."
     },
     "projectCode": "Dự án {code}",
     "breadcrumb": "Đường dẫn Ghi chú công việc",
@@ -4763,7 +4859,8 @@
       "autoApproveToggleOff": "Lưu ở trạng thái Chờ duyệt (chưa đẩy SAG)",
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
-      "shortContentNudge": "Chưa đủ 30 ký tự ({count}/30) · Tự động giữ ở Chờ duyệt"
+      "shortContentNudge": "Chưa đủ 30 ký tự ({count}/30) · Tự động giữ ở Chờ duyệt",
+      "reviewWorkflowHint": "Lưu ghi chú sẽ gửi ở trạng thái Chờ duyệt để người xét duyệt độc lập (Trưởng nhóm hoặc Quản lý) phê duyệt trước khi đồng bộ SAG."
     },
     "assessment": {
       "title": "Kiểm tra thông tin theo Task",
@@ -6881,7 +6978,18 @@
       "statusAnswered": "Câu trả lời có trích dẫn",
       "statusInsufficient": "Không đủ minh chứng trong nguồn được phép đọc",
       "taskNotesOnlyNotice": "Gói bàn giao này hiện chỉ có Ghi chú công việc (Task Note). Hỏi đáp AI có dẫn nguồn chỉ tra cứu trên Tài liệu dự án, Báo cáo công việc và Tri thức chính thức — hãy bổ sung tài liệu chính thức nếu muốn AI trích dẫn.",
-      "answerErrorFallback": "Không thể trả lời câu hỏi."
+      "answerErrorFallback": "Không thể trả lời câu hỏi.",
+      "compactPlaceholderCoordinator": "Hỏi về điểm nghẽn tiến độ, tài liệu nguồn hoặc mục cần làm rõ…",
+      "chatHeroTitleCoordinator": "Rà soát độ đầy đủ & tính sẵn sàng của gói bàn giao",
+      "chatHeroSubtitleCoordinator": "Hỏi AI để kiểm tra tài liệu nguồn đã đóng gói, các điểm còn thiếu cần làm rõ hoặc mức độ hoàn tất bàn giao có kèm trích dẫn.",
+      "coordinatorPrompt1Label": "Tiến độ & điểm nghẽn",
+      "coordinatorPrompt1": "Tóm tắt những hạng mục còn đang chặn việc hoàn tất bàn giao, bao gồm mục chưa xác nhận, minh chứng còn thiếu hoặc follow-up đang mở.",
+      "coordinatorPrompt2Label": "Rà soát tài liệu nguồn",
+      "coordinatorPrompt2": "Phiên bản này đang ghim những tài liệu và báo cáo chính thức nào, và có nguồn nào bị lệch phiên bản hay còn khoảng trống nội dung không?",
+      "coordinatorPrompt3Label": "Rà soát câu hỏi làm rõ",
+      "coordinatorPrompt3": "Tóm tắt các yêu cầu làm rõ từ người tiếp nhận và những rủi ro chính cần kiểm tra trước khi hoàn tất bàn giao.",
+      "chatInsufficientGuideCoordinator": "Thông tin này chưa có trong các nguồn được cấp quyền hoặc dữ liệu gói của phiên bản đã xuất bản. Hãy kiểm tra gói đã xuất bản, danh sách follow-up hoặc cập nhật bản nháp trước khi xuất bản phiên bản mới.",
+      "chatInsufficientCtaCoordinator": "Xem gói đã xuất bản"
     },
     "followUps": {
       "loadMore": "Tải thêm mục theo dõi",
@@ -7165,7 +7273,15 @@
         "BLOCKED": "Bị chặn",
         "DONE": "Hoàn thành",
         "CANCELLED": "Đã hủy"
-      }
+      },
+      "evidenceSubmittedSuccess": "Đã nộp và lưu minh chứng chờ duyệt.",
+      "evidenceLoading": "Đang tải lịch sử minh chứng…",
+      "evidenceLoadError": "Không thể tải lịch sử minh chứng.",
+      "evidenceEmpty": "Chưa có minh chứng nào được nộp cho hạng mục này.",
+      "evidenceResultLabel": "Kết quả xác minh",
+      "evidenceLinksLabel": "Liên kết HTTPS minh chứng (tùy chọn)",
+      "evidenceCountBadge": "{count} lần nộp",
+      "evidenceHideForm": "Ẩn biểu mẫu"
     },
     "fiveStep": {
       "previewError": "Chưa tải được bản xem trước bàn giao.",
@@ -8024,7 +8140,8 @@
       "provenance": "Nguồn là báo cáo benchmark SAG đã lưu của 7 project. Điểm dựa trên nhãn tham chiếu riêng của từng bộ dữ liệu. Các lượt này chưa chấm độ bám nguồn và độ liên quan của câu trả lời.",
       "datasetLabel": "Bộ dữ liệu",
       "viewData": "Xem số liệu đo",
-      "datasetColumn": "Bộ dữ liệu"
+      "datasetColumn": "Bộ dữ liệu",
+      "staticSnapshotBadge": "Bản chụp chuẩn tĩnh"
     },
     "workspaceTabs": {
       "explorerLabel": "Không gian Tracing",

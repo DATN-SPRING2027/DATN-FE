@@ -13,10 +13,18 @@ import styles from "./TraceDesk.module.css";
 
 const auditPageSize = 25;
 
-export function diagnosticsHref(requestId?: string, view: "quality" | "live" | "sample" = "live") {
+export function diagnosticsHref(
+  requestId?: string,
+  view: "requests" | "quality" | "live" | "sample" = "live",
+) {
   const params = new URLSearchParams();
   if (requestId) params.set("requestId", requestId);
-  if (view === "sample" || (view === "live" && !requestId) || (view === "quality" && requestId)) {
+  if (
+    view === "sample" ||
+    view === "quality" ||
+    (view === "live" && !requestId) ||
+    (view === "requests" && requestId)
+  ) {
     params.set("view", view);
   }
   return params.size ? `/platform/diagnostics?${params}` : "/platform/diagnostics";

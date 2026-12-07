@@ -2,6 +2,7 @@
 import { useId, useRef, useState, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import PlatformPagination from "../PlatformPagination";
+import SimulationBadge from "../ui/SimulationBadge";
 import { referenceSeries } from "./reference-series";
 import styles from "../ui/platformCharts.module.css";
 const colors = [
@@ -81,6 +82,7 @@ export default function ReferenceTrend({ title }: { title: string }) {
     <>
       <div className={styles.cardHeading}>
         <h2>{title}</h2>
+        <SimulationBadge />
       </div>
       <div className={styles.plot} ref={plot}>
         <svg

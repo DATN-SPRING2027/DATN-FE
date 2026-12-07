@@ -400,4 +400,122 @@ describe("KnowledgeUniverseWorkspace project synchronization", () => {
       vi.useRealTimers();
     }
   });
+
+  it("does not hijack Ctrl+K/Cmd+K from global search, uses '/' outside inputs for local browse, and cleans up on unmount", async () => {
+    overviewMock.mockResolvedValueOnce({
+      version: "v1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: "69e923c77859fd1c702d4c21",
+          tree_version: "v1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 5,
+          source_count: 1,
+          nodes: [
+            {
+              id: "node-1",
+              parent_id: null,
+              depth: 0,
+              label: "Architecture",
+              is_leaf: true,
+              unit_count: 5,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const documentCtrlKListener = vi.fn();
+    document.addEventListener("keydown", documentCtrlKListener);
+
+    try {
+      const view = render(<KnowledgeUniverseWorkspace />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId("neural-atlas-scene")).toBeInTheDocument();
+      });
+
+      const browseBtn = screen.getByRole("button", { name: /browse/i });
+      expect(browseBtn).toHaveAttribute("aria-expanded", "false");
+      expect(browseBtn).not.toHaveTextContent(/Ctrl K/i);
+
+      // Ctrl+K and Cmd+K must NOT be intercepted or prevented by KnowledgeUniverseWorkspace
+      const ctrlKEvent = new KeyboardEvent("keydown", {
+        key: "k",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        document.body.dispatchEvent(ctrlKEvent);
+      });
+      expect(ctrlKEvent.defaultPrevented).toBe(false);
+      expect(documentCtrlKListener).toHaveBeenCalledTimes(1);
+      expect(browseBtn).toHaveAttribute("aria-expanded", "false");
+
+      const metaKEvent = new KeyboardEvent("keydown", {
+        key: "k",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        document.body.dispatchEvent(metaKEvent);
+      });
+      expect(metaKEvent.defaultPrevented).toBe(false);
+      expect(documentCtrlKListener).toHaveBeenCalledTimes(2);
+      expect(browseBtn).toHaveAttribute("aria-expanded", "false");
+
+      // Typing '/' inside an unrelated input must NOT open the local browse drawer
+      const externalInput = document.createElement("input");
+      document.body.appendChild(externalInput);
+      try {
+        externalInput.focus();
+        const inputSlashEvent = new KeyboardEvent("keydown", {
+          key: "/",
+          bubbles: true,
+          cancelable: true,
+        });
+        act(() => {
+          externalInput.dispatchEvent(inputSlashEvent);
+        });
+        expect(inputSlashEvent.defaultPrevented).toBe(false);
+        expect(browseBtn).toHaveAttribute("aria-expanded", "false");
+      } finally {
+        externalInput.remove();
+      }
+
+      // Pressing '/' outside inputs opens the local browse drawer cleanly
+      const globalSlashEvent = new KeyboardEvent("keydown", {
+        key: "/",
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        document.body.dispatchEvent(globalSlashEvent);
+      });
+      expect(globalSlashEvent.defaultPrevented).toBe(true);
+      expect(browseBtn).toHaveAttribute("aria-expanded", "true");
+
+      // Unmounting removes the keydown listener cleanly
+      view.unmount();
+      const postUnmountSlash = new KeyboardEvent("keydown", {
+        key: "/",
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        document.body.dispatchEvent(postUnmountSlash);
+      });
+      expect(postUnmountSlash.defaultPrevented).toBe(false);
+    } finally {
+      document.removeEventListener("keydown", documentCtrlKListener);
+    }
+  });
 });

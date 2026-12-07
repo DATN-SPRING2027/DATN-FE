@@ -693,7 +693,10 @@
       "removed": "Removed",
       "archived": "Archived",
       "noDistribution": "No records in the reported states.",
-      "openMetric": "Open {name}"
+      "openMetric": "Open {name}",
+      "total": "Total",
+      "pendingInvite": "Pending invitation",
+      "pendingVerification": "Pending verification"
     },
     "referenceCharts": {
       "simulated": "Simulated chart",
@@ -1241,7 +1244,9 @@
       "projectWorkNotes": "Work Notes",
       "projectSettings": "Settings",
       "projectHandover": "Handover",
-      "projectMeetings": "Meet"
+      "projectMeetings": "Meet",
+      "projectDocuments": "Documents",
+      "projectWorkReports": "Work Reports"
     },
     "handoverSections": {
       "toggleAria": "Toggle handover section menu",
@@ -1447,8 +1452,52 @@
       "categoryProjects": "Projects",
       "categoryAdministration": "Administration",
       "categoryAccount": "Account",
-      "categorySupport": "Support"
-    }
+      "categorySupport": "Support",
+      "aiChatTitle": "AI Chat",
+      "aiChatDesc": "Ask grounded questions across authorized project knowledge",
+      "knowledgeTitle": "Knowledge Universe",
+      "knowledgeDesc": "Explore indexed project documents, entities, and knowledge maps",
+      "notificationsTitle": "Notifications",
+      "notificationsDesc": "Review mentions, approvals, and workspace alerts",
+      "myWorkspaceTitle": "My Workspace",
+      "myWorkspaceDesc": "Focus on your assigned tasks and personal execution queue",
+      "activeProjectOverviewTitle": "Current Project — Overview",
+      "activeProjectMembersTitle": "Current Project — Members",
+      "activeProjectMembersDesc": "View project roster, roles, and access",
+      "activeProjectWorkTitle": "Current Project — Work",
+      "activeProjectWorkDesc": "Open tasks, board, and delivery views",
+      "activeProjectWorkNotesTitle": "Current Project — Work Notes",
+      "activeProjectWorkNotesDesc": "Record and review task-linked operational notes",
+      "activeProjectDocumentsTitle": "Current Project — Documents",
+      "activeProjectDocumentsDesc": "Browse versioned project specifications and review status",
+      "activeProjectWorkReportsTitle": "Current Project — Work Reports",
+      "activeProjectWorkReportsDesc": "Submit and review periodic project progress reports",
+      "activeProjectHandoverTitle": "Current Project — Handover",
+      "activeProjectHandoverDesc": "Coordinate member transitions and cited handover packages",
+      "activeProjectMeetingsTitle": "Current Project — Meetings",
+      "activeProjectMeetingsDesc": "Schedule, join, and review live project meetings",
+      "activeProjectSettingsTitle": "Current Project — Settings",
+      "activeProjectSettingsDesc": "Configure project metadata, visibility, and governance",
+      "projectDocumentsTitle": "{name} — Documents",
+      "projectDocumentsDesc": "Project documents and specifications for {code}",
+      "projectWorkReportsTitle": "{name} — Work Reports",
+      "projectWorkReportsDesc": "Periodic work reports for {code}",
+      "projectMeetingsTitle": "{name} — Meetings",
+      "projectMeetingsDesc": "Project meetings and notes for {code}",
+      "projectHandoverTitle": "{name} — Handover",
+      "projectHandoverDesc": "Knowledge handover packages for {code}",
+      "projectWorkNotesTitle": "{name} — Work Notes",
+      "projectWorkNotesDesc": "Operational work notes for {code}",
+      "projectMembersTitle": "{name} — Members",
+      "projectMembersDesc": "Members and leaders in {code}",
+      "projectSettingsTitle": "{name} — Settings",
+      "projectSettingsDesc": "Project configuration and governance for {code}"
+    },
+    "openSearch": "Open search",
+    "closeSearch": "Close search",
+    "searchDialogLabel": "Global search",
+    "brandHomeLabel": "Go to dashboard",
+    "brandPlatformLabel": "Go to platform console"
   },
   "userDropdown": {
     "accountMenu": "Account menu",
@@ -2678,7 +2727,10 @@
       "organizationMembersScope": "Organization members",
       "infoCallout": "You can invite members and configure more settings after the project is created."
     },
-    "tokenUsageButton": "Token Usage"
+    "tokenUsageButton": "Token Usage",
+    "meetingsTitle": "Meetings",
+    "meetingsModuleDesc": "Schedule, join, and review live project video meetings and notes.",
+    "openMeetingsModule": "Open Project Meetings"
   },
   "projectLeaders": {
     "title": "Leaders",
@@ -3050,6 +3102,48 @@
       "updatePriorityAria": "Update work item priority",
       "completeSubtaskAria": "Complete subtask {key}",
       "saveDescriptionError": "Could not save description. Please try again."
+    },
+    "reports": {
+      "sectionLabel": "Project work analytics",
+      "title": "Work analytics",
+      "subtitle": "Live task summary across status, priority, type, and assignee.",
+      "asOf": "Updated {time}",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading project work summary…",
+      "loadError": "Could not load the project task summary.",
+      "refreshError": "Could not refresh summary data. Showing the latest loaded snapshot.",
+      "emptyTitle": "No work items recorded yet",
+      "emptyDescription": "Create tasks in this project to populate live delivery metrics and breakdowns.",
+      "kpiCompletedLabel": "Completed",
+      "kpiCompletedWindow": "Last 7 days",
+      "kpiCompletedPreviewWindow": "Current view",
+      "kpiCreatedLabel": "Created",
+      "kpiCreatedWindow": "Last 7 days",
+      "kpiDueSoonLabel": "Due soon",
+      "kpiDueSoonWindow": "Next 7 days",
+      "kpiOverdueLabel": "Overdue",
+      "kpiOverdueWindow": "Open items past due",
+      "byStatusTitle": "By status",
+      "byPriorityTitle": "By priority",
+      "byTypeTitle": "By type",
+      "byAssigneeTitle": "By assignee",
+      "unassigned": "Unassigned",
+      "cancelledStatus": "Cancelled",
+      "noBreakdownData": "No data in this breakdown.",
+      "tableTitle": "Work items ({count})",
+      "filterPriorityLabel": "Filter table by priority",
+      "pageOf": "Page {page} of {total}",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "colKey": "Key",
+      "colSummary": "Summary",
+      "colType": "Type",
+      "colStatus": "Status",
+      "colPriority": "Priority",
+      "colAssignee": "Assignee",
+      "tableEmpty": "No work items match the current priority filter.",
+      "countAndPercent": "{count} ({percent}%)"
     }
   },
   "organizationMembers": {
@@ -3575,7 +3669,7 @@
       "reviewCommentPlaceholder": "Add review feedback (required for changes requested or rejection)…",
       "reviewCommentRequired": "A review comment is required when requesting changes or rejecting.",
       "reviewerFeedbackLabel": "Reviewer feedback",
-      "submitGovernanceHint": "Saving submits a review request (or auto-approves & syncs to SAG for Leaders/Managers).",
+      "submitGovernanceHint": "Saved task notes enter Pending Review for an independent Leader or Manager review before approval and SAG indexing.",
       "groupByTask": "Group by task",
       "groupByTimeline": "Timeline",
       "unassignedGroup": "General project notes",
@@ -4196,7 +4290,9 @@
         "leaderSeedHint": "Switch to Leader report scope and pre-fill the synthesized draft.",
         "seedLeaderDraftCta": "Seed Leader Draft",
         "leaderSeedNoMatchingDraft": "No editable Leader draft was found for period {period}. The seed was not applied to avoid overwriting a different period."
-      }
+      },
+      "reviewRoutingMemberHint": "Submitting sends this report as Pending Review for Project Leader or Organization Manager review before approval and SAG indexing.",
+      "reviewRoutingLeaderHint": "Submitting sends this Leader report as Pending Review for Organization Manager review before approval and SAG indexing."
     },
     "projectCode": "Project {code}",
     "breadcrumb": "Work Notes breadcrumb",
@@ -4763,7 +4859,8 @@
       "autoApproveToggleOff": "Hold as Pending Review (skip SAG)",
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
-      "shortContentNudge": "Short note ({count}/30) · Auto-held as Pending Review"
+      "shortContentNudge": "Short note ({count}/30) · Auto-held as Pending Review",
+      "reviewWorkflowHint": "Saving submits this note as Pending Review for independent review (Leader or Manager) before approval and SAG indexing."
     },
     "assessment": {
       "title": "Task information check",
@@ -6881,7 +6978,18 @@
       "statusAnswered": "Grounded Answer",
       "statusInsufficient": "Insufficient Evidence in Readable Sources",
       "taskNotesOnlyNotice": "This handover only contains Task Notes. Cited AI Q&A retrieves answers from official project documents, work reports, and verified knowledge objects only—add an official document if you want AI citations.",
-      "answerErrorFallback": "Could not answer question."
+      "answerErrorFallback": "Could not answer question.",
+      "compactPlaceholderCoordinator": "Ask about readiness blockers, source coverage, or open gaps…",
+      "chatHeroTitleCoordinator": "Verify package coverage & readiness",
+      "chatHeroSubtitleCoordinator": "Ask AI to audit bundled sources, open clarification gaps, or verify handover completeness with traceable citations.",
+      "coordinatorPrompt1Label": "Readiness & blockers",
+      "coordinatorPrompt1": "Summarize what is still blocking completion of this handover, including unacknowledged items, missing evidence, or open follow-ups.",
+      "coordinatorPrompt2Label": "Audit source coverage",
+      "coordinatorPrompt2": "Which official project documents and reports are pinned in this revision, and are there any outdated sources or coverage gaps?",
+      "coordinatorPrompt3Label": "Review open clarifications",
+      "coordinatorPrompt3": "Summarize any clarification requests from the successor and key risks I should verify before completing the handover.",
+      "chatInsufficientGuideCoordinator": "This information isn't present in the current published revision's authorized sources or package context. Review the published package or follow-ups, or update the draft before publishing a new revision.",
+      "chatInsufficientCtaCoordinator": "Inspect published package"
     },
     "followUps": {
       "loadMore": "Load more follow-ups",
@@ -7165,7 +7273,15 @@
         "BLOCKED": "Blocked",
         "DONE": "Done",
         "CANCELLED": "Cancelled"
-      }
+      },
+      "evidenceSubmittedSuccess": "Evidence submitted and saved for review.",
+      "evidenceLoading": "Loading submitted evidence…",
+      "evidenceLoadError": "Could not load submitted evidence.",
+      "evidenceEmpty": "No evidence submitted yet for this item.",
+      "evidenceResultLabel": "Verification result",
+      "evidenceLinksLabel": "Supporting HTTPS links (optional)",
+      "evidenceCountBadge": "{count} submission(s)",
+      "evidenceHideForm": "Hide form"
     },
     "fiveStep": {
       "previewError": "Could not load the handover preview.",
@@ -8024,7 +8140,8 @@
       "provenance": "Source: saved seven-project SAG benchmark report. Scores use each dataset’s own reference labels. Answer faithfulness and relevance were not scored in these runs.",
       "datasetLabel": "Dataset",
       "viewData": "View measured values",
-      "datasetColumn": "Dataset"
+      "datasetColumn": "Dataset",
+      "staticSnapshotBadge": "Static benchmark snapshot"
     },
     "workspaceTabs": {
       "explorerLabel": "Tracing workspace",

@@ -447,17 +447,36 @@ function KnowledgeUniverseContent() {
   }, []);
 
   React.useEffect(() => {
-    const onSearchShortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") {
+    const onLocalSearchShortcut = (event: KeyboardEvent) => {
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
         return;
       }
       event.preventDefault();
-      event.stopImmediatePropagation();
       clearSelection();
       setShowList(true);
+      window.requestAnimationFrame(() => {
+        searchRef.current?.focus();
+      });
     };
-    window.addEventListener("keydown", onSearchShortcut, true);
-    return () => window.removeEventListener("keydown", onSearchShortcut, true);
+    window.addEventListener("keydown", onLocalSearchShortcut);
+    return () =>
+      window.removeEventListener("keydown", onLocalSearchShortcut);
   }, [clearSelection]);
 
   const navigate = React.useCallback(
@@ -1560,7 +1579,7 @@ function KnowledgeUniverseContent() {
             <X className="size-3.5" />
           </button>
         ) : (
-          <kbd className={styles.kbdHint}>Ctrl K</kbd>
+          <kbd className={styles.kbdHint}>/</kbd>
         )}
       </label>
       <div className={styles.browserBody}>
@@ -1942,7 +1961,7 @@ function KnowledgeUniverseContent() {
           >
             <Layers3 className="size-3.5" />
             <span>{t("browse")}</span>
-            <kbd className={styles.kbdHint}>Ctrl K</kbd>
+            <kbd className={styles.kbdHint}>/</kbd>
           </button>
           <button
             type="button"

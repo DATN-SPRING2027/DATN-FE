@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
@@ -10,6 +10,7 @@ import {
   BookOpenIcon,
   CheckCircleIcon,
   ChevronDownIcon,
+  ShieldCheckIcon,
 } from "@/icons";
 import type {
   AvailableItemDto,
@@ -17,8 +18,359 @@ import type {
   HandoverSummaryDto,
   RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
-import { useAcknowledgeHandoverItemMutation } from "@/lib/queries/handovers/useHandovers";
-import { extractHandoverErrorMessage } from "./handover-ui.utils";
+import {
+  useAcknowledgeHandoverItemMutation,
+  useHandoverItemEvidenceQuery,
+  useSubmitHandoverEvidenceMutation,
+} from "@/lib/queries/handovers/useHandovers";
+import {
+  extractHandoverErrorMessage,
+  formatUtcDateTime,
+} from "./handover-ui.utils";
+
+function isValidHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function ChecklistItemEvidenceSection({
+  projectId,
+  handover,
+  publishedRevision,
+  item,
+  etag,
+  canReceive,
+  canViewEvidence,
+}: {
+  projectId: string;
+  handover: HandoverSummaryDto;
+  publishedRevision: RevisionProjectionDto;
+  item: AvailableItemDto;
+  etag: string;
+  canReceive: boolean;
+  canViewEvidence: boolean;
+}) {
+  const t = useTranslations("handover.participant");
+  const tPub = useTranslations("handover.published");
+  const tHandover = useTranslations("handover");
+  const common = useTranslations("common");
+  const localeCode = common("localeCode");
+
+  const resultInputId = useId();
+  const linksInputId = useId();
+
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [resultText, setResultText] = useState("");
+  const [linksRaw, setLinksRaw] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+
+  const evidenceQuery = useHandoverItemEvidenceQuery(
+    projectId,
+    handover.id,
+    item.itemId,
+    { enabled: canViewEvidence },
+  );
+  const submitEvMutation = useSubmitHandoverEvidenceMutation(
+    projectId,
+    handover.id,
+  );
+
+  if (!canReceive && (isFormOpen || formError !== null)) {
+    setIsFormOpen(false);
+    setFormError(null);
+  }
+
+  const evidenceList = evidenceQuery.data?.data ?? [];
+
+  const handleSubmitEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canReceive || submitEvMutation.isPending) return;
+    setFormError(null);
+    setSubmittedSuccess(false);
+
+    const trimmedResult = resultText.trim();
+    if (!trimmedResult) {
+      setFormError(tPub("evidenceValidationResult"));
+      return;
+    }
+
+    const links = linksRaw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const url of links) {
+      if (!isValidHttpsUrl(url)) {
+        setFormError(tPub("evidenceHttpsError"));
+        return;
+      }
+    }
+
+    try {
+      await submitEvMutation.mutateAsync({
+        itemId: item.itemId,
+        etag,
+        input: {
+          revisionId: publishedRevision.id,
+          contentVersion: item.contentVersion,
+          assignmentVersion: handover.assignmentVersion,
+          resultText: trimmedResult,
+          links,
+        },
+      });
+      setResultText("");
+      setLinksRaw("");
+      setIsFormOpen(false);
+      setSubmittedSuccess(true);
+    } catch (err) {
+      setFormError(
+        extractHandoverErrorMessage(err, tPub("evidenceSubmitErrorFallback")),
+      );
+    }
+  };
+
+  return (
+    <div
+      data-testid={`checklist-evidence-${item.itemId}`}
+      className="mt-3 ms-11 space-y-3 rounded-xl border border-gray-200/85 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-800/35"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ShieldCheckIcon
+            className="size-4 shrink-0 text-brand-600 dark:text-brand-400"
+            aria-hidden="true"
+          />
+          <h3 className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+            {tPub("evidenceSectionHeading")}
+          </h3>
+          {evidenceQuery.data && (
+            <span className="inline-flex items-center rounded-full bg-gray-200/80 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+              {t("evidenceCountBadge", {
+                count: String(evidenceList.length),
+              })}
+            </span>
+          )}
+        </div>
+
+        {canReceive && (
+          <Button
+            type="button"
+            size="sm"
+            variant={isFormOpen ? "outline" : "primary"}
+            aria-expanded={isFormOpen}
+            onClick={() => {
+              setFormError(null);
+              setIsFormOpen((prev) => !prev);
+            }}
+          >
+            {isFormOpen ? t("evidenceHideForm") : tPub("submitEvidenceCta")}
+          </Button>
+        )}
+      </div>
+
+      {item.requirement && (
+        <p className="text-xs leading-5 text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
+          <span className="font-semibold text-gray-700 dark:text-gray-200">
+            {tPub("requirementHeading")}:
+          </span>{" "}
+          {item.requirement}
+        </p>
+      )}
+
+      {submittedSuccess && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-xs font-medium text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300"
+        >
+          <CheckCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t("evidenceSubmittedSuccess")}</span>
+        </div>
+      )}
+
+      {canReceive && isFormOpen && (
+        <form
+          onSubmit={handleSubmitEvidence}
+          className="space-y-2.5 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
+        >
+          {formError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+            >
+              <AlertIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {formError}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <label
+              htmlFor={resultInputId}
+              className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
+              {t("evidenceResultLabel")}
+            </label>
+            <textarea
+              id={resultInputId}
+              rows={2}
+              value={resultText}
+              onChange={(e) => setResultText(e.target.value)}
+              placeholder={tPub("evidenceResultPlaceholder")}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor={linksInputId}
+              className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
+              {t("evidenceLinksLabel")}
+            </label>
+            <textarea
+              id={linksInputId}
+              rows={2}
+              value={linksRaw}
+              onChange={(e) => setLinksRaw(e.target.value)}
+              placeholder={tPub("evidenceLinksPlaceholder")}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={submitEvMutation.isPending}
+              onClick={() => {
+                setIsFormOpen(false);
+                setFormError(null);
+              }}
+            >
+              {tPub("cancelCta")}
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              isLoading={submitEvMutation.isPending}
+              aria-busy={submitEvMutation.isPending}
+              disabled={submitEvMutation.isPending}
+            >
+              {tPub("submitEvidenceCta")}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {canViewEvidence && evidenceQuery.isPending && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          {t("evidenceLoading")}
+        </p>
+      )}
+
+      {canViewEvidence && evidenceQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+        >
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            {extractHandoverErrorMessage(
+              evidenceQuery.error,
+              t("evidenceLoadError"),
+            )}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void evidenceQuery.refetch()}
+          >
+            {tHandover("retry")}
+          </Button>
+        </div>
+      )}
+
+      {canViewEvidence &&
+        !evidenceQuery.isPending &&
+        !evidenceQuery.isError &&
+        evidenceList.length === 0 && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {t("evidenceEmpty")}
+          </p>
+        )}
+
+      {canViewEvidence && evidenceList.length > 0 && (
+        <ul className="space-y-2">
+          {evidenceList.map((ev) => (
+            <li
+              key={ev.id}
+              className="rounded-lg border border-gray-200 bg-white p-2.5 text-xs dark:border-gray-800 dark:bg-gray-900"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="tabular-nums text-gray-500 dark:text-gray-400">
+                  {formatUtcDateTime(ev.createdAt, localeCode)} ·{" "}
+                  {tPub("epochLabel", { epoch: String(ev.assignmentVersion) })}
+                </span>
+                <Badge
+                  color={
+                    ev.review === "ACCEPTED"
+                      ? "success"
+                      : ev.review === "CHANGES_REQUESTED"
+                        ? "error"
+                        : "warning"
+                  }
+                  size="sm"
+                >
+                  {tPub(`evStatus_${ev.review}`)}
+                </Badge>
+              </div>
+              <p className="mt-1.5 text-gray-900 [overflow-wrap:anywhere] dark:text-white">
+                {ev.resultText}
+              </p>
+              {ev.links.length > 0 && (
+                <ul className="mt-1.5 space-y-1">
+                  {ev.links.map((url) =>
+                    isValidHttpsUrl(url) ? (
+                      <li key={url}>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-brand-600 underline [overflow-wrap:anywhere] dark:text-brand-400"
+                        >
+                          {url}
+                        </a>
+                      </li>
+                    ) : (
+                      <li
+                        key={url}
+                        className="font-mono text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400"
+                      >
+                        {url}
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+              {ev.reviewNote && (
+                <p className="mt-1.5 italic text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
+                  {tPub("reviewNotePrefix", { note: ev.reviewNote })}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function HandoverKnowledgeChecklist({
   projectId,
@@ -26,12 +378,14 @@ export default function HandoverKnowledgeChecklist({
   publishedRevision,
   etag,
   capabilities,
+  currentUserId,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
   etag: string;
   capabilities: readonly HandoverCapability[];
+  currentUserId?: string;
 }) {
   const t = useTranslations("handover.participant");
   const tPub = useTranslations("handover.published");
@@ -54,8 +408,21 @@ export default function HandoverKnowledgeChecklist({
   );
   if (availableItems.length === 0) return null;
 
+  const isCurrentSuccessor =
+    !currentUserId ||
+    (typeof handover.successorUserId === "string" &&
+      handover.successorUserId.length > 0 &&
+      handover.successorUserId.toLowerCase() === currentUserId.toLowerCase());
   const canReceive =
-    capabilities.includes("RECEIVE") && handover.status === "OPEN";
+    capabilities.includes("RECEIVE") &&
+    handover.status === "OPEN" &&
+    publishedRevision.isCurrent &&
+    handover.publishedRevisionId === publishedRevision.id &&
+    isCurrentSuccessor;
+  const canViewEvidence =
+    capabilities.includes("RECEIVE") ||
+    capabilities.includes("REVIEW") ||
+    capabilities.includes("MANAGE");
   const understoodCount = availableItems.filter(
     (item) => item.acknowledgement === "UNDERSTOOD",
   ).length;
@@ -227,6 +594,26 @@ export default function HandoverKnowledgeChecklist({
                       >
                         {statusLabel}
                       </Badge>
+                      {item.evidenceRequired && (
+                        <Badge color="info" size="sm">
+                          {tPub("evidenceReqBadge")}
+                        </Badge>
+                      )}
+                      {(item.evidenceRequired ||
+                        item.evidenceReview !== "NOT_REQUIRED") && (
+                        <Badge
+                          color={
+                            item.evidenceReview === "ACCEPTED"
+                              ? "success"
+                              : item.evidenceReview === "CHANGES_REQUESTED"
+                                ? "error"
+                                : "warning"
+                          }
+                          size="sm"
+                        >
+                          {tPub(`evStatus_${item.evidenceReview}`)}
+                        </Badge>
+                      )}
                       {item.sourceState === "CHANGED" && (
                         <Badge color="warning" size="sm">
                           {t("sourceDriftedBadge")}
@@ -350,6 +737,19 @@ export default function HandoverKnowledgeChecklist({
                 <div className="mt-3 ms-11 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3.5 text-xs dark:border-gray-800 dark:bg-gray-800/40">
                   <MarkdownDocumentView markdown={item.body} compact />
                 </div>
+              )}
+
+              {(item.evidenceRequired ||
+                item.evidenceReview !== "NOT_REQUIRED") && (
+                <ChecklistItemEvidenceSection
+                  projectId={projectId}
+                  handover={handover}
+                  publishedRevision={publishedRevision}
+                  item={item}
+                  etag={etag}
+                  canReceive={canReceive}
+                  canViewEvidence={canViewEvidence}
+                />
               )}
             </li>
           );

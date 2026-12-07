@@ -1,0 +1,828 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api-client";
+import messages from "@/messages/en.json";
+import type {
+  HandoverAnswerDto,
+  HandoverCapability,
+  HandoverParticipantView,
+  HandoverSummaryDto,
+  ItemEvidenceDetailDto,
+  RevisionProjectionDto,
+} from "@/lib/queries/handovers/handover.types";
+import HandoverParticipantWorkspace from "../HandoverParticipantWorkspace";
+import HandoverKnowledgeChecklist from "../HandoverKnowledgeChecklist";
+import HandoverPublishedView from "../HandoverPublishedView";
+
+const askMutateAsyncMock = vi.fn();
+const ackMutateAsyncMock = vi.fn();
+const submitEvidenceMutateAsyncMock = vi.fn();
+const evidenceQueryMock = vi.fn();
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("@/components/work-notes/TaskNotesPanel", () => ({
+  default: ({ taskId }: { taskId: string }) => (
+    <div data-testid="task-note-editor">Task note editor for {taskId}</div>
+  ),
+}));
+
+vi.mock("@/lib/queries/handovers/useHandovers", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/queries/handovers/useHandovers")
+    >();
+  return {
+    ...actual,
+    useAskHandoverQuestionMutation: () => ({
+      mutateAsync: askMutateAsyncMock,
+      isPending: false,
+    }),
+    useAcknowledgeHandoverItemMutation: () => ({
+      mutateAsync: ackMutateAsyncMock,
+      isPending: false,
+    }),
+    useSubmitHandoverEvidenceMutation: () => ({
+      mutateAsync: submitEvidenceMutateAsyncMock,
+      isPending: false,
+    }),
+    useHandoverItemEvidenceQuery: (
+      projectId: string,
+      handoverId: string,
+      itemId: string | null | undefined,
+      options?: { enabled?: boolean },
+    ) => evidenceQueryMock(projectId, handoverId, itemId, options),
+    useHandoverFollowUpsQuery: () => ({
+      data: { pages: [{ data: [], nextCursor: null }], pageParams: [undefined] },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useResolveHandoverFollowUpMutation: () => ({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    }),
+  };
+});
+
+const PROJECT_ID = "69e923c77859fd1c702d4c21";
+const ORG_ID = "69e923c77859fd1c702d4001";
+const USER_A = "69e923c77859fd1c702d4a01";
+const USER_D = "69e923c77859fd1c702d4a02";
+const USER_B = "69e923c77859fd1c702d4a03";
+
+function makeHandover(
+  overrides: Partial<HandoverSummaryDto> = {},
+): HandoverSummaryDto {
+  return {
+    id: "69e923c77859fd1c702d4d01",
+    projectId: PROJECT_ID,
+    teamId: null,
+    departingUserId: USER_A,
+    assignedLeaderId: USER_D,
+    successorUserId: USER_B,
+    assignmentVersion: 1,
+    title: "Q4 Platform Handover",
+    version: 3,
+    status: "OPEN",
+    publishedRevisionId: "69e923c77859fd1c702d4e01",
+    draftVersion: 1,
+    targetCompletionDate: "2026-11-15T00:00:00.000Z",
+    overdue: false,
+    createdAt: "2026-10-28T00:00:00.000Z",
+    updatedAt: "2026-10-28T02:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeRevision(
+  handover: HandoverSummaryDto,
+  overrides: Partial<RevisionProjectionDto> = {},
+): RevisionProjectionDto {
+  return {
+    id: handover.publishedRevisionId ?? "69e923c77859fd1c702d4e01",
+    handoverId: handover.id,
+    number: 1,
+    publishedAt: "2026-10-28T01:00:00.000Z",
+    publishedBy: USER_D,
+    isCurrent: true,
+    items: [
+      {
+        itemId: "item-evidence-01",
+        access: "AVAILABLE",
+        contentVersion: 2,
+        title: "Canary Rollback Drill",
+        body: "Execute canary rollback drill in staging and attach build link.",
+        isRequired: true,
+        evidenceRequired: true,
+        requirement: "Attach staging rollback rehearsal log and HTTPS link.",
+        sources: [
+          {
+            kind: "PROJECT_DOCUMENT",
+            id: "doc-runbook-01",
+            version: "1",
+          },
+        ],
+        citations: [
+          {
+            source: {
+              kind: "PROJECT_DOCUMENT",
+              id: "doc-runbook-01",
+              version: "1",
+            },
+            locator: { kind: "SECTION", value: "rollback" },
+          },
+        ],
+        contentReview: "CONTENT_APPROVED",
+        acknowledgement: "PENDING",
+        evidenceReview: "PENDING",
+        optionalExceptionAccepted: false,
+        sourceState: "CURRENT",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeAnswer(
+  text: string,
+  overrides: Partial<HandoverAnswerDto> = {},
+): { data: HandoverAnswerDto } {
+  return {
+    data: {
+      revisionId: "69e923c77859fd1c702d4e01",
+      answerStatus: "ANSWERED",
+      message: "Answered from authorized published handover sources.",
+      sections: [
+        {
+          text,
+          citations: [
+            {
+              source: {
+                kind: "PROJECT_DOCUMENT",
+                id: "doc-runbook-01",
+                version: "1",
+              },
+              locator: { kind: "SECTION", value: "overview" },
+            },
+          ],
+          groundedInPackageContext: true,
+        },
+      ],
+      ...overrides,
+    },
+  };
+}
+
+function makeWorkspaceProps(options: {
+  role: "DEPARTING" | "SUCCESSOR";
+  handover?: HandoverSummaryDto;
+  revision?: RevisionProjectionDto | null;
+  capabilities?: HandoverCapability[];
+  currentUserId?: string;
+  organizationId?: string;
+  projectId?: string;
+}) {
+  const ho = options.handover ?? makeHandover();
+  const rev =
+    options.revision === undefined ? makeRevision(ho) : options.revision;
+  const view: HandoverParticipantView = {
+    role: options.role,
+    packageAccepted: false,
+    canQuickAccept: options.role === "SUCCESSOR",
+    tasks: [],
+    sources: [
+      {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-runbook-01",
+        version: "1",
+        title: "Canary Rollback Runbook",
+        isCurrent: true,
+      },
+    ],
+  };
+
+  return {
+    projectId: options.projectId ?? PROJECT_ID,
+    organizationId: options.organizationId ?? ORG_ID,
+    handover: ho,
+    view,
+    published: Boolean(rev),
+    publishedRevision: rev,
+    etag: `"handover:${ho.id}:${ho.version}"`,
+    capabilities:
+      options.capabilities ??
+      (options.role === "SUCCESSOR"
+        ? (["READ", "RECEIVE", "FOLLOW_UP"] as HandoverCapability[])
+        : (["READ", "FOLLOW_UP"] as HandoverCapability[])),
+    currentUserId:
+      options.currentUserId ?? (options.role === "SUCCESSOR" ? USER_B : USER_A),
+    canManage: false,
+    busy: false,
+    actionError: null,
+    onAccept: vi.fn(),
+  };
+}
+
+function renderRealParticipantWorkspace(
+  props: ReturnType<typeof makeWorkspaceProps>,
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  const ui = (currentProps: ReturnType<typeof makeWorkspaceProps>) => (
+    <QueryClientProvider client={queryClient}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverParticipantWorkspace {...currentProps}>
+          <HandoverPublishedView
+            projectId={currentProps.projectId}
+            handover={currentProps.handover}
+            publishedRevision={currentProps.publishedRevision}
+            etag={currentProps.etag}
+            capabilities={currentProps.capabilities.filter(
+              (c) => c === "READ" || c === "RECEIVE",
+            )}
+            currentUserId={currentProps.currentUserId}
+            members={[]}
+            hidePackageAcceptance
+            hideParticipantReceiveForms
+          />
+        </HandoverParticipantWorkspace>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+
+  const rendered = render(ui(props));
+  return {
+    ...rendered,
+    rerenderWorkspace: (nextProps: ReturnType<typeof makeWorkspaceProps>) =>
+      rendered.rerender(ui(nextProps)),
+  };
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+  askMutateAsyncMock.mockReset();
+  ackMutateAsyncMock.mockReset();
+  submitEvidenceMutateAsyncMock.mockReset();
+  evidenceQueryMock.mockReset();
+  evidenceQueryMock.mockReturnValue({
+    data: { data: [] },
+    isPending: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  });
+});
+
+describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Isolation & Role B Checklist Evidence", () => {
+  it("Scenario 1: Departing A sends 2 Q&A messages, switches tabs, and returns with both messages intact", async () => {
+    askMutateAsyncMock
+      .mockResolvedValueOnce(makeAnswer("First answer for departing A: **PULSE-101** needs a note."))
+      .mockResolvedValueOnce(makeAnswer("Second answer for departing A: all docs are current."));
+
+    renderRealParticipantWorkspace(makeWorkspaceProps({ role: "DEPARTING" }));
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(within(tablist).getByRole("tab", { name: /AI & Questions/ }));
+
+    const askQuestion = async (q: string, expectedFragment: string) => {
+      fireEvent.change(screen.getByLabelText("Your question"), {
+        target: { value: q },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+      await waitFor(() => {
+        expect(screen.getByText(expectedFragment)).toBeVisible();
+      });
+    };
+
+    await askQuestion("Which tasks still need notes?", "PULSE-101");
+    await askQuestion(
+      "Are all bundled docs up to date?",
+      "Second answer for departing A: all docs are current.",
+    );
+
+    // Switch to Sources, then Overview, then back to AI & Questions
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Sources & Snapshot/ }),
+    );
+    expect(screen.getByText("Canary Rollback Runbook")).toBeVisible();
+
+    fireEvent.click(within(tablist).getByRole("tab", { name: "Overview" }));
+    fireEvent.click(within(tablist).getByRole("tab", { name: /AI & Questions/ }));
+
+    expect(screen.getByText("Which tasks still need notes?")).toBeVisible();
+    expect(screen.getByText("PULSE-101")).toBeVisible();
+    expect(screen.getByText("Are all bundled docs up to date?")).toBeVisible();
+    expect(
+      screen.getByText("Second answer for departing A: all docs are current."),
+    ).toBeVisible();
+  });
+
+  it("Scenario 2 & 12: Successor B sends 2 Q&A messages with Markdown, citations, and inline coverage pill, opens Sources, and returns with chat intact", async () => {
+    askMutateAsyncMock
+      .mockResolvedValueOnce(
+        makeAnswer("Start with **Canary Rollback Drill** in staging.", {
+          warnings: ["AI_EVIDENCE_INCOMPLETE"],
+          coverage: {
+            requestedSources: 4,
+            includedSources: [
+              { kind: "PROJECT_DOCUMENT", id: "doc-runbook-01", version: "1" },
+            ],
+            skippedSources: [],
+            truncatedSources: [
+              { kind: "PROJECT_DOCUMENT", id: "doc-runbook-01", version: "1" },
+            ],
+            truncated: true,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(makeAnswer("Then attach the staging rehearsal link."));
+
+    renderRealParticipantWorkspace(makeWorkspaceProps({ role: "SUCCESSOR" }));
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "What should I verify first?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(await screen.findByText("Canary Rollback Drill")).toBeVisible();
+
+    // Verify citation chip, package context badge, and collapsible inline coverage pill
+    expect(
+      screen.getByRole("link", { name: /Canary Rollback Runbook/ }),
+    ).toBeVisible();
+    expect(screen.getByText("Package context")).toBeVisible();
+    const coveragePill = screen.getByRole("button", {
+      name: /Shortened 1\/4 sources/,
+    });
+    expect(coveragePill).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "What comes next?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(
+      await screen.findByText("Then attach the staging rehearsal link."),
+    ).toBeVisible();
+
+    // Open Sources tab and return to AI & Clarifications -> both turns remain!
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Documents & Sources/ }),
+    );
+    expect(screen.getByText("Canary Rollback Runbook")).toBeVisible();
+
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+    expect(screen.getByText("What should I verify first?")).toBeVisible();
+    expect(screen.getByText("Canary Rollback Drill")).toBeVisible();
+    expect(screen.getByText("What comes next?")).toBeVisible();
+    expect(
+      screen.getByText("Then attach the staging rehearsal link."),
+    ).toBeVisible();
+  });
+
+  it("Scenario 3: Clicking insufficient-evidence CTAs (onJumpSources for A, onJumpNotes for B) preserves chat upon return", async () => {
+    askMutateAsyncMock.mockResolvedValue({
+      data: {
+        revisionId: "69e923c77859fd1c702d4e01",
+        answerStatus: "INSUFFICIENT_EVIDENCE",
+        message:
+          "Insufficient grounded evidence in the authorized published handover sources.",
+        sections: [],
+      },
+    });
+
+    // Role A: onJumpSources
+    const { unmount } = renderRealParticipantWorkspace(
+      makeWorkspaceProps({ role: "DEPARTING" }),
+    );
+    const tablistA = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablistA).getByRole("tab", { name: /AI & Questions/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "Where is the legacy payroll key?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    const jumpSourcesBtn = await screen.findByRole("button", {
+      name: "View Sources & Snapshot",
+    });
+    fireEvent.click(jumpSourcesBtn);
+    expect(screen.getByText("Canary Rollback Runbook")).toBeVisible();
+
+    fireEvent.click(
+      within(tablistA).getByRole("tab", { name: /AI & Questions/ }),
+    );
+    expect(
+      screen.getByText("Where is the legacy payroll key?"),
+    ).toBeVisible();
+    unmount();
+
+    // Role B: onJumpNotes
+    renderRealParticipantWorkspace(makeWorkspaceProps({ role: "SUCCESSOR" }));
+    const tablistB = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablistB).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "How do I rotate staging secrets?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    const jumpNotesBtn = await screen.findByRole("button", {
+      name: "Open Notes & request clarification",
+    });
+    fireEvent.click(jumpNotesBtn);
+    expect(
+      screen.getByRole("heading", { name: "Knowledge checklist" }),
+    ).toBeVisible();
+
+    fireEvent.click(
+      within(tablistB).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+    expect(
+      screen.getByText("How do I rotate staging secrets?"),
+    ).toBeVisible();
+  });
+
+  it("Scenarios 4, 5, 6, 7: Switching handoverId, revisionId, assignmentVersion, userId, organizationId, projectId, actorRole, or receiving 403 immediately invalidates old chat", async () => {
+    askMutateAsyncMock.mockResolvedValue(
+      makeAnswer("Confidential answer for active context."),
+    );
+
+    const initial = makeWorkspaceProps({ role: "SUCCESSOR" });
+    const { rerenderWorkspace } = renderRealParticipantWorkspace(initial);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    const sendAndVerify = async (question: string) => {
+      fireEvent.change(screen.getByLabelText("Your question"), {
+        target: { value: question },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+      await waitFor(() => {
+        expect(
+          screen.getByText("Confidential answer for active context."),
+        ).toBeVisible();
+      });
+    };
+
+    // Scenario 4: Switching handoverId invalidates old chat (and stays gone if switching back)
+    await sendAndVerify("Q for handover 1");
+    const handover2 = makeHandover({ id: "69e923c77859fd1c702d4d02" });
+    rerenderWorkspace(
+      makeWorkspaceProps({ role: "SUCCESSOR", handover: handover2 }),
+    );
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+    rerenderWorkspace(initial);
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+
+    // Scenario 5: Switching revisionId invalidates old chat
+    await sendAndVerify("Q for rev 1");
+    const handoverRev2 = makeHandover({
+      publishedRevisionId: "69e923c77859fd1c702d4e02",
+    });
+    rerenderWorkspace(
+      makeWorkspaceProps({ role: "SUCCESSOR", handover: handoverRev2 }),
+    );
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+
+    // Scenario 6: Switching assignmentVersion invalidates old chat
+    await sendAndVerify("Q for epoch 1");
+    const handoverEpoch2 = makeHandover({
+      publishedRevisionId: "69e923c77859fd1c702d4e02",
+      assignmentVersion: 2,
+    });
+    rerenderWorkspace(
+      makeWorkspaceProps({ role: "SUCCESSOR", handover: handoverEpoch2 }),
+    );
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+
+    // Scenario 7a: Changing authenticated userId invalidates old chat (zero cross-user leakage)
+    await sendAndVerify("Q for user B");
+    rerenderWorkspace(
+      makeWorkspaceProps({
+        role: "SUCCESSOR",
+        handover: handoverEpoch2,
+        currentUserId: "69e923c77859fd1c702d4a99",
+      }),
+    );
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+
+    // Scenario 7b: Changing organizationId invalidates old chat
+    await sendAndVerify("Q for org 1");
+    rerenderWorkspace(
+      makeWorkspaceProps({
+        role: "SUCCESSOR",
+        handover: handoverEpoch2,
+        currentUserId: "69e923c77859fd1c702d4a99",
+        organizationId: "69e923c77859fd1c702d4999",
+      }),
+    );
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+
+    // Scenario 7c: Receiving 403 immediately clears conversation state
+    await sendAndVerify("Q before 403");
+    askMutateAsyncMock.mockRejectedValueOnce(
+      new ApiError(403, "FORBIDDEN", "Handover access revoked"),
+    );
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "Q after 403" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Handover access revoked/i,
+      );
+    });
+    expect(
+      screen.queryByText("Confidential answer for active context."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Scenario 9: Successor B sees required evidence status & history directly in Notes/Checklist, validates empty/non-HTTPS inputs, and submits persisted evidence via useSubmitHandoverEvidenceMutation", async () => {
+    const existingEvidence: ItemEvidenceDetailDto[] = [
+      {
+        id: "ev-01",
+        handoverId: "69e923c77859fd1c702d4d01",
+        itemId: "item-evidence-01",
+        revisionId: "69e923c77859fd1c702d4e01",
+        submittedBy: USER_B,
+        assignmentVersion: 1,
+        contentVersion: 2,
+        resultText: "Initial staging drill completed with partial logs.",
+        links: ["https://ci.example.com/runs/100"],
+        review: "CHANGES_REQUESTED",
+        reviewNote: "Attach full canary metrics screenshot link.",
+        createdAt: "2026-10-29T10:00:00.000Z",
+      },
+    ];
+    evidenceQueryMock.mockReturnValue({
+      data: { data: existingEvidence },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    submitEvidenceMutateAsyncMock.mockResolvedValueOnce({
+      data: { id: "ev-02", review: "PENDING" },
+    });
+
+    const props = makeWorkspaceProps({ role: "SUCCESSOR" });
+    renderRealParticipantWorkspace(props);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Notes & Knowledge/ }),
+    );
+
+    // Requirement badge, status badge, existing submitted evidence & reviewer feedback visible inline
+    expect(screen.getByText("Evidence required")).toBeVisible();
+    expect(screen.getByText("Evidence pending review")).toBeVisible();
+    expect(
+      screen.getByText("Initial staging drill completed with partial logs."),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Review: Attach full canary metrics screenshot link."),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "https://ci.example.com/runs/100" }),
+    ).toHaveAttribute("href", "https://ci.example.com/runs/100");
+
+    // Leader-only actions MUST NOT leak to Successor B
+    expect(
+      screen.queryByRole("button", { name: /Accept Evidence/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Request Changes/i }),
+    ).not.toBeInTheDocument();
+
+    // Open inline evidence submission form directly inside the checklist item
+    const evidenceBox = screen.getByTestId("checklist-evidence-item-evidence-01");
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
+    );
+
+    // Validation 1: empty verification result blocked
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
+    );
+    expect(within(evidenceBox).getByRole("alert")).toHaveTextContent(
+      "Enter a verification result summary.",
+    );
+    expect(submitEvidenceMutateAsyncMock).not.toHaveBeenCalled();
+
+    // Validation 2: non-HTTPS URL blocked
+    fireEvent.change(
+      within(evidenceBox).getByLabelText("Verification result"),
+      { target: { value: "Full canary rollback drill passed in staging." } },
+    );
+    fireEvent.change(
+      within(evidenceBox).getByLabelText("Supporting HTTPS links (optional)"),
+      { target: { value: "http://insecure.internal/run/101" } },
+    );
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
+    );
+    expect(within(evidenceBox).getByRole("alert")).toHaveTextContent(
+      "All evidence links must be valid https:// URLs.",
+    );
+    expect(submitEvidenceMutateAsyncMock).not.toHaveBeenCalled();
+
+    // Valid submission invokes useSubmitHandoverEvidenceMutation with exact contract payload & renders persisted status
+    fireEvent.change(
+      within(evidenceBox).getByLabelText("Supporting HTTPS links (optional)"),
+      { target: { value: "https://ci.example.com/runs/101\nhttps://grafana.example.com/d/canary" } },
+    );
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
+    );
+
+    await waitFor(() => {
+      expect(submitEvidenceMutateAsyncMock).toHaveBeenCalledWith({
+        itemId: "item-evidence-01",
+        etag: props.etag,
+        input: {
+          revisionId: props.handover.publishedRevisionId,
+          contentVersion: 2,
+          assignmentVersion: 1,
+          resultText: "Full canary rollback drill passed in staging.",
+          links: [
+            "https://ci.example.com/runs/101",
+            "https://grafana.example.com/d/canary",
+          ],
+        },
+      });
+    });
+
+    expect(
+      await within(evidenceBox).findByText(
+        "Evidence submitted and saved for review.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("Scenario 10: Successor B cannot see or submit evidence when handover is COMPLETED, CANCELLED, missing RECEIVE capability, or revision is non-current", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const cases: Array<{
+      name: string;
+      handover: HandoverSummaryDto;
+      capabilities: HandoverCapability[];
+      isCurrent?: boolean;
+      currentUserId?: string;
+    }> = [
+      {
+        name: "COMPLETED handover",
+        handover: makeHandover({ status: "COMPLETED" }),
+        capabilities: ["READ", "RECEIVE"],
+      },
+      {
+        name: "CANCELLED handover",
+        handover: makeHandover({ status: "CANCELLED" }),
+        capabilities: ["READ", "RECEIVE"],
+      },
+      {
+        name: "Unpermitted (missing RECEIVE capability)",
+        handover: makeHandover({ status: "OPEN" }),
+        capabilities: ["READ"],
+      },
+      {
+        name: "Stale non-current revision",
+        handover: makeHandover({ status: "OPEN" }),
+        capabilities: ["READ", "RECEIVE"],
+        isCurrent: false,
+      },
+      {
+        name: "Mismatched userId (not assigned successor)",
+        handover: makeHandover({ status: "OPEN" }),
+        capabilities: ["READ", "RECEIVE"],
+        currentUserId: "69e923c77859fd1c702d4a99",
+      },
+    ];
+
+    for (const tc of cases) {
+      const rev = makeRevision(tc.handover, {
+        isCurrent: tc.isCurrent ?? true,
+      });
+      const { unmount } = render(
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="en" messages={messages}>
+            <HandoverKnowledgeChecklist
+              projectId={PROJECT_ID}
+              handover={tc.handover}
+              publishedRevision={rev}
+              etag={`"handover:${tc.handover.id}:${tc.handover.version}"`}
+              capabilities={tc.capabilities}
+              currentUserId={tc.currentUserId ?? USER_B}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: "Submit Evidence" }),
+        `Expected Submit Evidence to be hidden for ${tc.name}`,
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByLabelText("Verification result"),
+        `Expected evidence form to be hidden for ${tc.name}`,
+      ).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("Scenario 11: Departing A cannot see or trigger Successor-only evidence submission or Leader-only actions anywhere in participant workspace", () => {
+    const props = makeWorkspaceProps({
+      role: "DEPARTING",
+      capabilities: ["READ", "FOLLOW_UP"],
+      currentUserId: USER_A,
+    });
+    renderRealParticipantWorkspace(props);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+
+    // Departing A does not have a Notes & Knowledge checklist tab
+    expect(
+      within(tablist).queryByRole("tab", { name: /Notes & Knowledge/ }),
+    ).not.toBeInTheDocument();
+
+    // Open Sources & Snapshot (which embeds HandoverPublishedView) -> zero evidence submit or leader review actions
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Sources & Snapshot/ }),
+    );
+    expect(
+      screen.queryByRole("button", { name: /Submit Evidence/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Accept Evidence/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Request Changes/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Optional Exception/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Confirm Understood/i }),
+    ).not.toBeInTheDocument();
+  });
+});

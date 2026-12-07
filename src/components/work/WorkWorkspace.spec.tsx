@@ -166,17 +166,16 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
       ).not.toBeInTheDocument();
     }
 
-    // Verify Jira Cloud 2026 `+ Add view` 2-column popover
-    fireEvent.click(screen.getByRole("button", { name: "Add view" }));
+    // Verify fake Jira Automation Rules and `+ Add view` popover are removed
     expect(
-      screen.getByRole("dialog", { name: "Add view to navigation" }),
-    ).toBeVisible();
-    for (const unavailableTab of ["Development", "Forms", "Docs", "Work Notes"]) {
-      expect(
-        screen.queryByRole("button", { name: unavailableTab }),
-      ).not.toBeInTheDocument();
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      screen.queryByRole("button", { name: "Add view" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Add view to navigation" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Jira Automation Rules/i),
+    ).not.toBeInTheDocument();
 
     // AI search depends on the out-of-scope G9 assistant feature.
     expect(screen.queryByRole("button", { name: "AI Search" })).not.toBeInTheDocument();
@@ -203,8 +202,11 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reports" }));
     expect(
-      screen.getByRole("heading", { name: "Sprint Burndown Chart" }),
+      screen.getByRole("heading", { name: "Work analytics" }),
     ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Sprint Burndown Chart" }),
+    ).not.toBeInTheDocument();
 
     expect(api).toHaveBeenCalledWith(
       "/iam/projects/project-1",

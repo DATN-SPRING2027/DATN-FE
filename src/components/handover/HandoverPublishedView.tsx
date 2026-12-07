@@ -48,6 +48,7 @@ function AvailableItemCard({
   currentUserId,
   members,
   participantCopy,
+  hideParticipantReceiveForms = false,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -58,6 +59,7 @@ function AvailableItemCard({
   currentUserId: string;
   members: readonly ProjectMembership[];
   participantCopy?: boolean;
+  hideParticipantReceiveForms?: boolean;
 }) {
   const t = useTranslations("handover.published");
   const t5 = useTranslations("handover.fiveStep");
@@ -66,6 +68,7 @@ function AvailableItemCard({
   const tParticipant = useTranslations("handover.participant");
   const canReceive =
     capabilities.includes("RECEIVE") && handover.status === "OPEN";
+  const showReceiveForms = canReceive && !hideParticipantReceiveForms;
   const canReview =
     capabilities.includes("REVIEW") && handover.status === "OPEN";
   const canManage =
@@ -430,7 +433,7 @@ function AvailableItemCard({
       )}
 
       {/* Successor (B) Acknowledgement Controls */}
-      {canReceive && (
+      {showReceiveForms && (
         <div className="mt-5 space-y-2.5 border-t border-gray-200 pt-4 dark:border-gray-800">
           <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
             {t("ackSectionHeading")}
@@ -468,7 +471,7 @@ function AvailableItemCard({
       )}
 
       {/* Evidence Submission & Review */}
-      {(item.evidenceRequired || canReceive || canReview) && (
+      {(item.evidenceRequired || showReceiveForms || canReview) && (
         <div className="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -485,7 +488,7 @@ function AvailableItemCard({
             )}
           </div>
 
-          {canReceive && (
+          {showReceiveForms && (
             <form onSubmit={handleSubmitEvidence} className="space-y-2.5">
               <textarea
                 rows={2}
@@ -742,6 +745,7 @@ export default function HandoverPublishedView({
   currentUserId,
   members,
   hidePackageAcceptance = false,
+  hideParticipantReceiveForms = false,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -751,6 +755,7 @@ export default function HandoverPublishedView({
   currentUserId: string;
   members: readonly ProjectMembership[];
   hidePackageAcceptance?: boolean;
+  hideParticipantReceiveForms?: boolean;
 }) {
   const t = useTranslations("handover.published");
   const tDetail = useTranslations("handover.detail");
@@ -897,6 +902,7 @@ export default function HandoverPublishedView({
               currentUserId={currentUserId}
               members={members}
               participantCopy={hidePackageAcceptance}
+              hideParticipantReceiveForms={hideParticipantReceiveForms}
             />
           );
         })}

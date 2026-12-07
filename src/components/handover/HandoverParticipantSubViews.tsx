@@ -23,7 +23,9 @@ import {
 } from "@/icons";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverKnowledgeChecklist from "./HandoverKnowledgeChecklist";
-import HandoverQaPanel from "./HandoverQaPanel";
+import HandoverQaPanel, {
+  type HandoverQaSessionState,
+} from "./HandoverQaPanel";
 import HandoverSourcesCard from "./HandoverSourcesCard";
 import HandoverTasksTable from "./HandoverTasksTable";
 import { buildSourceWorkspaceHref } from "./handover-ui.utils";
@@ -76,6 +78,7 @@ export function HandoverNotesSubView({
   publishedRevision,
   etag,
   capabilities,
+  currentUserId,
   tasks,
   sources,
 }: {
@@ -85,6 +88,7 @@ export function HandoverNotesSubView({
   publishedRevision: RevisionProjectionDto | null;
   etag: string;
   capabilities: readonly HandoverCapability[];
+  currentUserId?: string;
   tasks: readonly ParticipantTask[];
   sources: HandoverParticipantView["sources"];
 }) {
@@ -108,6 +112,7 @@ export function HandoverNotesSubView({
           publishedRevision={publishedRevision}
           etag={etag}
           capabilities={capabilities}
+          currentUserId={currentUserId}
         />
       )}
 
@@ -310,6 +315,7 @@ export function HandoverSourcesSubView({
 
 export function HandoverQaSubView({
   projectId,
+  organizationId,
   handover,
   isSuccessor,
   showQaPanel,
@@ -321,10 +327,13 @@ export function HandoverQaSubView({
   sourceCount,
   hasOnlyTaskNoteSources,
   queuedPrompt,
+  qaSessionState,
+  onQaSessionStateChange,
   onJumpNotes,
   onJumpSources,
 }: {
   projectId: string;
+  organizationId?: string;
   handover: HandoverSummaryDto;
   isSuccessor: boolean;
   showQaPanel: boolean;
@@ -336,6 +345,10 @@ export function HandoverQaSubView({
   sourceCount: number;
   hasOnlyTaskNoteSources: boolean;
   queuedPrompt: { id: number; text: string; scopeKey: string } | null;
+  qaSessionState?: HandoverQaSessionState;
+  onQaSessionStateChange?: (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => void;
   onJumpNotes?: () => void;
   onJumpSources?: () => void;
 }) {
@@ -347,12 +360,16 @@ export function HandoverQaSubView({
         <div className="min-w-0 lg:col-span-8">
           <HandoverQaPanel
             projectId={projectId}
+            organizationId={organizationId}
+            currentUserId={currentUserId}
             handover={handover}
             actorRole={isSuccessor ? "SUCCESSOR" : "DEPARTING"}
             sourceTitles={sourceTitles}
             sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             queuedPrompt={queuedPrompt}
+            sessionState={qaSessionState}
+            onSessionStateChange={onQaSessionStateChange}
             onJumpNotes={onJumpNotes}
             onJumpSources={onJumpSources}
             variant="chat"

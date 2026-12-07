@@ -34,7 +34,6 @@ export type TaskNoteInput = Readonly<{
   accomplishments: string;
   approach: string;
   reason: string;
-  autoApprove?: boolean;
 }>;
 
 export type TaskNoteAiChatCitation = Readonly<{
@@ -1180,7 +1179,6 @@ export const workNotesApi = {
     reportId: string,
     action: ReportAction,
     comment?: string,
-    options?: Readonly<{ autoApprove?: boolean }>,
   ) {
     return apiClient<WorkReport>(
       `${projectPath(projectId)}/work-reports/${encodeURIComponent(reportId)}/${action}`,
@@ -1191,9 +1189,7 @@ export const workNotesApi = {
         action === "request-changes" ||
         action === "reject"
           ? { body: JSON.stringify({ ...(comment ? { comment } : {}) }) }
-          : action === "submit" && options?.autoApprove !== undefined
-            ? { body: JSON.stringify({ autoApprove: options.autoApprove }) }
-            : {}),
+          : {}),
       },
     );
   },

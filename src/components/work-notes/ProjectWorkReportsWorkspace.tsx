@@ -277,10 +277,10 @@ function MiniProgressDots({
 function ReportEditor({
   projectId,
   report,
+  reportScope,
   displayMemberName,
   effectiveStatus,
   initialDraft,
-  canAutoApprove = false,
   isSaving,
   isSubmitting,
   error,
@@ -294,10 +294,10 @@ function ReportEditor({
 }: {
   projectId: string;
   report: WorkReport;
+  reportScope: WorkReportScope;
   displayMemberName: string;
   effectiveStatus: WorkReportStatus;
   initialDraft?: WorkReportInput;
-  canAutoApprove?: boolean;
   isSaving: boolean;
   isSubmitting: boolean;
   error: string;
@@ -305,10 +305,7 @@ function ReportEditor({
   onToggleFocusReader: () => void;
   onBackToList: () => void;
   onSave: (input: WorkReportInput) => Promise<void>;
-  onSubmit: (
-    input: WorkReportInput,
-    options?: Readonly<{ autoApprove?: boolean }>,
-  ) => Promise<void>;
+  onSubmit: (input: WorkReportInput) => Promise<void>;
   onClose?: () => void;
   onAgent?: (draft?: { title: string; contentMarkdown: string }) => void;
 }) {
@@ -362,13 +359,8 @@ function ReportEditor({
   }
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
   const [validationError, setValidationError] = useState("");
-  const [autoApprove, setAutoApprove] = useState(true);
-  const trimmedBodyLen = form.content.trim().length;
-  const isShortContent = trimmedBodyLen > 0 && trimmedBodyLen < 30;
-  const effectiveAutoApprove = autoApprove && !isShortContent;
-  const canAutoApproveOnSubmit = autoApprove && trimmedBodyLen >= 30;
-  const showShortContentNudge =
-    canAutoApprove && autoApprove && isShortContent;
+  const isLeaderReport =
+    report.reportScope === "LEADER" || reportScope === "LEADER";
 
   async function submit(event: FormEvent<HTMLFormElement>, saveOnly: boolean) {
     event.preventDefault();
@@ -389,12 +381,7 @@ function ReportEditor({
       return;
     }
     setValidationError("");
-    await (saveOnly
-      ? onSave(cleaned)
-      : onSubmit(
-          cleaned,
-          canAutoApprove ? { autoApprove: canAutoApproveOnSubmit } : undefined,
-        ));
+    await (saveOnly ? onSave(cleaned) : onSubmit(cleaned));
   }
 
   return (
@@ -645,62 +632,13 @@ function ReportEditor({
 
       {/* Pinned Bottom Editor Actions */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-200/90 bg-gray-50/85 px-5 py-2.5 sm:px-6 dark:border-gray-800 dark:bg-gray-900/90">
-        {canAutoApprove && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={effectiveAutoApprove}
-              data-testid="report-auto-approve-toggle"
-              onClick={() => setAutoApprove((prev) => !prev)}
-              className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors",
-                effectiveAutoApprove
-                  ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
-                  : "border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                  effectiveAutoApprove ? "bg-emerald-500" : "bg-amber-500",
-                )}
-              />
-              <span>
-                {t(
-                  effectiveAutoApprove
-                    ? "autoApproveToggleOn"
-                    : "autoApproveToggleOff",
-                )}
-              </span>
-              <span
-                className={cn(
-                  "rounded px-1 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
-                  effectiveAutoApprove
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                )}
-              >
-                {t(
-                  effectiveAutoApprove
-                    ? "autoApproveBadgeOn"
-                    : "autoApproveBadgeOff",
-                )}
-              </span>
-            </button>
-            {showShortContentNudge && (
-              <button
-                type="button"
-                data-testid="report-short-content-nudge"
-                onClick={() => setAutoApprove(false)}
-                className="inline-flex h-6 items-center gap-1 rounded-md border border-amber-300/80 bg-amber-50/90 px-2 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
-              >
-                <span>{t("shortContentNudge", { count: trimmedBodyLen })}</span>
-              </button>
-            )}
-          </div>
-        )}
+        <p className="min-w-0 flex-1 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+          {t(
+            isLeaderReport
+              ? "reviewRoutingLeaderHint"
+              : "reviewRoutingMemberHint",
+          )}
+        </p>
         <div className="ms-auto flex flex-wrap items-center gap-2 sm:pe-24">
           {onClose && (
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -1880,7 +1818,6 @@ export default function ProjectWorkReportsWorkspace({
         id: string;
         action: "submit" | "approve" | "request-changes" | "reject";
         comment?: string;
-        autoApprove?: boolean;
       }>,
     ) =>
       workNotesApi.reportAction(
@@ -1888,9 +1825,6 @@ export default function ProjectWorkReportsWorkspace({
         input.id,
         input.action,
         input.comment,
-        input.autoApprove !== undefined
-          ? { autoApprove: input.autoApprove }
-          : undefined,
       ),
     [workNoteKeys.project(projectId)],
   );
@@ -1904,11 +1838,7 @@ export default function ProjectWorkReportsWorkspace({
       : updateReport.mutateAsync({ id: report.id, input });
   }
 
-  async function submitReport(
-    report: WorkReport,
-    input: WorkReportInput,
-    options?: Readonly<{ autoApprove?: boolean }>,
-  ) {
+  async function submitReport(report: WorkReport, input: WorkReportInput) {
     try {
       saveReport.reset();
       updateReport.reset();
@@ -1923,9 +1853,6 @@ export default function ProjectWorkReportsWorkspace({
       await reportAction.mutateAsync({
         id: saved.id,
         action: "submit",
-        ...(options?.autoApprove !== undefined
-          ? { autoApprove: options.autoApprove }
-          : {}),
       });
       setEditingReportId("");
     } catch {
@@ -2778,6 +2705,7 @@ export default function ProjectWorkReportsWorkspace({
                             key={`${reportVersionKey}-${activeOverride?.seq ?? 0}`}
                             projectId={projectId}
                             report={selectedReport}
+                            reportScope={activeScope}
                             displayMemberName={resolveReportMemberName(
                               selectedReport,
                               memberDirectory,
@@ -2788,12 +2716,6 @@ export default function ProjectWorkReportsWorkspace({
                               currentTime,
                             )}
                             initialDraft={activeOverride?.input}
-                            canAutoApprove={
-                              canSwitchLeaderTier ||
-                              activeScope === "LEADER" ||
-                              Boolean(selectedReport.permissions.canReview) ||
-                              Boolean(selectedReport.permissions.canConfigure)
-                            }
                             isFocusReader={isFocusReader}
                             onToggleFocusReader={() =>
                               setIsFocusReader((prev) => !prev)
@@ -2827,8 +2749,8 @@ export default function ProjectWorkReportsWorkspace({
                                 /* form preserves draft */
                               }
                             }}
-                            onSubmit={(input, options) =>
-                              submitReport(selectedReport, input, options)
+                            onSubmit={(input) =>
+                              submitReport(selectedReport, input)
                             }
                             onClose={() => {
                               setReportDraftOverrides((prev) => {
@@ -2912,18 +2834,6 @@ export default function ProjectWorkReportsWorkspace({
         <WorkNoteComposer
           projectId={projectId}
           source={{ workflow: "WORK_REPORT", resourceId: agentReportId }}
-          canAutoApprove={
-            canSwitchLeaderTier ||
-            activeScope === "LEADER" ||
-            Boolean(
-              allScopeReports.find((r) => r.id === agentReportId)?.permissions
-                .canReview,
-            ) ||
-            Boolean(
-              allScopeReports.find((r) => r.id === agentReportId)?.permissions
-                .canConfigure,
-            )
-          }
           initialFields={agentReportSeed ?? undefined}
           onClose={(persistedFields) => {
             const closedId = agentReportId;

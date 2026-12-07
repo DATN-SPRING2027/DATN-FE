@@ -19,7 +19,15 @@ vi.mock("@/lib/queries/projects/useProjectMembers", () => ({
 vi.mock("./members/ProjectMembers", () => ({ default: () => null }));
 vi.mock("./ProjectSettings", () => ({ default: () => null }));
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({
+    children,
+    href,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 const project: Project = {
@@ -179,4 +187,32 @@ it("preserves history.state in syncProjectTabUrl and marks custom tab events han
     replaceStateSpy.mockRestore();
     window.history.replaceState(null, "", "/");
   }
+});
+
+it("renders the Meetings module card linking to /projects/:projectId/meetings alongside existing modules", () => {
+  membersQuery.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: true,
+  } as ReturnType<typeof useProjectMembersQuery>);
+  renderOverview();
+
+  const meetingsCard = screen.getByRole("link", {
+    name: messages.projects.openMeetingsModule,
+  });
+  expect(meetingsCard).toHaveAttribute("href", "/projects/project-1/meetings");
+  expect(screen.getByText(messages.projects.meetingsTitle)).toBeVisible();
+  expect(screen.getByText(messages.projects.meetingsModuleDesc)).toBeVisible();
+
+  expect(
+    screen.getByRole("link", {
+      name: messages.projects.openProjectDocumentsModule,
+    }),
+  ).toHaveAttribute("href", "/projects/project-1/documents");
+  expect(
+    screen.getByRole("link", { name: messages.projects.openWorkReportsModule }),
+  ).toHaveAttribute("href", "/projects/project-1/work-reports");
+  expect(
+    screen.getByRole("link", { name: messages.projects.openHandoverModule }),
+  ).toHaveAttribute("href", "/projects/project-1/handover");
 });

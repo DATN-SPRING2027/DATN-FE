@@ -13,6 +13,10 @@ describe("single-series reference charts", () => {
   it("renders one fixed area chart without alternate chart controls", () => {
     render(<OperatorReferenceChart title="Memberships" />);
     expect(screen.getByRole("img", { name: "referenceCharts.notice" })).toBeInTheDocument();
+    const badge = screen.getByText("referenceCharts.simulated");
+    expect(badge).toBeVisible();
+    expect(badge.parentElement).not.toHaveClass("sr-only");
+    expect(badge.parentElement).toHaveAttribute("title", "referenceCharts.notice");
     expect(screen.getByTestId("chart")).toHaveAttribute("data-type", "area");
     expect(screen.getByTestId("chart")).toHaveAttribute("data-series", "1");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
