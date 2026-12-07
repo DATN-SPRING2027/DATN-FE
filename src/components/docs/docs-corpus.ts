@@ -5,7 +5,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     metaTitle: "Developer & MCP Docs · Continuum",
     ui: {
       headerBadge: "Docs · MCP v1.0",
-      searchPlaceholder: "Search docs & 36 MCP tools (press / to focus)…",
+      searchPlaceholder: "Search docs & 36 MCP capabilities (press / to focus)…",
       searchAriaLabel: "Search developer documentation and MCP tools",
       clearSearchAria: "Clear documentation search",
       langGroupAria: "Documentation language",
@@ -78,8 +78,8 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       {
         id: "tools",
         number: "04",
-        shortTitle: "36-Tool Reference",
-        title: "36-Tool Reference Explorer",
+        shortTitle: "36-Capability Reference",
+        title: "36-Capability Reference Explorer",
       },
       {
         id: "resources-prompts",
@@ -266,12 +266,12 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
           body: "Continuum task and handover services enforce versioned ETags. MCP write handlers resolve current resource versions automatically and report conflicts clearly.",
         },
       ],
-      tiersTitle: "Capability scopes & tool counts",
+      tiersTitle: "Capability scopes & coverage",
       tiers: [
         {
           scope: "READ_ONLY",
           title: "Read Only",
-          badge: "READ_ONLY · 20 tools",
+          badge: "READ_ONLY · 20 capabilities",
           summary:
             "Read-only visibility across projects, tasks, sprints, work notes, full document contents, handovers, and cited SAG search.",
           capabilities: [
@@ -283,23 +283,23 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           scope: "READ_WRITE",
           title: "Read & Write",
-          badge: "READ_WRITE · 26 tools (+6 write tools)",
+          badge: "READ_WRITE · 26 capabilities (+6 write capabilities)",
           summary:
             "Day-to-day engineering work: create, update, and transition tasks, log work notes, save report drafts, and mark notifications read.",
           capabilities: [
-            "All 20 tools in READ_ONLY",
-            "Create, update, transition, and comment on project tasks (+4 tools)",
-            "Create structured work notes, save report drafts (submit: false), and mark notifications read (+2 tools)",
+            "All 20 capabilities in READ_ONLY",
+            "Create, update, transition, and comment on project tasks (+4 capabilities)",
+            "Create structured work notes, save report drafts (submit: false), and mark notifications read (+2 capabilities)",
           ],
         },
         {
           scope: "FULL_OPERATIONS",
           title: "Full Operations",
-          badge: "FULL_OPERATIONS · All 36 tools (+10 full-ops tools)",
+          badge: "FULL_OPERATIONS · All 36 capabilities (+10 full-ops capabilities)",
           summary:
             "Complete workflow operations: project/member administration, binary document upload & approval, work-note/report review, 5-step handovers, and team chat.",
           capabilities: [
-            "All 26 tools in READ_WRITE",
+            "All 26 capabilities in READ_WRITE",
             "Create/update projects, manage members/leaders, upload document files, review/approve docs/notes/reports, and sync SAG",
             "Create, bundle, and act on 5-step handovers + send team chat messages",
           ],
@@ -537,8 +537,8 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       {
         id: "tools",
         number: "04",
-        shortTitle: "Tra cứu 36 công cụ",
-        title: "Danh mục chi tiết 36 công cụ MCP",
+        shortTitle: "Tra cứu 36 năng lực",
+        title: "Danh mục chi tiết 36 năng lực MCP",
       },
       {
         id: "resources-prompts",
@@ -725,12 +725,12 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
           body: "Các dịch vụ công việc và bàn giao của Continuum bắt buộc đối chiếu phiên bản ETag khi cập nhật. Trình xử lý MCP tự động nạp phiên bản mới nhất và báo lỗi rõ ràng nếu xảy ra xung đột.",
         },
       ],
-      tiersTitle: "3 tầng quyền truy cập & số lượng công cụ",
+      tiersTitle: "3 tầng quyền truy cập & phạm vi năng lực",
       tiers: [
         {
           scope: "READ_ONLY",
           title: "Chỉ đọc (Read Only)",
-          badge: "READ_ONLY · 20 công cụ",
+          badge: "READ_ONLY · 20 năng lực",
           summary:
             "Tra cứu ngữ cảnh dự án, công việc, sprint, ghi chú, toàn văn tài liệu, bàn giao và tìm kiếm SAG mà không thay đổi dữ liệu.",
           capabilities: [
@@ -742,23 +742,23 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           scope: "READ_WRITE",
           title: "Đọc & ghi công việc",
-          badge: "READ_WRITE · 26 công cụ (+6 công cụ ghi)",
+          badge: "READ_WRITE · 26 năng lực (+6 năng lực ghi)",
           summary:
             "Phục vụ công việc kỹ thuật hằng ngày: tạo, cập nhật, chuyển trạng thái công việc, lưu ghi chú kỹ thuật, lưu nháp báo cáo và đánh dấu thông báo.",
           capabilities: [
-            "Bao gồm toàn bộ 20 công cụ của tầng READ_ONLY",
-            "Tạo mới, cập nhật, chuyển trạng thái và bình luận trên công việc dự án (+4 công cụ)",
-            "Tạo ghi chú kỹ thuật, lưu nháp báo cáo (submit: false) và đánh dấu đã đọc thông báo (+2 công cụ)",
+            "Bao gồm toàn bộ 20 năng lực của tầng READ_ONLY",
+            "Tạo mới, cập nhật, chuyển trạng thái và bình luận trên công việc dự án (+4 năng lực)",
+            "Tạo ghi chú kỹ thuật, lưu nháp báo cáo (submit: false) và đánh dấu đã đọc thông báo (+2 năng lực)",
           ],
         },
         {
           scope: "FULL_OPERATIONS",
           title: "Toàn quyền vận hành",
-          badge: "FULL_OPERATIONS · Đủ 36 công cụ (+10 công cụ vận hành)",
+          badge: "FULL_OPERATIONS · Đủ 36 năng lực (+10 năng lực vận hành)",
           summary:
             "Mở khóa trọn bộ thao tác: tạo/sửa dự án, quản trị thành viên, tải tệp đính kèm, phê duyệt tài liệu/ghi chú/báo cáo, đồng bộ SAG, bàn giao 5 bước và gửi chat.",
           capabilities: [
-            "Bao gồm toàn bộ 26 công cụ của tầng READ_WRITE",
+            "Bao gồm toàn bộ 26 năng lực của tầng READ_WRITE",
             "Tạo/sửa dự án, thêm/gỡ thành viên & trưởng nhóm, tải tệp lên tài liệu, duyệt & đồng bộ SAG",
             "Tạo, đóng gói và thực hiện bàn giao tri thức 5 bước + gửi tin nhắn vào phòng chat",
           ],
@@ -785,7 +785,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     resourcesAndPrompts: {
       subtitle:
-        "Bên cạnh 36 công cụ, Continuum cung cấp MCP Resources để nạp nhanh ngữ cảnh dự án và bộ Prompts dựng sẵn cho các tác vụ kỹ thuật lặp lại.",
+        "Bên cạnh 36 năng lực gọi qua CodeMode, Continuum cung cấp MCP Resources để nạp nhanh ngữ cảnh dự án và bộ Prompts dựng sẵn cho các tác vụ kỹ thuật lặp lại.",
       resourcesHeading: "MCP Resources & mẫu URI",
       resources: [
         {

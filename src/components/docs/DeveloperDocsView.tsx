@@ -77,14 +77,17 @@ function ScopeIndicator({ scope }: { scope: McpKeyScopeMode }) {
 }
 
 function buildToolJsonRpcPayload(tool: McpToolDoc): string {
+  const serializedArgs = JSON.stringify(tool.exampleArgs);
   return JSON.stringify(
     {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
       params: {
-        name: tool.name,
-        arguments: tool.exampleArgs,
+        name: "execute_code",
+        arguments: {
+          code: `return await callTool(${JSON.stringify(tool.name)}, ${serializedArgs});`,
+        },
       },
     },
     null,
