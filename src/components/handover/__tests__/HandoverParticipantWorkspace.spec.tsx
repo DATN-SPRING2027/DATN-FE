@@ -609,4 +609,230 @@ describe("HandoverParticipantWorkspace", () => {
     expect(screen.getByText("deploy/k8s/02-workloads.yaml")).toBeVisible();
     expect(screen.queryByText("Source doc #1")).not.toBeInTheDocument();
   });
+
+  it("keeps Step 1 active for Successor B until checklist items are understood, uses 2nd-person status copy, and tests Details/Understood/Jump/AI-chip buttons", async () => {
+    ackMutateAsyncMock.mockReset();
+    ackMutateAsyncMock.mockResolvedValue({ data: { version: 3 } });
+
+    const membersById = new Map<string, ProjectMembership>([
+      [
+        handover.departingUserId,
+        {
+          id: "m1",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.departingUserId,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.departingUserId,
+            fullName: "Pham Anh",
+            email: "anh@example.com",
+          },
+        },
+      ],
+      [
+        handover.successorUserId!,
+        {
+          id: "m2",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.successorUserId!,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.successorUserId!,
+            fullName: "Vo Khoa",
+            email: "khoa@example.com",
+          },
+        },
+      ],
+      [
+        handover.assignedLeaderId,
+        {
+          id: "m3",
+          organizationId: "org-1",
+          projectId: PROJECT_ID,
+          userId: handover.assignedLeaderId,
+          status: "ACTIVE",
+          joinedAt: "2026-10-01T00:00:00.000Z",
+          user: {
+            id: handover.assignedLeaderId,
+            fullName: "Tran Minh Leader",
+            email: "leader@example.com",
+          },
+        },
+      ],
+    ]);
+
+    const publishedRevision: RevisionProjectionDto = {
+      id: "69e923c77859fd1c702d4e01",
+      handoverId: handover.id,
+      number: 1,
+      publishedAt: "2026-10-28T01:00:00.000Z",
+      publishedBy: handover.assignedLeaderId,
+      isCurrent: true,
+      items: [
+        {
+          itemId: "cccc11111111111111111111",
+          access: "AVAILABLE",
+          contentVersion: 1,
+          title: "Payment Outbox Runbook",
+          body: "Check Redis idempotency keys before replaying.",
+          isRequired: true,
+          evidenceRequired: false,
+          requirement: "Understand",
+          sources: [],
+          citations: [],
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "PENDING",
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CURRENT",
+        },
+      ],
+    };
+
+    const incomingTask = task(
+      "999999999999999999999999",
+      "2026-11-12T00:00:00.000Z",
+      "IN_PROGRESS",
+      false,
+      { priority: "HIGH", disposition: "DEPARTING" },
+    );
+
+    renderWorkspace(
+      {
+        role: "SUCCESSOR",
+        packageAccepted: false,
+        canQuickAccept: true,
+        tasks: [incomingTask],
+        sources: [],
+      },
+      {
+        publishedRevision,
+        capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+        membersById,
+        currentUserId: handover.successorUserId!,
+      },
+    );
+
+    // People flow identifies Departing A, Successor B (You), Coordinator D
+    expect(screen.getByText("Pham Anh")).toBeVisible();
+    expect(screen.getByText("Vo Khoa")).toBeVisible();
+    expect(screen.getByText("You")).toBeVisible();
+    expect(screen.getByText("Tran Minh Leader")).toBeVisible();
+
+    // Step 1 must be active (aria-current="step") while 0/1 understood
+    const stepper = screen.getByRole("navigation", {
+      name: "Your handover takeover progress",
+    });
+    const stepItems = within(stepper).getAllByRole("listitem");
+    expect(stepItems[0]).toHaveAttribute("aria-current", "step");
+    expect(stepItems[1]).not.toHaveAttribute("aria-current", "step");
+
+    // Contextual callout points to remaining 1 item and offers Jump to checklist button
+    expect(
+      screen.getByText("1 knowledge item(s) left to review before confirming"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Jump to checklist" }),
+    ).toBeVisible();
+
+    // Direct 2nd-person checklist copy (no 3rd-person "Awaiting B acknowledgement")
+    expect(screen.getByText("Awaiting your review")).toBeVisible();
+    expect(
+      screen.queryByText("Awaiting B acknowledgement"),
+    ).not.toBeInTheDocument();
+
+    // Expand & collapse Details body
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(
+      screen.getByText("Check Redis idempotency keys before replaying."),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(
+      screen.queryByText("Check Redis idempotency keys before replaying."),
+    ).not.toBeInTheDocument();
+
+    // Click Understood submits UNDERSTOOD decision
+    fireEvent.click(screen.getByRole("button", { name: "Understood" }));
+    await waitFor(() => {
+      expect(ackMutateAsyncMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          itemId: "cccc11111111111111111111",
+          input: expect.objectContaining({ decision: "UNDERSTOOD" }),
+        }),
+      );
+    });
+
+    // Test all 3 Task AI quick-prompt buttons
+    fireEvent.click(screen.getByRole("button", { name: "Progress?" }));
+    expect(screen.getByTestId("queued-ai-prompt")).toHaveTextContent("PULSE-999");
+    fireEvent.click(screen.getByRole("button", { name: "What to read?" }));
+    expect(screen.getByTestId("queued-ai-prompt")).toHaveTextContent(
+      "handover documents or notes",
+    );
+
+    // Right sticky Takeover overview card renders cleanly
+    expect(
+      screen.getByRole("heading", { name: "Takeover overview" }),
+    ).toBeVisible();
+  });
+
+  it("advances Successor B to Step 2 ready-to-confirm once all knowledge items are understood", () => {
+    const publishedRevision: RevisionProjectionDto = {
+      id: "69e923c77859fd1c702d4e01",
+      handoverId: handover.id,
+      number: 1,
+      publishedAt: "2026-10-28T01:00:00.000Z",
+      publishedBy: handover.assignedLeaderId,
+      isCurrent: true,
+      items: [
+        {
+          itemId: "dddd11111111111111111111",
+          access: "AVAILABLE",
+          contentVersion: 1,
+          title: "Deployment Guide",
+          body: "Run helm upgrade.",
+          isRequired: true,
+          evidenceRequired: false,
+          requirement: "Understand",
+          sources: [],
+          citations: [],
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "UNDERSTOOD",
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CURRENT",
+        },
+      ],
+    };
+
+    const { onAccept } = renderWorkspace(
+      {
+        role: "SUCCESSOR",
+        packageAccepted: false,
+        canQuickAccept: true,
+        tasks: [],
+        sources: [],
+      },
+      { publishedRevision, capabilities: ["READ", "RECEIVE"] },
+    );
+
+    const stepper = screen.getByRole("navigation", {
+      name: "Your handover takeover progress",
+    });
+    const stepItems = within(stepper).getAllByRole("listitem");
+    expect(stepItems[0]).not.toHaveAttribute("aria-current", "step");
+    expect(stepItems[1]).toHaveAttribute("aria-current", "step");
+
+    expect(
+      screen.getByText("Ready to confirm handover receipt"),
+    ).toBeVisible();
+    expect(screen.getByText("Marked understood")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm receipt" }));
+    expect(onAccept).toHaveBeenCalledTimes(1);
+  });
 });

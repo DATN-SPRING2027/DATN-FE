@@ -17,12 +17,10 @@ import Button from "@/components/ui/button/Button";
 import TaskNotesPanel from "@/components/work-notes/TaskNotesPanel";
 import {
   AlertIcon,
-  ArrowRightIcon,
   BookOpenIcon,
   CalenderIcon,
   ChatIcon,
   CheckCircleIcon,
-  CheckLineIcon,
   ChevronDownIcon,
   ClipboardListIcon,
   DocsIcon,
@@ -35,17 +33,14 @@ import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverKnowledgeChecklist from "./HandoverKnowledgeChecklist";
 import HandoverQaPanel, { buildHandoverQaScopeKey } from "./HandoverQaPanel";
 import HandoverSourcesCard from "./HandoverSourcesCard";
+import SuccessorHandoverHeader from "./SuccessorHandoverHeader";
 import { formatUtcDate } from "./handover-ui.utils";
 
 type ParticipantTask = HandoverParticipantView["tasks"][number];
 
 const heading = "text-base font-semibold text-gray-900 dark:text-white";
-const surface =
-  "min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900";
-const departingCard =
+const cardSurface =
   "min-w-0 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900";
-const link =
-  "break-words font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-brand-300";
 
 const PRIORITY_RANK: Record<string, number> = {
   URGENT: 0,
@@ -111,7 +106,6 @@ function DepartingTaskRows({
             className="flex min-w-0 flex-col gap-3 rounded-xl px-2 py-3.5 transition-colors first:pt-2 last:pb-1 hover:bg-gray-50/70 sm:flex-row sm:items-center sm:justify-between dark:hover:bg-gray-800/40"
           >
             <div className="flex min-w-0 flex-1 items-start gap-3">
-              {/* Semantic note completion indicator */}
               <span
                 aria-hidden="true"
                 className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${
@@ -214,12 +208,11 @@ function DepartingTaskRows({
   );
 }
 
-function TaskRows({
+function SuccessorTaskRows({
   projectId,
   tasks,
   openNote,
   onAskTaskPrompt,
-  isSuccessor,
   showTaskAiChips,
   localeCode,
 }: {
@@ -227,13 +220,13 @@ function TaskRows({
   tasks: ParticipantTask[];
   openNote: (task: ParticipantTask) => void;
   onAskTaskPrompt?: (prompt: string) => void;
-  isSuccessor: boolean;
   showTaskAiChips: boolean;
   localeCode: string;
 }) {
   const t = useTranslations("handover.participant");
+
   return (
-    <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+    <ul className="divide-y divide-gray-100 dark:divide-gray-800/80">
       {tasks.map((task) => {
         const priUpper = (task.priority ?? "").toUpperCase();
         const isHighPriority =
@@ -246,23 +239,23 @@ function TaskRows({
         return (
           <li
             key={task.id}
-            className="flex min-w-0 flex-col gap-2 py-3 first:pt-1 last:pb-0"
+            className="flex min-w-0 flex-col gap-2.5 rounded-xl px-2 py-3.5 transition-colors first:pt-2 last:pb-1 hover:bg-gray-50/70 dark:hover:bg-gray-800/40"
           >
-            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1 basis-48 space-y-1.5 text-sm">
-                <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="min-w-0 leading-snug">
+                  <span className="me-2 inline-flex align-middle rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                    {task.key}
+                  </span>
                   <Link
                     href={`/projects/${encodeURIComponent(projectId)}/work?taskId=${encodeURIComponent(task.id)}`}
-                    className={link}
+                    className="align-middle text-sm font-semibold break-words text-gray-900 transition-colors hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-white dark:hover:text-brand-300"
                   >
-                    <span className="me-1.5 text-xs tabular-nums">
-                      {task.key}
-                    </span>
                     {task.title}
                   </Link>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
                   <Badge
                     color={
                       isBlocked
@@ -293,37 +286,32 @@ function TaskRows({
                     </Badge>
                   )}
 
-                  {isSuccessor && (
-                    <Badge
-                      color={
-                        task.disposition === "DEPARTING" ? "info" : "success"
-                      }
-                      size="sm"
-                    >
-                      {task.disposition === "DEPARTING"
-                        ? t("disposition.PENDING_TRANSFER")
-                        : t(`disposition.${task.disposition}`)}
-                    </Badge>
+                  <Badge
+                    color={
+                      task.disposition === "DEPARTING" ? "info" : "success"
+                    }
+                    size="sm"
+                  >
+                    {task.disposition === "DEPARTING"
+                      ? t("disposition.PENDING_TRANSFER")
+                      : t(`disposition.${task.disposition}`)}
+                  </Badge>
+
+                  {task.hasNote && (
+                    <span className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+                      <CheckCircleIcon
+                        className="size-3.5 shrink-0 text-success-600 dark:text-success-400"
+                        aria-hidden="true"
+                      />
+                      <span>{t("noteReadyBadge")}</span>
+                    </span>
                   )}
 
-                  {!isSuccessor && task.hasNote !== undefined && (
-                    <Badge
-                      color={task.hasNote ? "success" : "warning"}
-                      size="sm"
-                    >
-                      {task.hasNote
-                        ? t("noteReadyBadge")
-                        : t("noteMissingBadge")}
-                    </Badge>
-                  )}
-
-                  {isSuccessor && task.hasNote && (
-                    <Badge color="light" size="sm">
-                      {t("noteReadyBadge")}
-                    </Badge>
-                  )}
-
-                  <span className="tabular-nums text-gray-600 dark:text-gray-400">
+                  <span className="inline-flex items-center gap-1 text-gray-500 tabular-nums dark:text-gray-400">
+                    <CalenderIcon
+                      className="size-3 shrink-0"
+                      aria-hidden="true"
+                    />
                     {task.dueDate
                       ? t("taskDue", {
                           date: formatUtcDate(task.dueDate, localeCode),
@@ -346,11 +334,14 @@ function TaskRows({
             </div>
 
             {showTaskAiChips && !isClosed && onAskTaskPrompt && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <ChatIcon
-                  className="size-3.5 shrink-0 text-brand-600 dark:text-brand-400"
-                  aria-hidden="true"
-                />
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                  <ChatIcon
+                    className="size-3.5 shrink-0 text-brand-500 dark:text-brand-400"
+                    aria-hidden="true"
+                  />
+                  <span>{t("askAiQuickLabel")}</span>
+                </span>
                 {(
                   [
                     [
@@ -380,7 +371,7 @@ function TaskRows({
                     key={chipKey}
                     type="button"
                     onClick={() => onAskTaskPrompt(prompt)}
-                    className="cursor-pointer rounded-lg border border-brand-200/80 bg-brand-50/50 px-2 py-0.5 text-xs font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                    className="cursor-pointer rounded-md bg-gray-100/90 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
                   >
                     {t(chipKey)}
                   </button>
@@ -430,7 +421,6 @@ export default function HandoverParticipantWorkspace({
   children: ReactNode;
 }) {
   const t = useTranslations("handover.participant");
-  const ts = useTranslations("handover.stepper");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const [noteTask, setNoteTask] = useState<ParticipantTask | null>(null);
@@ -475,15 +465,17 @@ export default function HandoverParticipantWorkspace({
   const notesReadyCount =
     readinessSummary?.tasksWithNotesCount ??
     tasks.filter((task) => task.hasNote).length;
+  const availableChecklistItems =
+    publishedRevision?.items.filter((it) => it.access === "AVAILABLE") ?? [];
+  const hasChecklistSection = Boolean(
+    isSuccessor && published && availableChecklistItems.length > 0,
+  );
   const totalItems =
-    readinessSummary?.totalItemCount ??
-    (publishedRevision?.items.filter((it) => it.access === "AVAILABLE")
-      .length ?? 0);
+    readinessSummary?.totalItemCount ?? availableChecklistItems.length;
   const understoodItems =
     readinessSummary?.understoodItemCount ??
-    (publishedRevision?.items.filter(
-      (it) => it.access === "AVAILABLE" && it.acknowledgement === "UNDERSTOOD",
-    ).length ?? 0);
+    availableChecklistItems.filter((it) => it.acknowledgement === "UNDERSTOOD")
+      .length;
   const openQuestions =
     readinessSummary?.openFollowUpCount ??
     readinessSummary?.clarificationItemCount ??
@@ -529,7 +521,7 @@ export default function HandoverParticipantWorkspace({
 
   return (
     <div className="min-w-0 space-y-5 pb-28">
-      {/* Header: Role-tailored orientation for Departing A vs KPI + 2-Step for Successor B */}
+      {/* Unified Role-Tailored Orientation Header (Zero duplicate KPI strips) */}
       {!isSuccessor ? (
         <DepartingHandoverHeader
           handover={handover}
@@ -547,127 +539,20 @@ export default function HandoverParticipantWorkspace({
           onOpenFirstMissingNote={setNoteTask}
         />
       ) : (
-        <header className={surface}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-medium text-brand-700 dark:text-brand-300">
-                  {t(`views.${view.role}`)}
-                </p>
-                <Badge
-                  color={
-                    handover.status === "COMPLETED"
-                      ? "success"
-                      : handover.status === "CANCELLED"
-                        ? "error"
-                        : published
-                          ? "info"
-                          : "warning"
-                  }
-                  size="sm"
-                >
-                  {handover.status === "COMPLETED"
-                    ? t("statusCompleted")
-                    : handover.status === "CANCELLED"
-                      ? t("statusCancelled")
-                      : published
-                        ? t("statusPublished")
-                        : t("statusPreparing")}
-                </Badge>
-              </div>
-              <h1 className="text-xl font-semibold break-words text-gray-900 sm:text-2xl dark:text-white">
-                {handover.title}
-              </h1>
-              <p className="text-sm text-gray-600 tabular-nums dark:text-gray-400">
-                {t("handoverDue", {
-                  date: formatUtcDate(
-                    handover.targetCompletionDate,
-                    localeCode,
-                  ),
-                })}
-              </p>
-            </div>
-            {canManage && (
-              <Link className={link} href={manageHref}>
-                {t("manage")}
-              </Link>
-            )}
-          </div>
-
-          {/* 3 Compact KPI Tiles for Successor B */}
-          <div className="mt-3.5 grid grid-cols-3 gap-2.5 border-t border-gray-100 pt-3.5 dark:border-gray-800">
-            <div className="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800/60">
-              <p className="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">
-                {tasks.length}
-              </p>
-              <p className="text-xs text-gray-600 dark:text-gray-400">
-                {t("kpiTasks")}
-              </p>
-            </div>
-            <div className="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800/60">
-              <p
-                className={`text-lg font-semibold tabular-nums ${
-                  totalItems > 0 && understoodItems >= totalItems
-                    ? "text-success-700 dark:text-success-300"
-                    : "text-gray-900 dark:text-white"
-                }`}
-              >
-                {understoodItems}/{totalItems}
-              </p>
-              <p className="text-xs text-gray-600 dark:text-gray-400">
-                {t("kpiUnderstood")}
-              </p>
-            </div>
-            <div className="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800/60">
-              <p
-                className={`text-lg font-semibold tabular-nums ${
-                  openQuestions > 0
-                    ? "text-warning-700 dark:text-warning-300"
-                    : "text-gray-900 dark:text-white"
-                }`}
-              >
-                {openQuestions}
-              </p>
-              <p className="text-xs text-gray-600 dark:text-gray-400">
-                {t("kpiOpenQuestions")}
-              </p>
-            </div>
-          </div>
-
-          {/* Successor 2-Step Pills */}
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs font-medium dark:border-gray-800">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 ${
-                published
-                  ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
-                  : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-              }`}
-            >
-              {published && (
-                <CheckLineIcon className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{ts("participantStep1")}</span>
-            </span>
-            <ArrowRightIcon
-              className="size-3.5 shrink-0 text-gray-400 rtl:rotate-180"
-              aria-hidden="true"
-            />
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 ${
-                view.packageAccepted
-                  ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
-                  : published
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-              }`}
-            >
-              {view.packageAccepted && (
-                <CheckLineIcon className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{ts("participantStep2")}</span>
-            </span>
-          </div>
-        </header>
+        <SuccessorHandoverHeader
+          handover={handover}
+          view={view}
+          published={published}
+          membersById={resolvedMembersById}
+          currentUserId={currentUserId}
+          canManage={canManage}
+          manageHref={manageHref}
+          localeCode={localeCode}
+          totalItems={totalItems}
+          understoodItems={understoodItems}
+          openQuestions={openQuestions}
+          hasChecklistSection={hasChecklistSection}
+        />
       )}
 
       {/* Main Content Layout */}
@@ -676,7 +561,7 @@ export default function HandoverParticipantWorkspace({
         <div className="grid min-w-0 gap-5 lg:grid-cols-12">
           <div className="min-w-0 space-y-5 lg:col-span-8">
             {/* Primary Action Card: Unfinished Tasks & Handover Notes */}
-            <section className={departingCard}>
+            <section className={cardSurface}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
                   <span
@@ -742,7 +627,7 @@ export default function HandoverParticipantWorkspace({
               />
             )}
             {published && !canViewFollowUps && (
-              <section className={departingCard}>
+              <section className={cardSurface}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span
@@ -808,7 +693,7 @@ export default function HandoverParticipantWorkspace({
           {/* Right Sticky Context & Reference Rail (4 cols) */}
           <aside className="min-w-0 space-y-5 lg:sticky lg:top-20 lg:col-span-4 lg:self-start">
             {/* Unified Readiness Card (Zero duplicate KPIs) */}
-            <section className={departingCard}>
+            <section className={cardSurface}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
@@ -852,7 +737,6 @@ export default function HandoverParticipantWorkspace({
                 />
               </div>
 
-              {/* Clean 3-Row Checklist */}
               <ul className="mt-4 divide-y divide-gray-100 text-xs dark:divide-gray-800/80">
                 {totalTasks > 0 && (
                   <li className="flex items-center justify-between gap-2 py-2.5 first:pt-0">
@@ -949,67 +833,16 @@ export default function HandoverParticipantWorkspace({
           </aside>
         </div>
       ) : (
-        /* Successor B: Preserved 2-col layout with Sticky Cited AI Q&A */
+        /* Successor B: Natural step-by-step left column + sticky AI Q&A & Takeover Overview right column */
         <div
           className={
             showQaPanel
-              ? "grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-              : "min-w-0 space-y-4"
+              ? "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+              : "min-w-0 space-y-5"
           }
         >
-          <div className="min-w-0 space-y-4">
-            {/* Takeover Plan Tasks Card */}
-            <section className={surface}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className={heading}>{t("nextTasks")}</h2>
-                {tasks.length > 0 && (
-                  <span className="text-xs font-medium tabular-nums text-gray-500 dark:text-gray-400">
-                    {tasks.length}
-                  </span>
-                )}
-              </div>
-              {nextTasks.length ? (
-                <div className="mt-2">
-                  <TaskRows
-                    projectId={projectId}
-                    tasks={nextTasks}
-                    openNote={setNoteTask}
-                    onAskTaskPrompt={
-                      showQaPanel ? handleAskTaskPrompt : undefined
-                    }
-                    isSuccessor={isSuccessor}
-                    showTaskAiChips={showQaPanel}
-                    localeCode={localeCode}
-                  />
-                </div>
-              ) : (
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  {t("noNextTasks")}
-                </p>
-              )}
-              {tasks.length > nextTasks.length && (
-                <details className="mt-3 border-t border-gray-200 pt-3 dark:border-gray-800">
-                  <summary className="cursor-pointer text-sm font-medium text-gray-800 tabular-nums dark:text-gray-200">
-                    {t("allReceivedTasks", { count: tasks.length })}
-                  </summary>
-                  <div className="mt-2">
-                    <TaskRows
-                      projectId={projectId}
-                      tasks={tasks}
-                      openNote={setNoteTask}
-                      onAskTaskPrompt={
-                        showQaPanel ? handleAskTaskPrompt : undefined
-                      }
-                      isSuccessor={isSuccessor}
-                      showTaskAiChips={showQaPanel}
-                      localeCode={localeCode}
-                    />
-                  </div>
-                </details>
-              )}
-            </section>
-
-            {/* Successor B: Surfaced Knowledge Understanding Checklist */}
+          <div className="min-w-0 space-y-5">
+            {/* Step 1: Knowledge Understanding Checklist (Front & center for Successor B) */}
             {published && publishedRevision && (
               <HandoverKnowledgeChecklist
                 projectId={projectId}
@@ -1020,40 +853,138 @@ export default function HandoverParticipantWorkspace({
               />
             )}
 
-            {/* Successor B: Compact Confirm Receipt Bar */}
-            <section className={surface}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <h2 className={heading}>{t("receiptTitle")}</h2>
-                  <p
-                    role={view.packageAccepted ? "status" : undefined}
-                    className="text-sm text-gray-600 dark:text-gray-400"
+            {/* Step 2: Confirm Receipt Action Card */}
+            <section
+              id="handover-receipt-card"
+              className={`min-w-0 scroll-mt-24 rounded-2xl border p-4 shadow-theme-xs sm:p-5 ${
+                view.packageAccepted
+                  ? "border-success-200/90 bg-success-50/40 dark:border-success-500/30 dark:bg-success-500/10"
+                  : view.canQuickAccept
+                    ? "border-brand-200/90 bg-white dark:border-brand-500/30 dark:bg-gray-900"
+                    : "border-gray-200/90 bg-white dark:border-gray-800 dark:bg-gray-900"
+              }`}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                      view.packageAccepted
+                        ? "bg-success-100 text-success-700 dark:bg-success-500/20 dark:text-success-300"
+                        : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                    }`}
                   >
-                    {description}
-                  </p>
+                    {view.packageAccepted ? (
+                      <CheckCircleIcon className="size-4.5" />
+                    ) : (
+                      <ShieldCheckIcon className="size-4.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <h2 className={heading}>{t("receiptTitle")}</h2>
+                    <p
+                      role={view.packageAccepted ? "status" : undefined}
+                      className="text-xs leading-5 text-gray-600 dark:text-gray-400"
+                    >
+                      {description}
+                    </p>
+                  </div>
                 </div>
                 {view.canQuickAccept && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    isLoading={busy}
-                    onClick={onAccept}
-                  >
-                    {t("accept")}
-                  </Button>
+                  <div className="shrink-0 ps-12 sm:ps-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      isLoading={busy}
+                      onClick={onAccept}
+                    >
+                      {t("accept")}
+                    </Button>
+                  </div>
                 )}
               </div>
               {actionError && (
                 <p
                   role="alert"
-                  className="mt-2 text-sm break-words text-error-700 dark:text-error-300"
+                  className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs break-words text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
                 >
                   {actionError}
                 </p>
               )}
             </section>
 
-            {/* Clarification & Follow-ups Section (Compact, gated by FOLLOW_UP capability) */}
+            {/* Step 3: Incoming Priority Tasks (Decluttered with inline key & calm AI actions) */}
+            <section className={cardSurface}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                  >
+                    <ClipboardListIcon className="size-4.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className={heading}>{t("nextTasks")}</h2>
+                    <p className="mt-0.5 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                      {t("nextTasksSubtitle")}
+                    </p>
+                  </div>
+                </div>
+
+                {tasks.length > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                    {tasks.length}
+                  </span>
+                )}
+              </div>
+
+              {nextTasks.length ? (
+                <div className="mt-4 border-t border-gray-100 pt-2 dark:border-gray-800">
+                  <SuccessorTaskRows
+                    projectId={projectId}
+                    tasks={nextTasks}
+                    openNote={setNoteTask}
+                    onAskTaskPrompt={
+                      showQaPanel ? handleAskTaskPrompt : undefined
+                    }
+                    showTaskAiChips={showQaPanel}
+                    localeCode={localeCode}
+                  />
+                </div>
+              ) : (
+                <p className="mt-4 rounded-xl border border-dashed border-gray-200 px-4 py-4 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-400">
+                  {t("noNextTasks")}
+                </p>
+              )}
+
+              {tasks.length > nextTasks.length && (
+                <details className="group mt-3 border-t border-gray-100 pt-3 dark:border-gray-800">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-gray-700 tabular-nums transition-colors hover:text-gray-900 dark:text-gray-300 dark:hover:text-white [&::-webkit-details-marker]:hidden">
+                    <span>
+                      {t("allReceivedTasks", { count: tasks.length })}
+                    </span>
+                    <ChevronDownIcon
+                      className="size-4 text-gray-400 transition-transform duration-200 group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="mt-2">
+                    <SuccessorTaskRows
+                      projectId={projectId}
+                      tasks={tasks}
+                      openNote={setNoteTask}
+                      onAskTaskPrompt={
+                        showQaPanel ? handleAskTaskPrompt : undefined
+                      }
+                      showTaskAiChips={showQaPanel}
+                      localeCode={localeCode}
+                    />
+                  </div>
+                </details>
+              )}
+            </section>
+
+            {/* Clarifications & Follow-ups */}
             {published && canViewFollowUps && (
               <HandoverFollowUpsPanel
                 projectId={projectId}
@@ -1068,28 +999,54 @@ export default function HandoverParticipantWorkspace({
               />
             )}
 
-            {/* Handover Sources with Version & Drift Badges */}
+            {/* Handover Sources with Search, Kind Filter & Progressive Disclosure */}
             <HandoverSourcesCard
               projectId={projectId}
               sources={view.sources}
               driftedSourcesCount={driftedSourcesCount}
-              variant="default"
+              variant="rail"
             />
 
-            {/* Advanced / Full Published Content Accordion (Secondary) */}
+            {/* Styled Published Full Details & Evidence Disclosure */}
             {published && (
-              <details className={surface}>
-                <summary className="cursor-pointer text-sm font-semibold text-gray-800 dark:text-gray-200">
-                  {t("reviewOrClarify")}
+              <details className="group min-w-0 rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 transition-colors hover:bg-gray-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:p-5 dark:hover:bg-gray-800/30 [&::-webkit-details-marker]:hidden">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                    >
+                      <BookOpenIcon className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                        {t("reviewOrClarify")}
+                      </span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {t("reviewOrClarifySubtitle")}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge color="light" size="sm">
+                      {t("publishedSnapshotTag")}
+                    </Badge>
+                    <ChevronDownIcon
+                      className="size-4 text-gray-400 transition-transform duration-200 group-open:rotate-180 dark:text-gray-500"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </summary>
-                <div className="mt-3">{children}</div>
+                <div className="border-t border-gray-100 p-4 sm:p-5 dark:border-gray-800">
+                  {children}
+                </div>
               </details>
             )}
           </div>
 
-          {/* Right Column: Sticky Cited AI Assistant for Successor B */}
+          {/* Right Sticky Column: Cited AI Assistant + Compact Takeover Summary */}
           {showQaPanel && (
-            <div className="min-w-0 xl:sticky xl:top-20 xl:self-start">
+            <aside className="min-w-0 space-y-5 xl:sticky xl:top-20 xl:self-start">
               <HandoverQaPanel
                 projectId={projectId}
                 handover={handover}
@@ -1098,7 +1055,99 @@ export default function HandoverParticipantWorkspace({
                 queuedPrompt={queuedPrompt}
                 compact
               />
-            </div>
+
+              {/* Compact Takeover Overview Card (Replaces old duplicate header KPI strip) */}
+              <section className={cardSurface}>
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                  >
+                    <ShieldCheckIcon className="size-4" />
+                  </span>
+                  <h2 className={heading}>{t("successorSummaryTitle")}</h2>
+                </div>
+
+                <ul className="mt-3.5 divide-y divide-gray-100 text-xs dark:divide-gray-800/80">
+                  <li className="flex items-center justify-between gap-2 py-2.5 first:pt-0">
+                    <span className="inline-flex min-w-0 items-center gap-2 text-gray-700 dark:text-gray-300">
+                      <ClipboardListIcon
+                        className="size-4 shrink-0 text-gray-400 dark:text-gray-500"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        {t("successorSummaryTasks")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums text-gray-900 dark:text-white">
+                      {t("successorTasksCount", {
+                        count: String(tasks.length),
+                      })}
+                    </span>
+                  </li>
+
+                  <li className="flex items-center justify-between gap-2 py-2.5">
+                    <span className="inline-flex min-w-0 items-center gap-2 text-gray-700 dark:text-gray-300">
+                      {totalItems > 0 && understoodItems >= totalItems ? (
+                        <CheckCircleIcon
+                          className="size-4 shrink-0 text-success-600 dark:text-success-400"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <BookOpenIcon
+                          className="size-4 shrink-0 text-brand-600 dark:text-brand-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="truncate">
+                        {t("successorSummaryUnderstood")}
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${
+                        totalItems > 0 && understoodItems >= totalItems
+                          ? "text-success-700 dark:text-success-300"
+                          : "text-gray-900 dark:text-white"
+                      }`}
+                    >
+                      {understoodItems}/{totalItems}
+                    </span>
+                  </li>
+
+                  <li className="flex items-center justify-between gap-2 py-2.5 last:pb-0">
+                    <span className="inline-flex min-w-0 items-center gap-2 text-gray-700 dark:text-gray-300">
+                      {openQuestions === 0 ? (
+                        <CheckCircleIcon
+                          className="size-4 shrink-0 text-success-600 dark:text-success-400"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <AlertIcon
+                          className="size-4 shrink-0 text-warning-600 dark:text-warning-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="truncate">
+                        {t("successorSummaryQuestions")}
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${
+                        openQuestions === 0
+                          ? "text-success-700 dark:text-success-300"
+                          : "text-warning-700 dark:text-warning-300"
+                      }`}
+                    >
+                      {openQuestions === 0
+                        ? t("readinessQuestionsNone")
+                        : t("readinessQuestionsCount", {
+                            count: String(openQuestions),
+                          })}
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </aside>
           )}
         </div>
       )}

@@ -256,7 +256,7 @@ export default function HandoverQaPanel({
       <section
         className={
           compact
-            ? "rounded-xl border border-gray-200 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
+            ? "rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
             : "rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
         }
       >
@@ -375,13 +375,14 @@ export default function HandoverQaPanel({
               }
               className="w-full resize-none rounded-xl border border-gray-300 bg-gray-50/40 px-3.5 py-2.5 text-sm text-gray-900 transition-colors placeholder:text-gray-500 focus:border-brand-500 focus:bg-white focus:ring-3 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800/60 dark:text-white dark:placeholder:text-gray-400 dark:focus:border-brand-400 dark:focus:bg-gray-800"
             />
-            <div className="flex items-center justify-start">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="submit"
                 variant="primary"
                 size="sm"
                 disabled={!question.trim() || isSubmitting}
                 isLoading={isSubmitting}
+                className="disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-600 disabled:shadow-none dark:disabled:bg-gray-800 dark:disabled:text-gray-400"
               >
                 {isSubmitting
                   ? t("asking")
@@ -389,6 +390,11 @@ export default function HandoverQaPanel({
                     ? t("compactAskCta")
                     : t("askCta")}
               </Button>
+              {compact && (
+                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {t("compactEnterHint")}
+                </span>
+              )}
             </div>
           </div>
         </form>
