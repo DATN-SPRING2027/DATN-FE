@@ -425,6 +425,7 @@ export type WorkReport = WorkReportInput &
     file?: ArtifactFileMetadata;
     storageReference?: DocumentStorageReference;
     knowledgeSync?: DocumentKnowledgeStatus;
+    aiVerification?: import("./work-report-ai.api").WorkReportVerificationSummary;
     permissions: WorkNotePermissions;
   }>;
 
