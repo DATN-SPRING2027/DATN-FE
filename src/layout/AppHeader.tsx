@@ -289,7 +289,7 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
         description: tr(
           t,
           "searchItems.developerDocsDesc",
-          "Streamable HTTP MCP gateway, 28 tools, and IDE setup",
+          "Streamable HTTP CodeMode MCP gateway, 36 capabilities, and IDE setup",
         ),
         category: tr(t, "searchItems.categorySupport", "Support"),
         href: "/docs",
