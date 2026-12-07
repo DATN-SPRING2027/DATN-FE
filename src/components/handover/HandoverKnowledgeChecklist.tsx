@@ -5,7 +5,12 @@ import { useTranslations } from "next-intl";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { MarkdownDocumentView } from "@/components/work-notes/MarkdownArtifactStrip";
-import { AlertIcon, CheckCircleIcon, ChevronDownIcon } from "@/icons";
+import {
+  AlertIcon,
+  BookOpenIcon,
+  CheckCircleIcon,
+  ChevronDownIcon,
+} from "@/icons";
 import type {
   AvailableItemDto,
   HandoverCapability,
@@ -94,23 +99,46 @@ export default function HandoverKnowledgeChecklist({
   };
 
   return (
-    <section className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-          {t("checklistTitle")}
-        </h2>
-        <span className="text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-300">
-          {t("checklistProgress", {
-            done: String(understoodCount),
-            total: String(availableItems.length),
-            percent: String(percent),
-          })}
-        </span>
+    <section
+      id="handover-knowledge-checklist"
+      className="min-w-0 scroll-mt-24 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${
+              percent === 100
+                ? "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400"
+                : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+            }`}
+          >
+            <BookOpenIcon className="size-4.5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+              {t("checklistTitle")}
+            </h2>
+            <p className="mt-0.5 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              {t("checklistSubtitle")}
+            </p>
+          </div>
+        </div>
+
+        <Badge color={percent === 100 ? "success" : "primary"} size="sm">
+          <span className="tabular-nums">
+            {t("checklistProgress", {
+              done: String(understoodCount),
+              total: String(availableItems.length),
+              percent: String(percent),
+            })}
+          </span>
+        </Badge>
       </div>
 
       {/* Progress Bar */}
       <div
-        className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
+        className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
         role="progressbar"
         aria-valuenow={percent}
         aria-valuemin={0}
@@ -128,86 +156,115 @@ export default function HandoverKnowledgeChecklist({
       {localError && (
         <div
           role="alert"
-          className="mt-3 flex items-center gap-2 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+          className="mt-3 flex items-center gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
         >
-          <AlertIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <AlertIcon className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{localError}</span>
         </div>
       )}
 
-      <ul className="mt-3 divide-y divide-gray-200 dark:divide-gray-800">
+      <ul className="mt-4 divide-y divide-gray-100 border-t border-gray-100 dark:divide-gray-800/80 dark:border-gray-800">
         {availableItems.map((item) => {
           const isThisBusy = busyItemId === item.itemId;
           const isAnyBusy = busyItemId !== null;
           const isClarifying = clarifyItemId === item.itemId;
           const isExpanded = Boolean(expandedItems[item.itemId]);
+          const isUnderstood = item.acknowledgement === "UNDERSTOOD";
+          const needsClarify = item.acknowledgement === "NEEDS_CLARIFICATION";
+
+          const statusLabel = isUnderstood
+            ? t("checklistStatusUnderstood")
+            : needsClarify
+              ? t("checklistStatusClarify")
+              : t("checklistStatusPending");
 
           return (
-            <li key={item.itemId} className="py-3 first:pt-1 last:pb-0">
-              <div className="flex min-w-0 flex-wrap items-start justify-between gap-2.5">
-                <div className="min-w-0 flex-1 basis-52 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">
-                      {item.title}
-                    </span>
-                    <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
-                      v{item.contentVersion}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge
-                      color={
-                        item.acknowledgement === "UNDERSTOOD"
-                          ? "success"
-                          : item.acknowledgement === "NEEDS_CLARIFICATION"
-                            ? "error"
-                            : "light"
-                      }
-                      size="sm"
-                    >
-                      {tPub(`ackStatus_${item.acknowledgement}`)}
-                    </Badge>
-                    {item.sourceState === "CHANGED" && (
-                      <Badge color="warning" size="sm">
-                        {t("sourceDriftedBadge")}
-                      </Badge>
+            <li
+              key={item.itemId}
+              className="py-3.5 first:pt-3 last:pb-1"
+            >
+              <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                      isUnderstood
+                        ? "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400"
+                        : needsClarify
+                          ? "bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-400"
+                          : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                    }`}
+                  >
+                    {isUnderstood ? (
+                      <CheckCircleIcon className="size-4" />
+                    ) : needsClarify ? (
+                      <AlertIcon className="size-4" />
+                    ) : (
+                      <BookOpenIcon className="size-4" />
                     )}
-                    {item.body && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedItems((prev) => ({
-                            ...prev,
-                            [item.itemId]: !prev[item.itemId],
-                          }))
+                  </span>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="min-w-0 leading-snug">
+                      <span className="align-middle text-sm font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-white">
+                        {item.title}
+                      </span>
+                      <span className="ms-2 inline-flex align-middle rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                        v{item.contentVersion}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        color={
+                          isUnderstood
+                            ? "success"
+                            : needsClarify
+                              ? "error"
+                              : "light"
                         }
-                        aria-expanded={isExpanded}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300"
+                        size="sm"
                       >
-                        <span>
-                          {isExpanded ? t("hideContent") : t("viewContent")}
-                        </span>
-                        <ChevronDownIcon
-                          className={`size-3.5 transition-transform ${
-                            isExpanded ? "rotate-180" : ""
-                          }`}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    )}
+                        {statusLabel}
+                      </Badge>
+                      {item.sourceState === "CHANGED" && (
+                        <Badge color="warning" size="sm">
+                          {t("sourceDriftedBadge")}
+                        </Badge>
+                      )}
+                      {item.body && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedItems((prev) => ({
+                              ...prev,
+                              [item.itemId]: !prev[item.itemId],
+                            }))
+                          }
+                          aria-expanded={isExpanded}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-brand-50/70 px-2 py-0.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                        >
+                          <span>
+                            {isExpanded ? t("hideContent") : t("viewContent")}
+                          </span>
+                          <ChevronDownIcon
+                            className={`size-3.5 transition-transform duration-200 ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {canReceive && (
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 ps-11 sm:ps-0">
                     <Button
                       type="button"
                       size="sm"
-                      variant={
-                        item.acknowledgement === "UNDERSTOOD"
-                          ? "primary"
-                          : "outline"
-                      }
+                      variant={isUnderstood ? "primary" : "outline"}
                       isLoading={isThisBusy}
                       aria-busy={isThisBusy}
                       disabled={isAnyBusy}
@@ -233,9 +290,7 @@ export default function HandoverKnowledgeChecklist({
                         } else {
                           setClarifyItemId(item.itemId);
                           setClarifyText(
-                            item.acknowledgement === "NEEDS_CLARIFICATION"
-                              ? (item.acknowledgementNote ?? "")
-                              : "",
+                            needsClarify ? (item.acknowledgementNote ?? "") : "",
                           );
                         }
                       }}
@@ -246,13 +301,11 @@ export default function HandoverKnowledgeChecklist({
                 )}
               </div>
 
-              {item.acknowledgement === "NEEDS_CLARIFICATION" &&
-                item.acknowledgementNote &&
-                !isClarifying && (
-                  <p className="mt-2 rounded-lg border border-warning-200/80 bg-warning-50/70 px-3 py-1.5 text-xs text-warning-800 [overflow-wrap:anywhere] dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200">
-                    {item.acknowledgementNote}
-                  </p>
-                )}
+              {needsClarify && item.acknowledgementNote && !isClarifying && (
+                <p className="mt-2.5 ms-11 rounded-lg border border-warning-200/80 bg-warning-50/70 px-3 py-2 text-xs text-warning-800 [overflow-wrap:anywhere] dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200">
+                  {item.acknowledgementNote}
+                </p>
+              )}
 
               {isClarifying && canReceive && (
                 <form
@@ -264,7 +317,7 @@ export default function HandoverKnowledgeChecklist({
                       clarifyText,
                     );
                   }}
-                  className="mt-2.5 flex flex-wrap items-center gap-2"
+                  className="mt-3 ms-11 flex flex-wrap items-center gap-2"
                 >
                   <label
                     htmlFor={`clarify-${item.itemId}`}
@@ -278,7 +331,7 @@ export default function HandoverKnowledgeChecklist({
                     value={clarifyText}
                     onChange={(e) => setClarifyText(e.target.value)}
                     placeholder={t("clarifyInputPlaceholder")}
-                    className="min-w-0 flex-1 basis-52 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400"
+                    className="min-w-0 flex-1 basis-52 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400"
                   />
                   <Button
                     type="submit"
@@ -294,7 +347,7 @@ export default function HandoverKnowledgeChecklist({
               )}
 
               {isExpanded && item.body && (
-                <div className="mt-2.5 rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-800/40">
+                <div className="mt-3 ms-11 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3.5 text-xs dark:border-gray-800 dark:bg-gray-800/40">
                   <MarkdownDocumentView markdown={item.body} compact />
                 </div>
               )}

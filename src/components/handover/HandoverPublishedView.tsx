@@ -110,10 +110,15 @@ function AvailableItemCard({
   );
   const [excReason, setExcReason] = useState("");
 
+  const canViewEvidence =
+    capabilities.includes("RECEIVE") ||
+    capabilities.includes("REVIEW") ||
+    capabilities.includes("MANAGE");
+
   const evidenceQuery = useHandoverItemEvidenceQuery(
     projectId,
     handover.id,
-    showEvidenceList ? item.itemId : null,
+    canViewEvidence && showEvidenceList ? item.itemId : null,
   );
 
   const handleAcknowledge = async (

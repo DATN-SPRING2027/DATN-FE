@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AppSidebar, { SIDEBAR_NAV_WATCHDOG_MS } from "./AppSidebar";
+import {
+  HANDOVER_SECTION_CHANGE_EVENT,
+  dispatchHandoverNavSync,
+  type HandoverSectionChangeDetail,
+} from "@/components/handover/handover-section-nav";
 import { isPointInSafeTriangle } from "./SidebarFlyoutMenu";
 import { ApiError } from "@/lib/api-client";
 import { useClientStateStore } from "@/stores/client-state";
@@ -184,6 +189,16 @@ vi.mock("next-intl", () => ({
         "sidebar.items.workspace": "Workspace",
         "sidebar.items.projectWorkNotes": "Work Notes",
         "sidebar.items.projectHandover": "Handover",
+        "sidebar.handoverSections.toggleAria": "Toggle handover section menu",
+        "sidebar.handoverSections.groupAria": "Handover package sections",
+        "sidebar.handoverSections.overview": "Overview",
+        "sidebar.handoverSections.tasksSuccessor": "Tasks",
+        "sidebar.handoverSections.tasksDeparting": "Tasks to document",
+        "sidebar.handoverSections.notes": "Notes & Knowledge",
+        "sidebar.handoverSections.sourcesSuccessor": "Documents & Sources",
+        "sidebar.handoverSections.sourcesDeparting": "Sources & Snapshot",
+        "sidebar.handoverSections.qaSuccessor": "AI & Clarifications",
+        "sidebar.handoverSections.qaDeparting": "Questions",
         "sidebar.items.projectMeetings": "Meet",
         "sidebar.items.projectSettings": "Settings",
         "sidebar.items.chat": "Chat",
@@ -1060,6 +1075,91 @@ describe("AppSidebar navigation", () => {
     } finally {
       projectsData.data = prevData;
       projectsData.isLoading = prevLoading;
+    }
+  });
+
+  it("expands the Handover dropdown with role-tailored sub-sections when viewing a participant handover detail and dispatches section changes", () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const handoverId = "69e923c77859fd1c702d4d01";
+    routeState.pathname = `/projects/${projectId}/handover/${handoverId}`;
+
+    const received: HandoverSectionChangeDetail[] = [];
+    const onSectionChange = (event: Event) => {
+      received.push(
+        (event as CustomEvent<HandoverSectionChangeDetail>).detail,
+      );
+    };
+    window.addEventListener(HANDOVER_SECTION_CHANGE_EVENT, onSectionChange);
+
+    try {
+      render(<AppSidebar />);
+      act(() => {
+        dispatchHandoverNavSync({
+          projectId,
+          handoverId,
+          role: "SUCCESSOR",
+          activeSection: "overview",
+          published: true,
+          showQa: true,
+          counts: {
+            tasks: 3,
+            notes: 2,
+            pendingChecklist: 1,
+            missingNotes: 0,
+            sources: 13,
+            openQuestions: 0,
+          },
+        });
+      });
+
+      const submenu = screen.getByRole("group", {
+        name: "Handover package sections",
+      });
+      expect(
+        within(submenu).getByRole("button", { name: "Overview" }),
+      ).toHaveAttribute("aria-current", "page");
+      expect(
+        within(submenu).getByRole("button", { name: /Tasks\s*3/ }),
+      ).toBeInTheDocument();
+      expect(
+        within(submenu).getByRole("button", { name: /Notes & Knowledge\s*1/ }),
+      ).toBeInTheDocument();
+      expect(
+        within(submenu).getByRole("button", {
+          name: /Documents & Sources\s*13/,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(submenu).getByRole("button", { name: "AI & Clarifications" }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(submenu).getByRole("button", { name: /Notes & Knowledge/ }),
+      );
+      expect(received).toEqual([
+        { projectId, handoverId, section: "notes" },
+      ]);
+
+      // Toggle dropdown closed and open cleanly
+      const toggleBtn = screen.getByRole("button", {
+        name: "Toggle handover section menu",
+      });
+      fireEvent.click(toggleBtn);
+      expect(
+        screen.queryByRole("group", { name: "Handover package sections" }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(toggleBtn);
+      expect(
+        screen.getByRole("group", { name: "Handover package sections" }),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        dispatchHandoverNavSync(null);
+      });
+      window.removeEventListener(
+        HANDOVER_SECTION_CHANGE_EVENT,
+        onSectionChange,
+      );
     }
   });
 });
