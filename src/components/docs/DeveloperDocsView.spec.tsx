@@ -364,6 +364,12 @@ describe("DeveloperDocsView", () => {
     expect(
       document.getElementById("tool-schema-continuum_get_project"),
     ).toBeInTheDocument();
+    expect(
+      document.getElementById("tool-schema-continuum_get_project")?.textContent,
+    ).toContain('"execute_code"');
+    expect(
+      document.getElementById("tool-schema-continuum_get_project")?.textContent,
+    ).toContain('callTool(\\"continuum_get_project\\"');
 
     const forbiddenRoundedTokens = new Set([
       "rounded",

@@ -5,7 +5,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     metaTitle: "Developer & MCP Docs · Continuum",
     ui: {
       headerBadge: "Docs · MCP v1.0",
-      searchPlaceholder: "Search docs & 36 MCP tools (press / to focus)…",
+      searchPlaceholder: "Search docs & 36 MCP capabilities (press / to focus)…",
       searchAriaLabel: "Search developer documentation and MCP tools",
       clearSearchAria: "Clear documentation search",
       langGroupAria: "Documentation language",
@@ -78,8 +78,8 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       {
         id: "tools",
         number: "04",
-        shortTitle: "36-Tool Reference",
-        title: "36-Tool Reference Explorer",
+        shortTitle: "36-Capability Reference",
+        title: "36-Capability Reference Explorer",
       },
       {
         id: "resources-prompts",
@@ -92,11 +92,11 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       eyebrow: "MODEL CONTEXT PROTOCOL (MCP) · STREAMABLE HTTP",
       title: "Continuum System-Wide MCP Gateway",
       subtitle:
-        "One Streamable HTTP JSON-RPC 2.0 endpoint connecting project access, sprint tasks, evidence-backed work notes, 5-step knowledge handover (A → D → B), and cited SAG hybrid search directly inside your IDE.",
+        "One Streamable HTTP JSON-RPC 2.0 CodeMode gateway (search_tools + execute_code in isolated QuickJS-WASM) unlocking 36 Continuum capabilities across project access, sprint tasks, evidence-backed work notes, 5-step handovers, and cited SAG hybrid search.",
       protocolStatLabel: "Protocol",
       protocolStatValue: "2025-03-26",
-      toolsStatLabel: "System Tools",
-      toolsStatValue: "36 Tools",
+      toolsStatLabel: "CodeMode Gateway",
+      toolsStatValue: "2 Meta · 36 Caps",
       subsystemsStatLabel: "Subsystems",
       subsystemsStatValue: "6 Subsystems",
       authStatLabel: "Authentication",
@@ -179,10 +179,10 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           id: "stage-transport",
           step: "02",
-          title: "Streamable HTTP JSON-RPC 2.0",
+          title: "Streamable HTTP JSON-RPC 2.0 (CodeMode)",
           protocolTag: "POST /api/v1/mcp · /api/backend/mcp",
           summary:
-            "Stateless JSON-RPC 2.0 transport handles initialize, tools/list, tools/call, resources/read, and prompts/get with cache-control: no-store headers.",
+            "Stateless JSON-RPC 2.0 transport exposes search_tools + execute_code by default (alongside resources/read and prompts/get) with QuickJS-WASM sandboxing and cache-control: no-store headers.",
           invariants: [
             "GET /api/v1/mcp returns server discovery metadata (or 405 on passive SSE stream probes)",
             "One-way notifications (notifications/initialized) return 202 Accepted",
@@ -234,7 +234,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           step: "03",
           title: "Verify identity and project access",
-          body: "Ask your AI Agent to call continuum_get_context or continuum_list_projects to confirm your active organization roles and visible projects.",
+          body: "Ask your AI Agent to inspect tools with search_tools or run execute_code calling continuum_get_context / continuum_list_projects to confirm your active roles and visible projects.",
         },
       ],
       configuratorTitle: "7-client configuration generator",
@@ -266,12 +266,12 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
           body: "Continuum task and handover services enforce versioned ETags. MCP write handlers resolve current resource versions automatically and report conflicts clearly.",
         },
       ],
-      tiersTitle: "Capability scopes & tool counts",
+      tiersTitle: "Capability scopes & coverage",
       tiers: [
         {
           scope: "READ_ONLY",
           title: "Read Only",
-          badge: "READ_ONLY · 20 tools",
+          badge: "READ_ONLY · 20 capabilities",
           summary:
             "Read-only visibility across projects, tasks, sprints, work notes, full document contents, handovers, and cited SAG search.",
           capabilities: [
@@ -283,23 +283,23 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           scope: "READ_WRITE",
           title: "Read & Write",
-          badge: "READ_WRITE · 26 tools (+6 write tools)",
+          badge: "READ_WRITE · 26 capabilities (+6 write capabilities)",
           summary:
             "Day-to-day engineering work: create, update, and transition tasks, log work notes, save report drafts, and mark notifications read.",
           capabilities: [
-            "All 20 tools in READ_ONLY",
-            "Create, update, transition, and comment on project tasks (+4 tools)",
-            "Create structured work notes, save report drafts (submit: false), and mark notifications read (+2 tools)",
+            "All 20 capabilities in READ_ONLY",
+            "Create, update, transition, and comment on project tasks (+4 capabilities)",
+            "Create structured work notes, save report drafts (submit: false), and mark notifications read (+2 capabilities)",
           ],
         },
         {
           scope: "FULL_OPERATIONS",
           title: "Full Operations",
-          badge: "FULL_OPERATIONS · All 36 tools (+10 full-ops tools)",
+          badge: "FULL_OPERATIONS · All 36 capabilities (+10 full-ops capabilities)",
           summary:
             "Complete workflow operations: project/member administration, binary document upload & approval, work-note/report review, 5-step handovers, and team chat.",
           capabilities: [
-            "All 26 tools in READ_WRITE",
+            "All 26 capabilities in READ_WRITE",
             "Create/update projects, manage members/leaders, upload document files, review/approve docs/notes/reports, and sync SAG",
             "Create, bundle, and act on 5-step handovers + send team chat messages",
           ],
@@ -308,7 +308,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     toolsExplorer: {
       subtitle:
-        "Filter all 36 Continuum MCP tools by subsystem, minimum capability scope, or keyword, and inspect input parameters and JSON-RPC 2.0 payloads.",
+        "Browse all 36 underlying Continuum capabilities invoked inside execute_code via await callTool(name, args) or discovered live via search_tools; filter by subsystem, minimum scope, or keyword.",
       domainLabels: {
         "iam-projects": "IAM & Projects",
         "tasks-sprints": "Tasks & Sprints",
@@ -464,7 +464,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     metaTitle: "Tài liệu nhà phát triển & MCP · Continuum",
     ui: {
       headerBadge: "Docs · MCP v1.0",
-      searchPlaceholder: "Tìm tài liệu & 36 công cụ MCP (nhấn / để tìm)…",
+      searchPlaceholder: "Tìm tài liệu & 36 năng lực MCP (nhấn / để tìm)…",
       searchAriaLabel: "Tìm kiếm tài liệu nhà phát triển và công cụ MCP",
       clearSearchAria: "Xóa từ khóa tìm kiếm",
       langGroupAria: "Ngôn ngữ tài liệu",
@@ -537,8 +537,8 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       {
         id: "tools",
         number: "04",
-        shortTitle: "Tra cứu 36 công cụ",
-        title: "Danh mục chi tiết 36 công cụ MCP",
+        shortTitle: "Tra cứu 36 năng lực",
+        title: "Danh mục chi tiết 36 năng lực MCP",
       },
       {
         id: "resources-prompts",
@@ -551,11 +551,11 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       eyebrow: "MODEL CONTEXT PROTOCOL (MCP) · STREAMABLE HTTP",
       title: "Cổng tích hợp Continuum MCP",
       subtitle:
-        "Một điểm cuối JSON-RPC 2.0 chuẩn Streamable HTTP kết nối phân quyền dự án, công việc sprint, ghi chú kỹ thuật có dẫn chứng, bàn giao tri thức 5 bước (A → D → B) và tìm kiếm lai SAG ngay trong IDE của bạn.",
+        "Một điểm cuối JSON-RPC 2.0 chuẩn Streamable HTTP theo kiến trúc CodeMode (search_tools + execute_code trong sandbox QuickJS-WASM), mở khóa 36 năng lực Continuum từ phân quyền dự án, công việc sprint, ghi chú kỹ thuật, bàn giao 5 bước (A → D → B) đến tìm kiếm lai SAG ngay trong IDE.",
       protocolStatLabel: "Phiên bản giao thức",
       protocolStatValue: "2025-03-26",
-      toolsStatLabel: "Công cụ hệ thống",
-      toolsStatValue: "36 công cụ",
+      toolsStatLabel: "Cổng CodeMode",
+      toolsStatValue: "2 Meta · 36 năng lực",
       subsystemsStatLabel: "Phân hệ kết nối",
       subsystemsStatValue: "6 phân hệ",
       authStatLabel: "Cơ chế xác thực",
@@ -638,10 +638,10 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           id: "stage-transport",
           step: "02",
-          title: "Giao vận Streamable HTTP JSON-RPC 2.0",
+          title: "Giao vận Streamable HTTP JSON-RPC 2.0 (CodeMode)",
           protocolTag: "POST /api/v1/mcp · /api/backend/mcp",
           summary:
-            "Tầng giao vận JSON-RPC 2.0 phi trạng thái xử lý initialize, tools/list, tools/call, resources/read và prompts/get kèm chính sách cache-control: no-store.",
+            "Tầng giao vận JSON-RPC 2.0 phi trạng thái mặc định cung cấp search_tools + execute_code trong sandbox QuickJS-WASM (cùng resources/read và prompts/get) kèm chính sách cache-control: no-store.",
           invariants: [
             "GET /api/v1/mcp trả về thông tin máy chủ (hoặc 405 với yêu cầu mở luồng SSE thụ động)",
             "Thông báo một chiều (notifications/initialized) trả về chuẩn 202 Accepted",
@@ -693,7 +693,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           step: "03",
           title: "Kiểm tra kết nối & quyền truy cập",
-          body: "Nhờ trợ lý AI gọi continuum_get_context hoặc continuum_list_projects để xác nhận vai trò hiện tại và danh sách dự án được phép truy cập.",
+          body: "Nhờ trợ lý AI dùng search_tools hoặc chạy execute_code gọi continuum_get_context / continuum_list_projects để xác nhận vai trò hiện tại và danh sách dự án được phép truy cập.",
         },
       ],
       configuratorTitle: "Tạo cấu hình cho 7 máy khách MCP",
@@ -725,12 +725,12 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
           body: "Các dịch vụ công việc và bàn giao của Continuum bắt buộc đối chiếu phiên bản ETag khi cập nhật. Trình xử lý MCP tự động nạp phiên bản mới nhất và báo lỗi rõ ràng nếu xảy ra xung đột.",
         },
       ],
-      tiersTitle: "3 tầng quyền truy cập & số lượng công cụ",
+      tiersTitle: "3 tầng quyền truy cập & phạm vi năng lực",
       tiers: [
         {
           scope: "READ_ONLY",
           title: "Chỉ đọc (Read Only)",
-          badge: "READ_ONLY · 20 công cụ",
+          badge: "READ_ONLY · 20 năng lực",
           summary:
             "Tra cứu ngữ cảnh dự án, công việc, sprint, ghi chú, toàn văn tài liệu, bàn giao và tìm kiếm SAG mà không thay đổi dữ liệu.",
           capabilities: [
@@ -742,23 +742,23 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           scope: "READ_WRITE",
           title: "Đọc & ghi công việc",
-          badge: "READ_WRITE · 26 công cụ (+6 công cụ ghi)",
+          badge: "READ_WRITE · 26 năng lực (+6 năng lực ghi)",
           summary:
             "Phục vụ công việc kỹ thuật hằng ngày: tạo, cập nhật, chuyển trạng thái công việc, lưu ghi chú kỹ thuật, lưu nháp báo cáo và đánh dấu thông báo.",
           capabilities: [
-            "Bao gồm toàn bộ 20 công cụ của tầng READ_ONLY",
-            "Tạo mới, cập nhật, chuyển trạng thái và bình luận trên công việc dự án (+4 công cụ)",
-            "Tạo ghi chú kỹ thuật, lưu nháp báo cáo (submit: false) và đánh dấu đã đọc thông báo (+2 công cụ)",
+            "Bao gồm toàn bộ 20 năng lực của tầng READ_ONLY",
+            "Tạo mới, cập nhật, chuyển trạng thái và bình luận trên công việc dự án (+4 năng lực)",
+            "Tạo ghi chú kỹ thuật, lưu nháp báo cáo (submit: false) và đánh dấu đã đọc thông báo (+2 năng lực)",
           ],
         },
         {
           scope: "FULL_OPERATIONS",
           title: "Toàn quyền vận hành",
-          badge: "FULL_OPERATIONS · Đủ 36 công cụ (+10 công cụ vận hành)",
+          badge: "FULL_OPERATIONS · Đủ 36 năng lực (+10 năng lực vận hành)",
           summary:
             "Mở khóa trọn bộ thao tác: tạo/sửa dự án, quản trị thành viên, tải tệp đính kèm, phê duyệt tài liệu/ghi chú/báo cáo, đồng bộ SAG, bàn giao 5 bước và gửi chat.",
           capabilities: [
-            "Bao gồm toàn bộ 26 công cụ của tầng READ_WRITE",
+            "Bao gồm toàn bộ 26 năng lực của tầng READ_WRITE",
             "Tạo/sửa dự án, thêm/gỡ thành viên & trưởng nhóm, tải tệp lên tài liệu, duyệt & đồng bộ SAG",
             "Tạo, đóng gói và thực hiện bàn giao tri thức 5 bước + gửi tin nhắn vào phòng chat",
           ],
@@ -767,7 +767,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     toolsExplorer: {
       subtitle:
-        "Lọc 36 công cụ Continuum MCP theo phân hệ, tầng quyền tối thiểu hoặc từ khóa; mở từng công cụ để xem tham số đầu vào và mẫu JSON-RPC 2.0.",
+        "Tra cứu toàn bộ 36 năng lực Continuum được gọi bên trong execute_code qua await callTool(name, args) hoặc khám phá trực tiếp bằng search_tools; lọc theo phân hệ, tầng quyền tối thiểu hoặc từ khóa.",
       domainLabels: {
         "iam-projects": "IAM & dự án",
         "tasks-sprints": "Công việc & sprint",
@@ -785,7 +785,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     resourcesAndPrompts: {
       subtitle:
-        "Bên cạnh 36 công cụ, Continuum cung cấp MCP Resources để nạp nhanh ngữ cảnh dự án và bộ Prompts dựng sẵn cho các tác vụ kỹ thuật lặp lại.",
+        "Bên cạnh 36 năng lực gọi qua CodeMode, Continuum cung cấp MCP Resources để nạp nhanh ngữ cảnh dự án và bộ Prompts dựng sẵn cho các tác vụ kỹ thuật lặp lại.",
       resourcesHeading: "MCP Resources & mẫu URI",
       resources: [
         {
