@@ -71,11 +71,17 @@ export default function AdminLayoutShell({
     enabled: !hasPlatformContextHint,
   });
   const [isRetrying, setIsRetrying] = useState(false);
-  const unauthorized =
-    currentUser.error instanceof ApiError && currentUser.error.status === 401;
   const sessionRecoveryFailed =
     currentUser.error instanceof ApiError &&
     currentUser.error.sessionRecoveryFailed;
+  const sessionRecoveryMissingCsrf =
+    sessionRecoveryFailed &&
+    currentUser.error instanceof ApiError &&
+    currentUser.error.status === 403 &&
+    currentUser.error.code === "AUTH_CSRF_INVALID";
+  const unauthorized =
+    currentUser.error instanceof ApiError &&
+    (currentUser.error.status === 401 || sessionRecoveryMissingCsrf);
   const invalidSession =
     currentUser.error instanceof ApiError &&
     ([401, 403, 404].includes(currentUser.error.status) ||

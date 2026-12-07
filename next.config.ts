@@ -20,6 +20,8 @@ const svgrOptions = {
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Prevent `next dev` from overwriting the repository's tracked AGENTS.md on boot.
+  agentRules: false,
   logging: {
     incomingRequests: {
       ignore: [
@@ -43,6 +45,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["motion", "gsap", "@tanstack/react-query"],
+    // Disable persistent Turbopack dev cache to avoid stale-graph HMR reload loops
+    // on Windows after branch switches, git pulls, or production builds.
+    turbopackFileSystemCacheForDev: false,
   },
   images: {
     formats: ["image/avif", "image/webp"],
