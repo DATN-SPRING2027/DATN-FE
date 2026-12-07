@@ -17,6 +17,7 @@ export type WorkReportVerificationStatus =
   | "PENDING"
   | "COMPLETED"
   | "BLOCKED_SENSITIVE_DATA"
+  | "EVIDENCE_UNAVAILABLE"
   | "FAILED";
 
 export type WorkReportOverallVerdict =
@@ -362,14 +363,34 @@ export function useRefreshWorkReportPeriodPulseMutation(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      workReportAiApi.refreshPeriodPulse(projectId, {
-        periodStart,
-        language,
-      }),
-    onSuccess: (data) => {
+    mutationFn: (
+      override?: Readonly<{
+        periodStart?: string;
+        language?: WorkReportAiLanguage;
+      }>,
+    ) => {
+      const targetPeriodStart =
+        override && "periodStart" in override
+          ? override.periodStart
+          : periodStart;
+      const targetLanguage = override?.language ?? language;
+      return workReportAiApi.refreshPeriodPulse(projectId, {
+        periodStart: targetPeriodStart,
+        language: targetLanguage,
+      });
+    },
+    onSuccess: (data, variables) => {
+      const targetPeriodStart =
+        variables && "periodStart" in variables
+          ? variables.periodStart
+          : periodStart;
+      const targetLanguage = variables?.language ?? language;
       queryClient.setQueryData(
-        workReportAiKeys.periodPulse(projectId, periodStart, language),
+        workReportAiKeys.periodPulse(
+          projectId,
+          targetPeriodStart,
+          targetLanguage,
+        ),
         data,
       );
     },

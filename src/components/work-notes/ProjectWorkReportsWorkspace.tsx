@@ -89,7 +89,9 @@ import {
 import WorkReportAutoDraftPanel from "./work-report-ai/WorkReportAutoDraftPanel";
 import WorkReportDriftBadge from "./work-report-ai/WorkReportDriftBadge";
 import WorkReportDriftPanel from "./work-report-ai/WorkReportDriftPanel";
-import WorkReportPeriodPulseDrawer from "./work-report-ai/WorkReportPeriodPulseDrawer";
+import WorkReportPeriodPulseDrawer, {
+  type LeaderDraftSeedPayload,
+} from "./work-report-ai/WorkReportPeriodPulseDrawer";
 
 const FIELD_CLASS =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:placeholder:text-gray-500";
@@ -1385,7 +1387,8 @@ export default function ProjectWorkReportsWorkspace({
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
   const [isPeriodPulseOpen, setIsPeriodPulseOpen] = useState(false);
   const [pendingLeaderSeed, setPendingLeaderSeed] =
-    useState<WorkReportInput | null>(null);
+    useState<LeaderDraftSeedPayload | null>(null);
+  const [leaderSeedNotice, setLeaderSeedNotice] = useState<string | null>(null);
   const tai = useTranslations("workNotes.reports.ai");
   const splitRoster = useResizableSplitWidth({
     storageKey: "continuum:work-reports:roster-width",
@@ -1505,27 +1508,62 @@ export default function ProjectWorkReportsWorkspace({
     [activePeriodReports],
   );
 
-  // When Team Leader seeds a Leader draft from Period Pulse, wait for LEADER reports to load then pre-fill & open editor.
+  // When Team Leader seeds a Leader draft from Period Pulse, wait for LEADER reports to load,
+  // match the editable Leader report of the EXACT same period, and show a clear notice if none exists.
   useEffect(() => {
     if (!pendingLeaderSeed || activeScope !== "LEADER") return;
-    const target =
-      editableCurrentReport ??
-      allScopeReports.find((r) => r.permissions.canEdit);
-    if (!target) return;
+    if (!reportsQuery.isSuccess || reportsQuery.isFetching) return;
+
+    const seedStartMs = Date.parse(pendingLeaderSeed.periodStart);
+    const seedStartDay = pendingLeaderSeed.periodStart.slice(0, 10);
+    const target = allScopeReports.find((report) => {
+      if (!report.permissions.canEdit) return false;
+      const reportStartMs = Date.parse(report.periodStart);
+      if (
+        Number.isFinite(seedStartMs) &&
+        Number.isFinite(reportStartMs) &&
+        reportStartMs === seedStartMs
+      ) {
+        return true;
+      }
+      return report.periodStart.slice(0, 10) === seedStartDay;
+    });
+
+    if (!target) {
+      const periodRange = `${pendingLeaderSeed.periodStart.slice(0, 10)} → ${pendingLeaderSeed.periodEnd.slice(0, 10)}`;
+      setLeaderSeedNotice(
+        tai("leaderSeedNoMatchingDraft", { period: periodRange }),
+      );
+      setPendingLeaderSeed(null);
+      return;
+    }
+
     const versionKey = `${target.id}-${target.updatedAt}`;
+    setLeaderSeedNotice(null);
+    setPeriodFilter(target.periodStart);
     setReportDraftOverrides((prev) => ({
       ...prev,
       [target.id]: {
         versionKey,
         seq: (prev[target.id]?.seq ?? 0) + 1,
-        input: pendingLeaderSeed,
+        input: {
+          title: pendingLeaderSeed.title,
+          content: pendingLeaderSeed.content,
+        },
       },
     }));
     setSelectedReportId(target.id);
     setEditingReportId(target.id);
     setMobileDetailOpen(true);
     setPendingLeaderSeed(null);
-  }, [pendingLeaderSeed, activeScope, editableCurrentReport, allScopeReports]);
+  }, [
+    pendingLeaderSeed,
+    activeScope,
+    reportsQuery.isSuccess,
+    reportsQuery.isFetching,
+    allScopeReports,
+    tai,
+  ]);
 
   const isReviewerOnlyScope =
     actorRole === "MANAGER" ||
@@ -2570,6 +2608,23 @@ export default function ProjectWorkReportsWorkspace({
                 </div>
               </div>
 
+              {leaderSeedNotice && (
+                <div
+                  role="alert"
+                  data-testid="work-report-leader-seed-notice"
+                  className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 sm:px-5 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                >
+                  <span>{leaderSeedNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLeaderSeedNotice(null)}
+                    className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                  >
+                    {tai("dismiss")}
+                  </button>
+                </div>
+              )}
+
               {/* 2-PANE VIEWPORT-BOUNDED BODY: LEFT ROSTER + RIGHT EDITORIAL SHEET */}
               {allScopeReports.length === 0 ? (
                 <div className="px-6 py-16 text-center">
@@ -2843,6 +2898,7 @@ export default function ProjectWorkReportsWorkspace({
         }
         actorRole={actorRole}
         onSeedLeaderDraft={(seed) => {
+          setLeaderSeedNotice(null);
           setPendingLeaderSeed(seed);
           setActiveScope("LEADER");
           setPeriodFilter("DEFAULT");

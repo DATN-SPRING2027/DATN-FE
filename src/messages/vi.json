@@ -4141,6 +4141,12 @@
         "collapseDetails": "Thu gọn chi tiết kiểm chứng",
         "sensitiveDataBlockedNotice": "Nội dung chứa dữ liệu bí mật mức chặn nên không gửi tới AI bên ngoài. Hãy kiểm tra và loại bỏ dữ liệu nhạy cảm.",
         "verificationFailed": "Không thể hoàn tất kiểm chứng AI. Hãy thử lại.",
+        "statusFailed": "Kiểm chứng thất bại",
+        "statusEvidenceUnavailable": "Thiếu dữ liệu Task",
+        "evidenceUnavailableNotice": "Không thể lấy dữ liệu Task để đối chiếu báo cáo lúc này. Kết quả chưa được xác thực.",
+        "retryVerification": "Thử kiểm chứng lại",
+        "verificationFailedBadge": "Kiểm chứng bằng chứng AI thất bại",
+        "evidenceUnavailableBadge": "Không khả dụng dữ liệu Task để kiểm chứng",
         "shortVerified": "khớp",
         "shortConflict": "lệch trạng thái",
         "shortHiddenBlocker": "nghẽn bị sót",
@@ -4164,6 +4170,8 @@
         "periodPulseCta": "Tổng hợp kỳ",
         "periodPulseTitle": "Tổng hợp toàn kỳ (Period Pulse)",
         "refreshPulse": "Cập nhật",
+        "refreshPulseError": "Không thể làm mới tổng hợp kỳ. Dữ liệu đang hiển thị chưa được cập nhật.",
+        "retry": "Thử lại",
         "periodPulseError": "Không thể tải bản tổng hợp kỳ lúc này.",
         "coverageSubmitted": "Đã nộp báo cáo",
         "coverageBlockerClusters": "Cụm điểm nghẽn",
@@ -4174,7 +4182,8 @@
         "driftHighlightsTitle": "Báo cáo có dấu hiệu lệch pha",
         "periodSummaryHeading": "Tóm tắt điều hành toàn kỳ",
         "leaderSeedHint": "Chuyển sang tab báo cáo Leader và điền sẵn sườn nháp tổng hợp.",
-        "seedLeaderDraftCta": "Dùng làm sườn báo cáo Leader"
+        "seedLeaderDraftCta": "Dùng làm sườn báo cáo Leader",
+        "leaderSeedNoMatchingDraft": "Chưa có bản nháp báo cáo Leader có thể chỉnh sửa cho kỳ {period}. Không thể tự động nạp sườn để tránh ghi đè sang kỳ khác."
       }
     },
     "projectCode": "Dự án {code}",

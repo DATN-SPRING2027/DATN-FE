@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   AlertTriangle,
@@ -20,14 +21,30 @@ import {
   type WorkReportAiLanguage,
 } from "@/lib/queries/work-notes/work-report-ai.api";
 
+export interface LeaderDraftSeedPayload {
+  title: string;
+  content: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
 export interface WorkReportPeriodPulseDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
   periodStart?: string;
   actorRole?: "MANAGER" | "LEADER" | "MEMBER";
-  onSeedLeaderDraft?: (seed: { title: string; content: string }) => void;
+  onSeedLeaderDraft?: (seed: LeaderDraftSeedPayload) => void;
 }
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
 
 export default function WorkReportPeriodPulseDrawer({
   isOpen,
@@ -41,6 +58,10 @@ export default function WorkReportPeriodPulseDrawer({
   const locale = useLocale();
   const language: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
 
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+
   const pulseQuery = useWorkReportPeriodPulseQuery(
     projectId,
     periodStart,
@@ -52,24 +73,89 @@ export default function WorkReportPeriodPulseDrawer({
     periodStart,
     language,
   );
+  const resetRefreshMutation = refreshMutation.reset;
 
+  // Reset refresh error/pending state whenever scope, period, language, or open state changes
+  // so stale mutation errors never bleed across periods.
+  useEffect(() => {
+    resetRefreshMutation();
+  }, [projectId, periodStart, language, isOpen, resetRefreshMutation]);
+
+  // Focus management, keyboard Tab trap inside the drawer, Escape dismissal, and body scroll lock.
   useEffect(() => {
     if (!isOpen) return;
+
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusTarget = closeButtonRef.current ?? drawerRef.current;
+    focusTarget?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const container = drawerRef.current;
+      if (!container) return;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.tabIndex !== -1 && !el.hasAttribute("disabled"));
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        container.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!active || active === first || !container.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !container.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      const prev = previouslyFocusedRef.current;
+      previouslyFocusedRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
-  const pulse = refreshMutation.data ?? pulseQuery.data ?? null;
+  // Always render strictly from the active period's query cache (refresh writes into this key).
+  const pulse = pulseQuery.data ?? null;
   const isBusy = pulseQuery.isPending || refreshMutation.isPending;
 
-  return (
+  const handleRefresh = () => {
+    refreshMutation.mutate({ periodStart, language });
+  };
+
+  const drawerContent = (
     <div
-      className="fixed inset-0 z-9999 flex justify-end bg-gray-950/35 backdrop-blur-[1px]"
+      className="fixed inset-0 z-9999 flex h-dvh max-h-dvh justify-end overflow-hidden bg-gray-950/35 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-label={t("periodPulseTitle")}
@@ -77,11 +163,16 @@ export default function WorkReportPeriodPulseDrawer({
     >
       <button
         type="button"
-        aria-label={t("dismiss")}
+        tabIndex={-1}
+        aria-hidden="true"
         onClick={onClose}
         className="flex-1 cursor-default"
       />
-      <aside className="flex h-full w-full max-w-lg flex-col border-s border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+      <aside
+        ref={drawerRef}
+        tabIndex={-1}
+        className="flex h-full max-h-dvh w-full max-w-lg flex-col overflow-hidden border-s border-gray-200 bg-white shadow-theme-xl outline-none dark:border-gray-800 dark:bg-gray-900"
+      >
         {/* Drawer Header */}
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-5 py-3.5 dark:border-gray-800">
           <div className="flex items-center gap-2">
@@ -105,7 +196,7 @@ export default function WorkReportPeriodPulseDrawer({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => void refreshMutation.mutateAsync()}
+              onClick={handleRefresh}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
             >
               <RefreshCw
@@ -115,6 +206,7 @@ export default function WorkReportPeriodPulseDrawer({
               <span>{t("refreshPulse")}</span>
             </button>
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={onClose}
               aria-label={t("dismiss")}
@@ -125,8 +217,35 @@ export default function WorkReportPeriodPulseDrawer({
           </div>
         </header>
 
-        {/* Scrollable Body */}
+        {/* Scrollable Body (constrained so footer remains visible in viewport) */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {refreshMutation.isError && (
+            <div
+              role="alert"
+              data-testid="work-report-period-pulse-refresh-error"
+              className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+            >
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="font-medium">{t("refreshPulseError")}</p>
+                {refreshMutation.error instanceof Error &&
+                  refreshMutation.error.message && (
+                    <p className="text-[11px] opacity-90">
+                      {refreshMutation.error.message}
+                    </p>
+                  )}
+              </div>
+              <button
+                type="button"
+                disabled={refreshMutation.isPending}
+                onClick={handleRefresh}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-rose-200 bg-white px-2 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/30 dark:bg-gray-900 dark:text-rose-300 dark:hover:bg-rose-500/15"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>{t("retry")}</span>
+              </button>
+            </div>
+          )}
+
           {pulseQuery.isPending && !pulse ? (
             <div className="space-y-3" role="status">
               <div className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
@@ -136,11 +255,21 @@ export default function WorkReportPeriodPulseDrawer({
           ) : pulseQuery.isError && !pulse ? (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
             >
-              {pulseQuery.error instanceof Error
-                ? pulseQuery.error.message
-                : t("periodPulseError")}
+              <span>
+                {pulseQuery.error instanceof Error
+                  ? pulseQuery.error.message
+                  : t("periodPulseError")}
+              </span>
+              <button
+                type="button"
+                onClick={() => void pulseQuery.refetch()}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-rose-200 bg-white px-2 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-500/30 dark:bg-gray-900 dark:text-rose-300"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>{t("retry")}</span>
+              </button>
             </div>
           ) : pulse ? (
             <>
@@ -319,6 +448,8 @@ export default function WorkReportPeriodPulseDrawer({
                 onSeedLeaderDraft({
                   title: pulse.leaderDraftSeed.title,
                   content: pulse.leaderDraftSeed.contentMarkdown,
+                  periodStart: pulse.periodStart,
+                  periodEnd: pulse.periodEnd,
                 });
                 onClose();
               }}
@@ -331,4 +462,6 @@ export default function WorkReportPeriodPulseDrawer({
       </aside>
     </div>
   );
+
+  return createPortal(drawerContent, document.body);
 }

@@ -4141,6 +4141,12 @@
         "collapseDetails": "Collapse verification details",
         "sensitiveDataBlockedNotice": "Sensitive secret data was detected and blocked from external AI calls. Remove secrets before retrying.",
         "verificationFailed": "Could not complete AI verification. Please try again.",
+        "statusFailed": "Verification Failed",
+        "statusEvidenceUnavailable": "Evidence Unavailable",
+        "evidenceUnavailableNotice": "Task evidence could not be retrieved right now. This report has not been verified.",
+        "retryVerification": "Retry verification",
+        "verificationFailedBadge": "AI evidence verification failed",
+        "evidenceUnavailableBadge": "Task evidence unavailable for verification",
         "shortVerified": "verified",
         "shortConflict": "status conflict",
         "shortHiddenBlocker": "hidden blocker",
@@ -4164,6 +4170,8 @@
         "periodPulseCta": "Period Pulse",
         "periodPulseTitle": "Period Pulse Summary",
         "refreshPulse": "Refresh",
+        "refreshPulseError": "Could not refresh Period Pulse. The currently displayed data has not been updated.",
+        "retry": "Retry",
         "periodPulseError": "Could not load Period Pulse right now.",
         "coverageSubmitted": "Submitted",
         "coverageBlockerClusters": "Blocker Clusters",
@@ -4174,7 +4182,8 @@
         "driftHighlightsTitle": "Reports with Drift Alerts",
         "periodSummaryHeading": "Executive Period Summary",
         "leaderSeedHint": "Switch to Leader report scope and pre-fill the synthesized draft.",
-        "seedLeaderDraftCta": "Seed Leader Draft"
+        "seedLeaderDraftCta": "Seed Leader Draft",
+        "leaderSeedNoMatchingDraft": "No editable Leader draft was found for period {period}. The seed was not applied to avoid overwriting a different period."
       }
     },
     "projectCode": "Project {code}",

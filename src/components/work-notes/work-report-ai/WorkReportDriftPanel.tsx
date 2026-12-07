@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  XCircle,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/utils";
@@ -71,6 +72,7 @@ export default function WorkReportDriftPanel({
   const effectiveStatus = record?.status ?? summary?.status ?? null;
   const effectiveVerdict =
     record?.overallVerdict ?? summary?.overallVerdict ?? null;
+  const effectiveErrorCode = record?.errorCode ?? summary?.errorCode ?? null;
   const counts = record?.counts ?? summary?.counts ?? null;
 
   const isVerifiableStatus =
@@ -82,18 +84,28 @@ export default function WorkReportDriftPanel({
     return null;
   }
 
+  const isFailedStatus =
+    effectiveStatus === "FAILED" || runMutation.isError || query.isError;
+  const isEvidenceUnavailable = effectiveStatus === "EVIDENCE_UNAVAILABLE";
+  const isPending = effectiveStatus === "PENDING" || runMutation.isPending;
   const hasIssues =
     (counts?.statusConflict ?? 0) > 0 || (counts?.hiddenBlocker ?? 0) > 0;
   const isExpanded = expandedOverride ?? hasIssues;
 
-  const handleRunVerify = async () => {
+  const handleRunVerify = () => {
     setUserRequestedLoad(true);
     setExpandedOverride(true);
-    await runMutation.mutateAsync();
+    runMutation.mutate();
   };
 
-  // Minimal on-demand strip when no verification record exists yet
-  if (!effectiveStatus && !query.isFetching && !runMutation.isPending) {
+  // Minimal on-demand strip ONLY when no verification record exists AND no failure occurred.
+  if (
+    !effectiveStatus &&
+    !query.isFetching &&
+    !runMutation.isPending &&
+    !runMutation.isError &&
+    !query.isError
+  ) {
     return (
       <div
         data-testid="work-report-drift-empty-strip"
@@ -105,7 +117,7 @@ export default function WorkReportDriftPanel({
         </div>
         <button
           type="button"
-          onClick={() => void handleRunVerify()}
+          onClick={handleRunVerify}
           className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-800 transition-colors hover:border-brand-300 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
         >
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -123,27 +135,51 @@ export default function WorkReportDriftPanel({
   );
   const hiddenBlockers = record?.hiddenBlockers ?? [];
 
+  const errorMessage = runMutation.isError
+    ? runMutation.error instanceof Error && runMutation.error.message
+      ? runMutation.error.message
+      : t("verificationFailed")
+    : query.isError
+      ? query.error instanceof Error && query.error.message
+        ? query.error.message
+        : t("verificationFailed")
+      : t("verificationFailed");
+
   return (
     <section
       aria-label={t("verificationPanelTitle")}
       data-testid="work-report-drift-panel"
       className={cn(
         "max-w-[72ch] rounded-xl border bg-white text-xs dark:bg-gray-900",
-        hasIssues
+        isFailedStatus || hasIssues
           ? "border-rose-200/90 dark:border-rose-500/30"
-          : "border-gray-200 dark:border-gray-800",
+          : isEvidenceUnavailable || effectiveStatus === "BLOCKED_SENSITIVE_DATA"
+            ? "border-amber-200/90 dark:border-amber-500/30"
+            : "border-gray-200 dark:border-gray-800",
       )}
     >
       {/* Header strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {effectiveStatus === "PENDING" || runMutation.isPending ? (
+          {isPending ? (
             <Loader2
               className="h-4 w-4 shrink-0 animate-spin text-brand-500"
               aria-hidden="true"
             />
           ) : effectiveStatus === "BLOCKED_SENSITIVE_DATA" ? (
             <ShieldAlert
+              className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+              aria-hidden="true"
+            />
+          ) : isFailedStatus ? (
+            <XCircle
+              data-testid="work-report-drift-failed-icon"
+              className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+              aria-hidden="true"
+            />
+          ) : isEvidenceUnavailable ? (
+            <AlertTriangle
+              data-testid="work-report-drift-unavailable-icon"
               className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
               aria-hidden="true"
             />
@@ -154,6 +190,7 @@ export default function WorkReportDriftPanel({
             />
           ) : (
             <CheckCircle2
+              data-testid="work-report-drift-aligned-icon"
               className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
               aria-hidden="true"
             />
@@ -163,7 +200,16 @@ export default function WorkReportDriftPanel({
             {t("verificationPanelTitle")}
           </span>
 
-          {effectiveVerdict && (
+          {isFailedStatus && !isPending ? (
+            <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+              {t("statusFailed")}
+            </span>
+          ) : isEvidenceUnavailable && !isPending ? (
+            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+              {t("statusEvidenceUnavailable")}
+            </span>
+          ) : effectiveVerdict &&
+            (effectiveStatus === "COMPLETED" || effectiveStatus === "PENDING") ? (
             <span
               className={cn(
                 "rounded-md border px-2 py-0.5 text-[11px] font-medium",
@@ -176,9 +222,9 @@ export default function WorkReportDriftPanel({
             >
               {t(`verdict.${effectiveVerdict}`)}
             </span>
-          )}
+          ) : null}
 
-          {counts && effectiveStatus === "COMPLETED" && (
+          {counts && effectiveStatus === "COMPLETED" && !runMutation.isError && (
             <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] tabular-nums">
               <span className="text-emerald-700 dark:text-emerald-400">
                 {counts.verified} {t("shortVerified")}
@@ -206,7 +252,7 @@ export default function WorkReportDriftPanel({
           <button
             type="button"
             disabled={runMutation.isPending}
-            onClick={() => void handleRunVerify()}
+            onClick={handleRunVerify}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-gray-200 bg-white px-2 text-[11px] font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
           >
             <RefreshCw
@@ -216,7 +262,11 @@ export default function WorkReportDriftPanel({
               )}
               aria-hidden="true"
             />
-            <span>{t("reverify")}</span>
+            <span>
+              {isFailedStatus || isEvidenceUnavailable
+                ? t("retryVerification")
+                : t("reverify")}
+            </span>
           </button>
 
           {effectiveStatus === "COMPLETED" && (
@@ -237,21 +287,61 @@ export default function WorkReportDriftPanel({
         </div>
       </div>
 
-      {/* Blocked sensitive data or error state */}
+      {/* Blocked sensitive data notice */}
       {effectiveStatus === "BLOCKED_SENSITIVE_DATA" && (
-        <div className="border-t border-gray-100 px-4 py-2.5 text-amber-800 dark:border-gray-800 dark:text-amber-300">
+        <div
+          role="alert"
+          className="border-t border-amber-100 px-4 py-2.5 text-amber-800 dark:border-amber-500/20 dark:text-amber-300"
+        >
           {t("sensitiveDataBlockedNotice")}
         </div>
       )}
 
-      {runMutation.isError && (
+      {/* Task evidence unavailable notice */}
+      {isEvidenceUnavailable && !isPending && (
         <div
           role="alert"
-          className="border-t border-rose-100 px-4 py-2 text-rose-700 dark:border-rose-500/20 dark:text-rose-300"
+          data-testid="work-report-drift-evidence-unavailable"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-100 px-4 py-2.5 text-amber-800 dark:border-amber-500/20 dark:text-amber-300"
         >
-          {runMutation.error instanceof Error
-            ? runMutation.error.message
-            : t("verificationFailed")}
+          <span>
+            {t("evidenceUnavailableNotice")}
+            {effectiveErrorCode ? ` (${effectiveErrorCode})` : ""}
+          </span>
+          <button
+            type="button"
+            disabled={runMutation.isPending}
+            onClick={handleRunVerify}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-200 bg-white px-2 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-50 disabled:opacity-50 dark:border-amber-500/30 dark:bg-gray-900 dark:text-amber-300"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            <span>{t("retryVerification")}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Explicit FAILED record or mutation/query error state */}
+      {isFailedStatus && !isPending && (
+        <div
+          role="alert"
+          data-testid="work-report-drift-error-alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-100 px-4 py-2.5 text-rose-700 dark:border-rose-500/20 dark:text-rose-300"
+        >
+          <span>
+            {errorMessage}
+            {!runMutation.isError && !query.isError && effectiveErrorCode
+              ? ` (${effectiveErrorCode})`
+              : ""}
+          </span>
+          <button
+            type="button"
+            disabled={runMutation.isPending}
+            onClick={handleRunVerify}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-rose-200 bg-white px-2 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/30 dark:bg-gray-900 dark:text-rose-300"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            <span>{t("retryVerification")}</span>
+          </button>
         </div>
       )}
 

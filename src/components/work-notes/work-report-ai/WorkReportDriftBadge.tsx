@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { WorkReportVerificationSummary } from "@/lib/queries/work-notes/work-report-ai.api";
 
@@ -21,6 +21,30 @@ export default function WorkReportDriftBadge({
         className="inline-flex items-center text-brand-500"
       >
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+      </span>
+    );
+  }
+
+  if (summary.status === "FAILED") {
+    return (
+      <span
+        title={t("verificationFailedBadge")}
+        aria-label={t("verificationFailedBadge")}
+        className="inline-flex items-center text-rose-600 dark:text-rose-400"
+      >
+        <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+      </span>
+    );
+  }
+
+  if (summary.status === "EVIDENCE_UNAVAILABLE") {
+    return (
+      <span
+        title={t("evidenceUnavailableBadge")}
+        aria-label={t("evidenceUnavailableBadge")}
+        className="inline-flex items-center text-amber-600 dark:text-amber-400"
+      >
+        <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
       </span>
     );
   }
