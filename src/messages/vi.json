@@ -6317,7 +6317,14 @@
       "usedSourcesLabel": "Nguồn đã dùng ({count}):",
       "skippedSourcesLabel": "Nguồn bị bỏ qua ({count}):",
       "truncatedSourcesLabel": "Nguồn bị rút gọn ({count}):",
-      "noneLabel": "Không có"
+      "noneLabel": "Không có",
+      "chatPillShortened": "Rút gọn {shortened}/{total} nguồn",
+      "chatPillSkipped": "Bỏ qua {skipped}/{total} nguồn",
+      "chatPillPartial": "Bao phủ một phần",
+      "chatSummaryWithCounts": "AI đã đối chiếu {used}/{total} nguồn và trích lọc các đoạn liên quan nhất từ những tài liệu dài để tối ưu ngữ cảnh.",
+      "chatSummaryFallback": "Một số nội dung nguồn dài đã được trích lọc theo mức độ liên quan để vừa giới hạn ngữ cảnh AI.",
+      "chatShortenedGroup": "Tài liệu dài được trích lọc ({count})",
+      "chatSkippedGroup": "Nguồn chưa đưa vào ngữ cảnh ({count})"
     },
     "breadcrumb": "Đường dẫn điều hướng",
     "projectsBreadcrumb": "Dự án",

@@ -235,4 +235,88 @@ describe("HandoverQaPanel (chat variant)", () => {
     );
     expect(onJumpSources).toHaveBeenCalledTimes(1);
   });
+
+  it("renders partial coverage as a collapsed inline pill below the answer and expands with readable document titles instead of raw ObjectIds", async () => {
+    askMutateAsyncMock.mockResolvedValueOnce({
+      data: {
+        revisionId: handover.publishedRevisionId!,
+        answerStatus: "ANSWERED",
+        message: "Answered from authorized published handover sources.",
+        sections: [
+          {
+            text: "Three unfinished tasks remain in this handover.",
+            citations: [],
+            groundedInPackageContext: true,
+          },
+        ],
+        warnings: ["AI_EVIDENCE_INCOMPLETE"],
+        coverage: {
+          requestedSources: 13,
+          includedSources: [
+            {
+              kind: "PROJECT_DOCUMENT",
+              id: "69e923c77859fd1c702d4b01",
+              version: "1",
+            },
+            {
+              kind: "PROJECT_DOCUMENT",
+              id: "69e923c77859fd1c702d4b02",
+              version: "1",
+            },
+          ],
+          skippedSources: [],
+          truncatedSources: [
+            {
+              kind: "PROJECT_DOCUMENT",
+              id: "69e923c77859fd1c702d4b01",
+              version: "1",
+            },
+          ],
+          truncated: true,
+        },
+      },
+    });
+
+    renderQaChat({
+      sourceTitles: {
+        "PROJECT_DOCUMENT:69e923c77859fd1c702d4b01": "WDP301 Defense Guide",
+        "PROJECT_DOCUMENT:69e923c77859fd1c702d4b02": "System Architecture Spec",
+      },
+    });
+
+    const input = screen.getByLabelText("Your question");
+    fireEvent.change(input, { target: { value: "Summarize unfinished tasks" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Three unfinished tasks remain in this handover."),
+      ).toBeVisible();
+    });
+
+    // No oversized top warning banner or raw MongoDB ObjectIds
+    expect(
+      screen.queryByText("Partial source coverage."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/PROJECT_DOCUMENT:69e923/),
+    ).not.toBeInTheDocument();
+
+    // Compact collapsed pill in the grounding footer
+    const togglePill = screen.getByRole("button", {
+      name: /Shortened 1\/13 sources/,
+    });
+    expect(togglePill).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("WDP301 Defense Guide")).not.toBeInTheDocument();
+
+    // Expanding reveals human-readable clickable document links
+    fireEvent.click(togglePill);
+    expect(togglePill).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("link", { name: /WDP301 Defense Guide/ }),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/PROJECT_DOCUMENT:69e923/),
+    ).not.toBeInTheDocument();
+  });
 });

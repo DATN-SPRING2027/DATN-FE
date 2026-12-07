@@ -328,12 +328,12 @@ export default function HandoverQaPanel({
         ? t("chatInsufficientCtaDeparting")
         : t("chatInsufficientCtaSuccessor");
 
+      const hasCoverageWarning = Boolean(
+        entry.a.warnings?.includes("AI_EVIDENCE_INCOMPLETE"),
+      );
+
       return (
         <div className="space-y-2.5">
-          <HandoverAiCoverageWarning
-            warnings={entry.a.warnings}
-            coverage={entry.a.coverage}
-          />
           <div className="rounded-xl border border-warning-200/80 bg-warning-50/60 p-3.5 text-sm leading-6 text-gray-800 dark:border-warning-500/25 dark:bg-warning-500/10 dark:text-gray-200">
             <p className="[overflow-wrap:anywhere]">
               {t(
@@ -356,6 +356,17 @@ export default function HandoverQaPanel({
               </button>
             )}
           </div>
+          {hasCoverageWarning && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <HandoverAiCoverageWarning
+                variant="inline"
+                warnings={entry.a.warnings}
+                coverage={entry.a.coverage}
+                projectId={projectId}
+                sourceTitles={sourceTitles}
+              />
+            </div>
+          )}
         </div>
       );
     }
@@ -394,14 +405,12 @@ export default function HandoverQaPanel({
     }
 
     const sourceList = Array.from(uniqueSources.entries());
+    const hasCoverageWarning = Boolean(
+      entry.a.warnings?.includes("AI_EVIDENCE_INCOMPLETE"),
+    );
 
     return (
       <div className="space-y-3">
-        <HandoverAiCoverageWarning
-          warnings={entry.a.warnings}
-          coverage={entry.a.coverage}
-        />
-
         <div className="space-y-3">
           {entry.a.sections.map((sec, sIdx) => {
             const { title, body } = parseAndCleanSectionText(sec.text);
@@ -420,11 +429,13 @@ export default function HandoverQaPanel({
           })}
         </div>
 
-        {(sourceList.length > 0 || hasPackageContext) && (
+        {(sourceList.length > 0 || hasPackageContext || hasCoverageWarning) && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2.5 dark:border-gray-800/80">
-            <span className="me-1 text-[11px] font-medium text-gray-500 dark:text-gray-400">
-              {t("sourcesLabel")}:
-            </span>
+            {(sourceList.length > 0 || hasPackageContext) && (
+              <span className="me-1 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {t("sourcesLabel")}:
+              </span>
+            )}
             {sourceList.map(([key, src]) =>
               src.href ? (
                 <Link
@@ -461,7 +472,7 @@ export default function HandoverQaPanel({
                 </span>
               ),
             )}
-            {(hasPackageContext || sourceList.length === 0) && (
+            {hasPackageContext && (
               <span className="inline-flex items-center gap-1 rounded-lg border border-brand-200/70 bg-brand-50/60 px-2.5 py-1 text-[11px] font-medium text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
                 <CheckCircleIcon
                   className="size-3 shrink-0"
@@ -469,6 +480,15 @@ export default function HandoverQaPanel({
                 />
                 <span>{t("packageContextSourceBadge")}</span>
               </span>
+            )}
+            {hasCoverageWarning && (
+              <HandoverAiCoverageWarning
+                variant="inline"
+                warnings={entry.a.warnings}
+                coverage={entry.a.coverage}
+                projectId={projectId}
+                sourceTitles={sourceTitles}
+              />
             )}
           </div>
         )}

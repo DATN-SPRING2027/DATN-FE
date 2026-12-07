@@ -6317,7 +6317,14 @@
       "usedSourcesLabel": "Sources used ({count}):",
       "skippedSourcesLabel": "Sources skipped ({count}):",
       "truncatedSourcesLabel": "Sources shortened ({count}):",
-      "noneLabel": "None"
+      "noneLabel": "None",
+      "chatPillShortened": "Shortened {shortened}/{total} sources",
+      "chatPillSkipped": "Skipped {skipped}/{total} sources",
+      "chatPillPartial": "Partial coverage",
+      "chatSummaryWithCounts": "AI reviewed {used}/{total} sources and excerpted the most relevant sections from longer documents to fit the context window.",
+      "chatSummaryFallback": "Some longer source sections were excerpted by relevance to fit the AI context window.",
+      "chatShortenedGroup": "Long documents excerpted ({count})",
+      "chatSkippedGroup": "Sources omitted from context ({count})"
     },
     "breadcrumb": "Breadcrumb",
     "projectsBreadcrumb": "Projects",
