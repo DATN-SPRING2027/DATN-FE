@@ -7397,7 +7397,7 @@
     "defaultDocLang": "en",
     "brandHomeAria": "Continuum AI home",
     "metaTitle": "Developer & MCP Docs · Continuum",
-    "metaDescription": "Official technical reference for the Continuum AI Streamable HTTP MCP Server, 36 tools across 6 subsystems, SHA-256 API keys, and IDE setup."
+    "metaDescription": "Official technical reference for the Continuum AI Streamable HTTP CodeMode MCP Server (search_tools + execute_code in QuickJS-WASM over 36 capabilities across 6 subsystems), SHA-256 API keys, and IDE setup."
   },
   "organizationIntegrations": {
     "title": "MCP Integrations & API Keys",
@@ -7420,9 +7420,9 @@
     "noOrganization": "Select an active organization workspace to manage personal MCP API keys.",
     "heroEyebrow": "MCP STREAMABLE HTTP",
     "heroTitle": "Continuum Streamable HTTP Server",
-    "heroSubtitle": "Single JSON-RPC 2.0 endpoint connecting IAM, Tasks, Work Notes & Reports, 5-Step Handover, SAG Knowledge, and Team Chat under your live RBAC identity.",
+    "heroSubtitle": "Single CodeMode JSON-RPC 2.0 endpoint (search_tools + execute_code) connecting IAM, Tasks, Work Notes & Reports, 5-Step Handover, SAG Knowledge, and Team Chat under your live RBAC identity.",
     "protocolBadge": "MCP {version} · Streamable HTTP",
-    "toolsBadge": "{count} Tools · 6 Subsystems",
+    "toolsBadge": "CodeMode · {count} Capabilities",
     "securityBadge": "SHA-256 + Live RBAC",
     "bffEndpointLabel": "Same-Origin BFF Endpoint",
     "directEndpointLabel": "Direct API Endpoint",
@@ -7533,7 +7533,7 @@
     "emptyStep2Title": "2. Copy IDE config",
     "emptyStep2Desc": "Your one-time secret is auto-injected into 7 IDE & CLI snippets below.",
     "emptyStep3Title": "3. Verify with AI",
-    "emptyStep3Desc": "Ask your agent to call continuum_get_context to confirm live RBAC access.",
+    "emptyStep3Desc": "Ask your agent to run execute_code calling continuum_get_context to confirm live RBAC access.",
     "tierToolCountFull": "36 tools",
     "tierToolCountReadWrite": "26 tools",
     "tierToolCountReadOnly": "20 tools",

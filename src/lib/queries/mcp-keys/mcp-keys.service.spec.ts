@@ -113,7 +113,7 @@ describe("MCP API keys service & IDE client config generator", () => {
       bearerToken: "ctm_mcp_secret123",
     });
     expect(curlSnippet).toBe(
-      `curl -sS -X POST "${bffEndpointUrl}" -H "Authorization: Bearer ctm_mcp_secret123" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/call\\",\\"params\\":{\\"name\\":\\"continuum_get_context\\",\\"arguments\\":{}}}"`,
+      `curl -sS -X POST "${bffEndpointUrl}" -H "Authorization: Bearer ctm_mcp_secret123" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/call\\",\\"params\\":{\\"name\\":\\"execute_code\\",\\"arguments\\":{\\"code\\":\\"return await callTool('continuum_get_context', {});\\"}}}"`,
     );
   });
 

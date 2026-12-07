@@ -92,11 +92,11 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       eyebrow: "MODEL CONTEXT PROTOCOL (MCP) · STREAMABLE HTTP",
       title: "Continuum System-Wide MCP Gateway",
       subtitle:
-        "One Streamable HTTP JSON-RPC 2.0 endpoint connecting project access, sprint tasks, evidence-backed work notes, 5-step knowledge handover (A → D → B), and cited SAG hybrid search directly inside your IDE.",
+        "One Streamable HTTP JSON-RPC 2.0 CodeMode gateway (search_tools + execute_code in isolated QuickJS-WASM) unlocking 36 Continuum capabilities across project access, sprint tasks, evidence-backed work notes, 5-step handovers, and cited SAG hybrid search.",
       protocolStatLabel: "Protocol",
       protocolStatValue: "2025-03-26",
-      toolsStatLabel: "System Tools",
-      toolsStatValue: "36 Tools",
+      toolsStatLabel: "CodeMode Gateway",
+      toolsStatValue: "2 Meta · 36 Caps",
       subsystemsStatLabel: "Subsystems",
       subsystemsStatValue: "6 Subsystems",
       authStatLabel: "Authentication",
@@ -179,10 +179,10 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           id: "stage-transport",
           step: "02",
-          title: "Streamable HTTP JSON-RPC 2.0",
+          title: "Streamable HTTP JSON-RPC 2.0 (CodeMode)",
           protocolTag: "POST /api/v1/mcp · /api/backend/mcp",
           summary:
-            "Stateless JSON-RPC 2.0 transport handles initialize, tools/list, tools/call, resources/read, and prompts/get with cache-control: no-store headers.",
+            "Stateless JSON-RPC 2.0 transport exposes search_tools + execute_code by default (alongside resources/read and prompts/get) with QuickJS-WASM sandboxing and cache-control: no-store headers.",
           invariants: [
             "GET /api/v1/mcp returns server discovery metadata (or 405 on passive SSE stream probes)",
             "One-way notifications (notifications/initialized) return 202 Accepted",
@@ -234,7 +234,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           step: "03",
           title: "Verify identity and project access",
-          body: "Ask your AI Agent to call continuum_get_context or continuum_list_projects to confirm your active organization roles and visible projects.",
+          body: "Ask your AI Agent to inspect tools with search_tools or run execute_code calling continuum_get_context / continuum_list_projects to confirm your active roles and visible projects.",
         },
       ],
       configuratorTitle: "7-client configuration generator",
@@ -308,7 +308,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     toolsExplorer: {
       subtitle:
-        "Filter all 36 Continuum MCP tools by subsystem, minimum capability scope, or keyword, and inspect input parameters and JSON-RPC 2.0 payloads.",
+        "Browse all 36 underlying Continuum capabilities invoked inside execute_code via await callTool(name, args) or discovered live via search_tools; filter by subsystem, minimum scope, or keyword.",
       domainLabels: {
         "iam-projects": "IAM & Projects",
         "tasks-sprints": "Tasks & Sprints",
@@ -551,11 +551,11 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
       eyebrow: "MODEL CONTEXT PROTOCOL (MCP) · STREAMABLE HTTP",
       title: "Cổng tích hợp Continuum MCP",
       subtitle:
-        "Một điểm cuối JSON-RPC 2.0 chuẩn Streamable HTTP kết nối phân quyền dự án, công việc sprint, ghi chú kỹ thuật có dẫn chứng, bàn giao tri thức 5 bước (A → D → B) và tìm kiếm lai SAG ngay trong IDE của bạn.",
+        "Một điểm cuối JSON-RPC 2.0 chuẩn Streamable HTTP theo kiến trúc CodeMode (search_tools + execute_code trong sandbox QuickJS-WASM), mở khóa 36 năng lực Continuum từ phân quyền dự án, công việc sprint, ghi chú kỹ thuật, bàn giao 5 bước (A → D → B) đến tìm kiếm lai SAG ngay trong IDE.",
       protocolStatLabel: "Phiên bản giao thức",
       protocolStatValue: "2025-03-26",
-      toolsStatLabel: "Công cụ hệ thống",
-      toolsStatValue: "36 công cụ",
+      toolsStatLabel: "Cổng CodeMode",
+      toolsStatValue: "2 Meta · 36 năng lực",
       subsystemsStatLabel: "Phân hệ kết nối",
       subsystemsStatValue: "6 phân hệ",
       authStatLabel: "Cơ chế xác thực",
@@ -638,10 +638,10 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           id: "stage-transport",
           step: "02",
-          title: "Giao vận Streamable HTTP JSON-RPC 2.0",
+          title: "Giao vận Streamable HTTP JSON-RPC 2.0 (CodeMode)",
           protocolTag: "POST /api/v1/mcp · /api/backend/mcp",
           summary:
-            "Tầng giao vận JSON-RPC 2.0 phi trạng thái xử lý initialize, tools/list, tools/call, resources/read và prompts/get kèm chính sách cache-control: no-store.",
+            "Tầng giao vận JSON-RPC 2.0 phi trạng thái mặc định cung cấp search_tools + execute_code trong sandbox QuickJS-WASM (cùng resources/read và prompts/get) kèm chính sách cache-control: no-store.",
           invariants: [
             "GET /api/v1/mcp trả về thông tin máy chủ (hoặc 405 với yêu cầu mở luồng SSE thụ động)",
             "Thông báo một chiều (notifications/initialized) trả về chuẩn 202 Accepted",
@@ -693,7 +693,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
         {
           step: "03",
           title: "Kiểm tra kết nối & quyền truy cập",
-          body: "Nhờ trợ lý AI gọi continuum_get_context hoặc continuum_list_projects để xác nhận vai trò hiện tại và danh sách dự án được phép truy cập.",
+          body: "Nhờ trợ lý AI dùng search_tools hoặc chạy execute_code gọi continuum_get_context / continuum_list_projects để xác nhận vai trò hiện tại và danh sách dự án được phép truy cập.",
         },
       ],
       configuratorTitle: "Tạo cấu hình cho 7 máy khách MCP",
@@ -767,7 +767,7 @@ export const DOCS_CORPUS: Record<DocsLanguage, DocsLocalizedCorpus> = {
     },
     toolsExplorer: {
       subtitle:
-        "Lọc 36 công cụ Continuum MCP theo phân hệ, tầng quyền tối thiểu hoặc từ khóa; mở từng công cụ để xem tham số đầu vào và mẫu JSON-RPC 2.0.",
+        "Tra cứu toàn bộ 36 năng lực Continuum được gọi bên trong execute_code qua await callTool(name, args) hoặc khám phá trực tiếp bằng search_tools; lọc theo phân hệ, tầng quyền tối thiểu hoặc từ khóa.",
       domainLabels: {
         "iam-projects": "IAM & dự án",
         "tasks-sprints": "Công việc & sprint",

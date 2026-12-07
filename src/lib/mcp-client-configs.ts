@@ -217,6 +217,6 @@ export const MCP_IDE_CLIENT_SPECS: readonly McpIdeClientSpec[] = [
     targetFile: "Streamable HTTP POST (2025-03-26)",
     language: "bash",
     buildSnippet: ({ endpointUrl, bearerToken }) =>
-      `curl -sS -X POST "${endpointUrl}" -H "Authorization: Bearer ${bearerToken}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/call\\",\\"params\\":{\\"name\\":\\"continuum_get_context\\",\\"arguments\\":{}}}"`,
+      `curl -sS -X POST "${endpointUrl}" -H "Authorization: Bearer ${bearerToken}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/call\\",\\"params\\":{\\"name\\":\\"execute_code\\",\\"arguments\\":{\\"code\\":\\"return await callTool('continuum_get_context', {});\\"}}}"`,
   },
 ];

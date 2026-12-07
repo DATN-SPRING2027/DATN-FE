@@ -7397,7 +7397,7 @@
     "defaultDocLang": "vi",
     "brandHomeAria": "Trang chủ Continuum AI",
     "metaTitle": "Tài liệu nhà phát triển & MCP · Continuum",
-    "metaDescription": "Tài liệu kỹ thuật chính thức của máy chủ Continuum AI Streamable HTTP MCP, 36 công cụ trên 6 phân hệ, khóa API SHA-256 và hướng dẫn tích hợp IDE."
+    "metaDescription": "Tài liệu kỹ thuật chính thức của máy chủ Continuum AI Streamable HTTP CodeMode MCP (search_tools + execute_code trong QuickJS-WASM cho 36 năng lực trên 6 phân hệ), khóa API SHA-256 và hướng dẫn tích hợp IDE."
   },
   "organizationIntegrations": {
     "title": "Tích hợp MCP & Khóa API",
@@ -7420,9 +7420,9 @@
     "noOrganization": "Vui lòng chọn một không gian làm việc tổ chức đang hoạt động để quản lý khóa API MCP cá nhân.",
     "heroEyebrow": "MCP STREAMABLE HTTP",
     "heroTitle": "Máy chủ Continuum Streamable HTTP",
-    "heroSubtitle": "Điểm cuối JSON-RPC 2.0 kết nối IAM, Công việc, Ghi chú & Báo cáo, Bàn giao 5 bước, Tri thức SAG và Trò chuyện nhóm theo đúng quyền RBAC hiện hành của bạn.",
+    "heroSubtitle": "Điểm cuối JSON-RPC 2.0 CodeMode (search_tools + execute_code) kết nối IAM, Công việc, Ghi chú & Báo cáo, Bàn giao 5 bước, Tri thức SAG và Trò chuyện nhóm theo đúng quyền RBAC hiện hành của bạn.",
     "protocolBadge": "MCP {version} · Streamable HTTP",
-    "toolsBadge": "{count} công cụ · 6 phân hệ",
+    "toolsBadge": "CodeMode · {count} năng lực",
     "securityBadge": "SHA-256 + RBAC trực tiếp",
     "bffEndpointLabel": "Điểm cuối BFF cùng miền",
     "directEndpointLabel": "Điểm cuối API trực tiếp",
@@ -7533,7 +7533,7 @@
     "emptyStep2Title": "2. Chép cấu hình IDE",
     "emptyStep2Desc": "Khóa bí mật hiển thị một lần sẽ tự điền vào 7 mẫu IDE/CLI bên dưới.",
     "emptyStep3Title": "3. Kiểm tra bằng AI",
-    "emptyStep3Desc": "Nhờ trợ lý AI gọi continuum_get_context để xác nhận kết nối và quyền RBAC.",
+    "emptyStep3Desc": "Nhờ trợ lý AI chạy execute_code gọi continuum_get_context để xác nhận kết nối và quyền RBAC.",
     "tierToolCountFull": "36 công cụ",
     "tierToolCountReadWrite": "26 công cụ",
     "tierToolCountReadOnly": "20 công cụ",
