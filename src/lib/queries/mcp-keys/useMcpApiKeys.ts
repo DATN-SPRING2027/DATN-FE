@@ -49,7 +49,7 @@ export function useCreateMcpApiKeyMutation(
             items: [created.key],
             mcpEndpointPath: "/api/v1/mcp",
             protocolVersion: "2025-03-26",
-            toolCount: 28,
+            toolCount: 36,
           };
         }
         const filtered = previous.items.filter(
