@@ -1674,24 +1674,15 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
 
     // 2. Navigate away from Notes (unmount) while backend restores permission, then return (remount)
     view.rerender(renderChecklist(false));
-    loadEvidence.mockResolvedValue({
-      data: [
-        {
-          id: "ev-restored-1",
-          handoverId: handover.id,
-          itemId: "item-evidence-01",
-          assignmentVersion: 1,
-          revisionId: rev.id,
-          contentVersion: 2,
-          resultText: "Restored access evidence verified.",
-          links: [],
-          submittedBy: USER_B,
-          createdAt: "2026-10-29T12:00:00.000Z",
-          review: "PENDING",
-          reviewNote: null,
-        },
-      ],
-    });
+    const recheckDeferred: {
+      resolve?: (value: { data: ItemEvidenceDetailDto[] }) => void;
+    } = {};
+    loadEvidence.mockImplementationOnce(
+      () =>
+        new Promise<{ data: ItemEvidenceDetailDto[] }>((resolve) => {
+          recheckDeferred.resolve = resolve;
+        }),
+    );
     view.rerender(renderChecklist(true));
 
     // 3. On remount: still 0 automatic requests, Submit remains gated while cached 403 holds,
@@ -1709,8 +1700,37 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
     });
     fireEvent.click(recheckBtn);
 
-    // 4. Re-check succeeds -> both history and Submit Evidence button are restored
+    // 4. While the re-check is IN FLIGHT (TanStack Query transiently clears `error` when no prior data exists),
+    //    Submit Evidence MUST stay hidden (no transient UI flicker) until backend confirms 200.
     await waitFor(() => expect(loadEvidence).toHaveBeenCalledTimes(2));
+    expect(
+      within(remountedBox).getByText(
+        messages.handover.participant.evidenceLoading,
+      ),
+    ).toBeVisible();
+    expect(
+      within(remountedBox).queryByRole("button", { name: "Submit Evidence" }),
+    ).not.toBeInTheDocument();
+
+    // 5. Re-check succeeds -> both history and Submit Evidence button are restored
+    recheckDeferred.resolve?.({
+      data: [
+        {
+          id: "ev-restored-1",
+          handoverId: handover.id,
+          itemId: "item-evidence-01",
+          assignmentVersion: 1,
+          revisionId: rev.id,
+          contentVersion: 2,
+          resultText: "Restored access evidence verified.",
+          links: [],
+          submittedBy: USER_B,
+          createdAt: "2026-10-29T12:00:00.000Z",
+          review: "PENDING",
+          reviewNote: null,
+        },
+      ],
+    });
     expect(
       await within(remountedBox).findByText(
         "Restored access evidence verified.",

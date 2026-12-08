@@ -82,9 +82,29 @@ function ChecklistItemEvidenceSection({
     handover.id,
   );
 
-  const evidenceAccessRevoked = isAccessOrResourceUnavailableError(
+  const evidenceScopeKey = `${projectId}:${handover.id}:${item.itemId}`;
+  const rawAccessRevoked = isAccessOrResourceUnavailableError(
     evidenceQuery.error,
   );
+  const [revokedHoldScope, setRevokedHoldScope] = useState<string | null>(() =>
+    rawAccessRevoked ? evidenceScopeKey : null,
+  );
+  const isHoldingRevokedAccess = revokedHoldScope === evidenceScopeKey;
+
+  if (rawAccessRevoked && !isHoldingRevokedAccess) {
+    setRevokedHoldScope(evidenceScopeKey);
+  } else if (
+    isHoldingRevokedAccess &&
+    !rawAccessRevoked &&
+    !evidenceQuery.isError &&
+    !evidenceQuery.isFetching &&
+    !evidenceQuery.isPending &&
+    evidenceQuery.data !== undefined
+  ) {
+    setRevokedHoldScope(null);
+  }
+
+  const evidenceAccessRevoked = rawAccessRevoked || isHoldingRevokedAccess;
   const evidenceUnavailable =
     !canViewEvidence || evidenceQuery.isError || evidenceAccessRevoked;
   const canSubmitHere = canReceive && !evidenceAccessRevoked;
@@ -313,7 +333,7 @@ function ChecklistItemEvidenceSection({
               t("evidenceLoadError"),
             )}
           </span>
-          {!evidenceAccessRevoked && (
+          {!rawAccessRevoked && (
             <Button
               type="button"
               size="sm"
