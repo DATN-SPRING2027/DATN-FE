@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
@@ -123,6 +130,7 @@ export default function HandoverParticipantWorkspace({
     text: string;
     scopeKey: string;
   } | null>(null);
+  const nextPromptIdRef = useRef(0);
 
   const isSuccessor = view.role === "SUCCESSOR";
   const showQaPanel =
@@ -318,11 +326,13 @@ export default function HandoverParticipantWorkspace({
   const manageHref = `${listHref}/${encodeURIComponent(handover.id)}`;
 
   const handleAskTaskPrompt = (text: string, openQaTab = false) => {
-    setQueuedPrompt((previous) => ({
-      id: (previous?.id ?? 0) + 1,
+    const nextId = nextPromptIdRef.current + 1;
+    nextPromptIdRef.current = nextId;
+    setQueuedPrompt({
+      id: nextId,
       text,
       scopeKey: qaScopeKey,
-    }));
+    });
     if (openQaTab && showQaPanel) {
       selectSection("qa");
     }

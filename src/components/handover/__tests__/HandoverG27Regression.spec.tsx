@@ -5,7 +5,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
@@ -1534,5 +1538,186 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
       ).not.toBeInTheDocument();
     });
     expect(textarea).toHaveValue("My unsent draft note");
+  });
+
+  it("Scenario 21 (P2): assigns strictly monotonic prompt IDs so sequential Ask AI clicks across multiple tasks (and after Clear history) are never skipped", async () => {
+    askMutateAsyncMock
+      .mockResolvedValueOnce(makeAnswer("First task AI answer"))
+      .mockResolvedValueOnce(makeAnswer("Second task AI answer"))
+      .mockResolvedValueOnce(makeAnswer("Third task AI answer after clear"));
+
+    const baseProps = makeWorkspaceProps({
+      role: "SUCCESSOR",
+      capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+      currentUserId: USER_B,
+    });
+    const props = {
+      ...baseProps,
+      view: {
+        ...baseProps.view,
+        tasks: [
+          {
+            id: "task-seq-1",
+            key: "OPS-1",
+            title: "Verify canary rollback procedure",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+            dueDate: null,
+            disposition: "DEPARTING" as const,
+            hasNote: true,
+            canAddNote: false,
+          },
+          {
+            id: "task-seq-2",
+            key: "OPS-2",
+            title: "Verify queue dead-letter replay",
+            status: "TODO",
+            priority: "MEDIUM",
+            dueDate: null,
+            disposition: "DEPARTING" as const,
+            hasNote: true,
+            canAddNote: false,
+          },
+        ],
+      },
+    };
+    renderRealParticipantWorkspace(props);
+
+    const clickTaskAskAi = (rowPattern: RegExp) => {
+      fireEvent.click(
+        within(
+          screen.getByRole("tablist", { name: "Handover sections navigation" }),
+        ).getByRole("tab", { name: /Tasks/ }),
+      );
+      const row = screen.getByRole("row", { name: rowPattern });
+      fireEvent.click(within(row).getByRole("button", { name: "Ask AI" }));
+    };
+
+    // 1. First task Ask AI -> prompt id 1
+    clickTaskAskAi(/Verify canary rollback procedure/i);
+    expect(await screen.findByText("First task AI answer")).toBeVisible();
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // 2. Second task Ask AI after prompt 1 was dequeued -> prompt id 2 (must NOT reset to 1!)
+    clickTaskAskAi(/Verify queue dead-letter replay/i);
+    expect(await screen.findByText("Second task AI answer")).toBeVisible();
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(2);
+
+    // 3. Clear history, then trigger Ask AI on Task 1 again -> prompt id 3
+    fireEvent.click(screen.getByRole("button", { name: "Clear Q&A history" }));
+    clickTaskAskAi(/Verify canary rollback procedure/i);
+    expect(
+      await screen.findByText("Third task AI answer after clear"),
+    ).toBeVisible();
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("Scenario 22 (P2): keeps cached evidence hidden after 403 on Notes remount while allowing re-check to restore both history and Submit Evidence", async () => {
+    const handover = makeHandover({ status: "OPEN" });
+    const rev = makeRevision(handover);
+    const cachedClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const loadEvidence = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(403, "FORBIDDEN", "Access denied"));
+
+    evidenceQueryMock.mockImplementation(
+      (
+        projectId: string,
+        handoverId: string,
+        itemId: string,
+        options?: { enabled?: boolean },
+      ) =>
+        useQuery({
+          queryKey: ["recheck-checklist-evidence", projectId, handoverId, itemId],
+          queryFn: loadEvidence,
+          enabled: options?.enabled !== false,
+          retry: false,
+          staleTime: (query) => (query.state.status === "error" ? 0 : 15_000),
+        }),
+    );
+
+    const renderChecklist = (visible: boolean) => (
+      <QueryClientProvider client={cachedClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          {visible && (
+            <HandoverKnowledgeChecklist
+              projectId={PROJECT_ID}
+              handover={handover}
+              publishedRevision={rev}
+              etag={`"handover:${handover.id}:${handover.version}"`}
+              capabilities={["READ", "RECEIVE"]}
+              currentUserId={USER_B}
+            />
+          )}
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+
+    const view = render(renderChecklist(true));
+    const firstBox = screen.getByTestId("checklist-evidence-item-evidence-01");
+
+    // 1. User inspects evidence history -> backend returns 403 Forbidden
+    fireEvent.click(
+      within(firstBox).getByRole("button", {
+        name: "Inspect evidence history",
+      }),
+    );
+    expect(await within(firstBox).findByRole("alert")).toHaveTextContent(
+      "Access denied",
+    );
+    expect(loadEvidence).toHaveBeenCalledTimes(1);
+    expect(
+      within(firstBox).queryByRole("button", { name: "Submit Evidence" }),
+    ).not.toBeInTheDocument();
+
+    // 2. Navigate away from Notes (unmount) while backend restores permission, then return (remount)
+    view.rerender(renderChecklist(false));
+    loadEvidence.mockResolvedValue({
+      data: [
+        {
+          id: "ev-restored-1",
+          handoverId: handover.id,
+          itemId: "item-evidence-01",
+          assignmentVersion: 1,
+          revisionId: rev.id,
+          contentVersion: 2,
+          resultText: "Restored access evidence verified.",
+          links: [],
+          submittedBy: USER_B,
+          createdAt: "2026-10-29T12:00:00.000Z",
+          review: "PENDING",
+          reviewNote: null,
+        },
+      ],
+    });
+    view.rerender(renderChecklist(true));
+
+    // 3. On remount: still 0 automatic requests, Submit remains gated while cached 403 holds,
+    //    AND Inspect evidence history button MUST remain available to re-check access.
+    const remountedBox = screen.getByTestId(
+      "checklist-evidence-item-evidence-01",
+    );
+    expect(loadEvidence).toHaveBeenCalledTimes(1);
+    expect(
+      within(remountedBox).queryByRole("button", { name: "Submit Evidence" }),
+    ).not.toBeInTheDocument();
+
+    const recheckBtn = within(remountedBox).getByRole("button", {
+      name: "Inspect evidence history",
+    });
+    fireEvent.click(recheckBtn);
+
+    // 4. Re-check succeeds -> both history and Submit Evidence button are restored
+    await waitFor(() => expect(loadEvidence).toHaveBeenCalledTimes(2));
+    expect(
+      await within(remountedBox).findByText(
+        "Restored access evidence verified.",
+      ),
+    ).toBeVisible();
+    expect(
+      within(remountedBox).getByRole("button", { name: "Submit Evidence" }),
+    ).toBeVisible();
   });
 });

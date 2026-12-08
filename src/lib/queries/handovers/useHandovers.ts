@@ -240,12 +240,12 @@ export function useHandoverItemEvidenceQuery(
   itemId: string | null | undefined,
   options: { enabled?: boolean } = {},
 ) {
-  return useQuery({
+  return useQuery<Awaited<ReturnType<typeof listHandoverItemEvidence>>>({
     queryKey: handoverKeys.evidence(projectId, handoverId, itemId ?? ""),
     enabled:
       Boolean(projectId && handoverId && itemId) && options.enabled !== false,
     retry: false,
-    staleTime: 15_000,
+    staleTime: (query) => (query.state.status === "error" ? 0 : 15_000),
     queryFn: ({ signal }) =>
       listHandoverItemEvidence(projectId, handoverId, itemId!, signal),
   });

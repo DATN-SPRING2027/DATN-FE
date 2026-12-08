@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient, ApiError, type ApiRequestOptions } from "@/lib/api-client";
 import {
@@ -8,6 +8,7 @@ import {
   useAskHandoverQuestionMutation,
   useAutoBundleHandoverMutation,
   useCreateHandoverMutation,
+  useHandoverItemEvidenceQuery,
   useQuickAcceptHandoverMutation,
   useReplaceHandoverDraftMutation,
 } from "./useHandovers";
@@ -344,5 +345,46 @@ describe("useHandovers command idempotency key stability (F09)", () => {
       etag: '"handover:ho-1:3"',
       detail: { handover: { id: "ho-1", version: 3 }, canComplete: true },
     });
+  });
+
+  it("treats errored evidence cache entries as immediately stale so re-enabling after a 403 re-checks access even within 15s of a prior 200", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+      },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    mockedApiClient
+      .mockResolvedValueOnce({ data: [{ id: "ev-1" }] })
+      .mockRejectedValueOnce(new ApiError(403, "FORBIDDEN", "Access revoked"))
+      .mockResolvedValueOnce({ data: [{ id: "ev-2" }] });
+
+    // 1. Initial load succeeds (sets dataUpdatedAt within the 15s stale window)
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useHandoverItemEvidenceQuery("proj-101", "ho-1", "item-1", { enabled }),
+      { wrapper, initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockedApiClient).toHaveBeenCalledTimes(1);
+
+    // 2. Refetch hits 403 Forbidden (error status alongside recent dataUpdatedAt)
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(mockedApiClient).toHaveBeenCalledTimes(2);
+
+    // 3. Disable (e.g. leaving Notes) then re-enable (clicking Inspect evidence history)
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+
+    // 4. Must immediately re-check backend and recover fresh evidence
+    await waitFor(() => expect(mockedApiClient).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({ data: [{ id: "ev-2" }] });
   });
 });
