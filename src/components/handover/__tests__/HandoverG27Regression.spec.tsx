@@ -635,9 +635,34 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
       within(tablist).getByRole("tab", { name: /Notes & Knowledge/ }),
     );
 
-    // Requirement badge, status badge, existing submitted evidence & reviewer feedback visible inline
+    // Requirement badge & status badge visible immediately; history stays lazy (zero eager GETs on mount!)
     expect(screen.getByText("Evidence required")).toBeVisible();
     expect(screen.getByText("Evidence pending review")).toBeVisible();
+    expect(evidenceQueryMock).toHaveBeenCalledWith(
+      PROJECT_ID,
+      props.handover.id,
+      "item-evidence-01",
+      { enabled: false },
+    );
+    expect(
+      screen.queryByText("Initial staging drill completed with partial logs."),
+    ).not.toBeInTheDocument();
+
+    // Open inline evidence submission form directly inside the checklist item without waiting for history
+    const evidenceBox = screen.getByTestId("checklist-evidence-item-evidence-01");
+
+    // Inspect history on demand -> enables query for this single item & shows submitted evidence + reviewer note
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", {
+        name: "Inspect evidence history",
+      }),
+    );
+    expect(evidenceQueryMock).toHaveBeenLastCalledWith(
+      PROJECT_ID,
+      props.handover.id,
+      "item-evidence-01",
+      { enabled: true },
+    );
     expect(
       screen.getByText("Initial staging drill completed with partial logs."),
     ).toBeVisible();
@@ -656,8 +681,6 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
       screen.queryByRole("button", { name: /Request Changes/i }),
     ).not.toBeInTheDocument();
 
-    // Open inline evidence submission form directly inside the checklist item
-    const evidenceBox = screen.getByTestId("checklist-evidence-item-evidence-01");
     fireEvent.click(
       within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
     );
@@ -1054,13 +1077,31 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
       reviewNote: null,
     };
 
-    evidenceQueryMock.mockReturnValue({
-      data: { data: [cachedEvidence] },
-      isPending: false,
-      isError: true,
-      error: new ApiError(403, "Forbidden", "Access revoked"),
-      refetch: vi.fn(),
-    });
+    evidenceQueryMock.mockImplementation(
+      (
+        _projectId: string,
+        _handoverId: string,
+        _itemId: string,
+        options?: { enabled?: boolean },
+      ) =>
+        options?.enabled
+          ? {
+              data: { data: [cachedEvidence] },
+              isPending: false,
+              isFetching: false,
+              isError: true,
+              error: new ApiError(403, "Forbidden", "Access revoked"),
+              refetch: vi.fn(),
+            }
+          : {
+              data: undefined,
+              isPending: false,
+              isFetching: false,
+              isError: false,
+              error: null,
+              refetch: vi.fn(),
+            },
+    );
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -1081,6 +1122,12 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
     );
 
     const evidenceBox = screen.getByTestId("checklist-evidence-item-evidence-01");
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", {
+        name: "Inspect evidence history",
+      }),
+    );
+
     expect(within(evidenceBox).getByRole("alert")).toHaveTextContent(
       "Access revoked",
     );
@@ -1091,7 +1138,7 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
       within(evidenceBox).queryByText("https://secret.example.com/cached-runbook"),
     ).not.toBeInTheDocument();
     expect(
-      within(evidenceBox).queryByText("1 submitted"),
+      within(evidenceBox).queryByText("1 submission(s)"),
     ).not.toBeInTheDocument();
     expect(
       within(evidenceBox).queryByRole("button", { name: "Submit Evidence" }),
@@ -1194,5 +1241,298 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
     expect(
       within(tabSurface).getByText("Coordinator readiness verified."),
     ).toBeVisible();
+  });
+
+  it("Scenario 17 (P2): dequeues task Ask AI prompt immediately so clearing history and returning to Q&A never re-sends the old prompt", async () => {
+    askMutateAsyncMock.mockResolvedValueOnce(
+      makeAnswer("Task FE-42 runbook steps verified."),
+    );
+
+    const baseProps = makeWorkspaceProps({
+      role: "SUCCESSOR",
+      capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+      currentUserId: USER_B,
+    });
+    const props = {
+      ...baseProps,
+      view: {
+        ...baseProps.view,
+        tasks: [
+          {
+            id: "task-fe-42",
+            key: "FE-42",
+            title: "Canary rollout script",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+            dueDate: null,
+            disposition: "DEPARTING" as const,
+            hasNote: true,
+            canAddNote: false,
+          },
+        ],
+      },
+    };
+    renderRealParticipantWorkspace(props);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+
+    // 1. Go to Tasks and trigger Ask AI on a task
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Tasks/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));
+
+    // 2. Wait for the single AI response
+    expect(
+      await screen.findByText("Task FE-42 runbook steps verified."),
+    ).toBeVisible();
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // 3. Clear Q&A history, navigate to Documents & Sources, then return to AI & Clarifications
+    fireEvent.click(screen.getByRole("button", { name: "Clear Q&A history" }));
+    expect(
+      screen.queryByText("Task FE-42 runbook steps verified."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /Documents & Sources/ }),
+    );
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    // 4. Must NOT replay the previously consumed task prompt (still exactly 1 call!)
+    await waitFor(() => {
+      expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.queryByText("Task FE-42 runbook steps verified."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Scenario 18 (P2): avoids N+1 evidence fetches on Notes mount while allowing immediate submission and per-item on-demand history inspection", () => {
+    const handover = makeHandover({ status: "OPEN" });
+    const baseRev = makeRevision(handover);
+    const firstItem = baseRev.items[0]!;
+    if (firstItem.access !== "AVAILABLE") {
+      throw new Error("Expected available checklist item");
+    }
+    const multiItemRev = makeRevision(handover, {
+      items: [
+        { ...firstItem, itemId: "item-req-1", title: "Required Item 1" },
+        {
+          ...firstItem,
+          itemId: "item-opt-2",
+          title: "Optional Item 2",
+          evidenceRequired: false,
+          evidenceReview: "NOT_REQUIRED",
+        },
+        {
+          ...firstItem,
+          itemId: "item-opt-3",
+          title: "Optional Item 3",
+          evidenceRequired: false,
+          evidenceReview: "NOT_REQUIRED",
+        },
+      ],
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverKnowledgeChecklist
+            projectId={PROJECT_ID}
+            handover={handover}
+            publishedRevision={multiItemRev}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={["READ", "RECEIVE"]}
+            currentUserId={USER_B}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    // Initial render MUST NOT enable any evidence history fetch across all 3 items
+    expect(
+      evidenceQueryMock.mock.calls.some((call) => call[3]?.enabled === true),
+    ).toBe(false);
+
+    // Opening submit form on Optional Item 2 still triggers ZERO history fetches
+    const opt2Box = screen.getByTestId("checklist-evidence-item-opt-2");
+    fireEvent.click(
+      within(opt2Box).getByRole("button", { name: "Submit Evidence" }),
+    );
+    expect(within(opt2Box).getByLabelText("Verification result")).toBeVisible();
+    expect(
+      evidenceQueryMock.mock.calls.some((call) => call[3]?.enabled === true),
+    ).toBe(false);
+
+    // Clicking Inspect evidence history on Optional Item 3 enables query ONLY for item-opt-3
+    const opt3Box = screen.getByTestId("checklist-evidence-item-opt-3");
+    fireEvent.click(
+      within(opt3Box).getByRole("button", {
+        name: "Inspect evidence history",
+      }),
+    );
+    const enabledCalls = evidenceQueryMock.mock.calls.filter(
+      (call) => call[3]?.enabled === true,
+    );
+    expect(enabledCalls.length).toBeGreaterThan(0);
+    expect(enabledCalls.every((call) => call[2] === "item-opt-3")).toBe(true);
+  });
+
+  it("Scenario 19 (P2): HandoverPublishedView offers Retry on transient evidence fetch errors while still hiding cached evidence on 403", () => {
+    const handover = makeHandover({ status: "OPEN" });
+    const rev = makeRevision(handover);
+    const cachedEv: ItemEvidenceDetailDto = {
+      id: "ev-pub-cached",
+      handoverId: handover.id,
+      itemId: "item-evidence-01",
+      assignmentVersion: 1,
+      revisionId: rev.id,
+      contentVersion: 2,
+      resultText: "CACHED_PUBLISHED_EVIDENCE_SHOULD_STAY_HIDDEN",
+      links: ["https://internal.example.com/ev/1"],
+      submittedBy: USER_B,
+      createdAt: "2026-10-29T10:00:00.000Z",
+      review: "PENDING",
+      reviewNote: null,
+    };
+
+    const transientRefetch = vi.fn();
+    evidenceQueryMock.mockReturnValue({
+      data: { data: [cachedEv] },
+      isPending: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(503, "Service Unavailable", "Upstream overloaded"),
+      refetch: transientRefetch,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverPublishedView
+            projectId={PROJECT_ID}
+            handover={handover}
+            publishedRevision={rev}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={["READ", "REVIEW"]}
+            currentUserId={USER_D}
+            members={[]}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    // Transient 503 hides stale cached content AND surfaces Retry button for Reviewer
+    expect(
+      screen.queryByText("CACHED_PUBLISHED_EVIDENCE_SHOULD_STAY_HIDDEN"),
+    ).not.toBeInTheDocument();
+    const retryBtn = screen.getByRole("button", { name: "Retry" });
+    fireEvent.click(retryBtn);
+    expect(transientRefetch).toHaveBeenCalledTimes(1);
+
+    // 403 access loss hides cached evidence AND omits Retry button
+    evidenceQueryMock.mockReturnValue({
+      data: { data: [cachedEv] },
+      isPending: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(403, "Forbidden", "Reviewer access removed"),
+      refetch: vi.fn(),
+    });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverPublishedView
+            projectId={PROJECT_ID}
+            handover={handover}
+            publishedRevision={rev}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={["READ", "REVIEW"]}
+            currentUserId={USER_D}
+            members={[]}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.queryByText("CACHED_PUBLISHED_EVIDENCE_SHOULD_STAY_HIDDEN"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Reviewer access removed",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Scenario 20 (Minor): Clear history preserves the unsent draft in the composer while invalidating stale in-flight answers", async () => {
+    const staleDeferred: {
+      resolve?: (value: { data: HandoverAnswerDto }) => void;
+    } = {};
+    askMutateAsyncMock
+      .mockResolvedValueOnce(makeAnswer("Completed first turn answer."))
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ data: HandoverAnswerDto }>((resolve) => {
+            staleDeferred.resolve = resolve;
+          }),
+      );
+
+    const handover = makeHandover({ status: "OPEN" });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverQaPanel
+            projectId={PROJECT_ID}
+            organizationId={ORG_ID}
+            currentUserId={USER_B}
+            handover={handover}
+            actorRole="SUCCESSOR"
+            variant="chat"
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    const textarea = screen.getByRole("textbox", { name: "Your question" });
+    fireEvent.change(textarea, { target: { value: "First turn question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(
+      await screen.findByText("Completed first turn answer."),
+    ).toBeVisible();
+
+    // Start second in-flight turn, then type an unsent draft for the next question
+    fireEvent.change(textarea, { target: { value: "Second pending question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    fireEvent.change(textarea, { target: { value: "My unsent draft note" } });
+
+    // Click Clear history: history clears, draft stays intact, and stale pending answer is discarded
+    fireEvent.click(screen.getByRole("button", { name: "Clear Q&A history" }));
+    expect(
+      screen.queryByText("Completed first turn answer."),
+    ).not.toBeInTheDocument();
+    expect(textarea).toHaveValue("My unsent draft note");
+
+    staleDeferred.resolve?.(
+      makeAnswer("STALE_INFLIGHT_ANSWER_AFTER_CLEAR"),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByText("STALE_INFLIGHT_ANSWER_AFTER_CLEAR"),
+      ).not.toBeInTheDocument();
+    });
+    expect(textarea).toHaveValue("My unsent draft note");
   });
 });

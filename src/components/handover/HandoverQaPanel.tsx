@@ -76,6 +76,8 @@ export interface HandoverQaSessionController {
   updateSessionState: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
   ) => void;
+  /** Clear conversation history & invalidate in-flight turns while preserving any unsent draft text. */
+  clearHistory: () => void;
   resetSessionState: () => void;
 }
 
@@ -335,6 +337,21 @@ export function useScopedHandoverQaSession(
     [effectiveScopeKey, isScopeAligned, currentGeneration],
   );
 
+  const clearHistory = useCallback(() => {
+    liveRef.current.activeTurnId = null;
+    liveRef.current.generation += 1;
+    setScopedSession((prev) => ({
+      scopeKey: prev.scopeKey,
+      generation: prev.generation + 1,
+      activeTurnId: null,
+      state: {
+        ...createEmptyQaSessionState(),
+        question: prev.state.question,
+        lastConsumedPromptId: prev.state.lastConsumedPromptId,
+      },
+    }));
+  }, []);
+
   const resetSessionState = useCallback(() => {
     liveRef.current.activeTurnId = null;
     liveRef.current.generation += 1;
@@ -354,6 +371,7 @@ export function useScopedHandoverQaSession(
     completeTurn,
     failTurn,
     updateSessionState,
+    clearHistory,
     resetSessionState,
   };
 }
@@ -399,6 +417,7 @@ export default function HandoverQaPanel({
   sourceCount,
   hasOnlyTaskNoteSources = false,
   queuedPrompt = null,
+  onConsumeQueuedPrompt,
   compact = false,
   variant = "card",
   onJumpNotes,
@@ -416,6 +435,7 @@ export default function HandoverQaPanel({
   sourceCount?: number;
   hasOnlyTaskNoteSources?: boolean;
   queuedPrompt?: { id: number; text: string; scopeKey: string } | null;
+  onConsumeQueuedPrompt?: (promptId: number) => void;
   compact?: boolean;
   variant?: "card" | "chat";
   onJumpNotes?: () => void;
@@ -463,14 +483,18 @@ export default function HandoverQaPanel({
     activeController.updateSessionState(updater);
   };
 
-  const resetSession = () => {
+  const clearHistory = () => {
     if (hasLegacyControlledState) {
       legacyGenerationRef.current += 1;
       legacyInFlightRef.current = false;
-      onSessionStateChange!(() => createEmptyQaSessionState());
+      onSessionStateChange!((prev) => ({
+        ...createEmptyQaSessionState(),
+        question: prev.question,
+        lastConsumedPromptId: prev.lastConsumedPromptId,
+      }));
       return;
     }
-    activeController.resetSessionState();
+    activeController.clearHistory();
   };
 
   const activeScopeRef = useRef(scopeKey);
@@ -656,6 +680,7 @@ export default function HandoverQaPanel({
       return;
     }
     lastQueuedPromptIdRef.current = queuedPrompt.id;
+    onConsumeQueuedPrompt?.(queuedPrompt.id);
     const text = queuedPrompt.text.trim();
     if (!text) return;
     updateSession((prev) => ({
@@ -1013,7 +1038,7 @@ export default function HandoverQaPanel({
             {history.length > 0 && (
               <button
                 type="button"
-                onClick={resetSession}
+                onClick={clearHistory}
                 className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               >
                 {t5("qaClearHistory")}
@@ -1253,7 +1278,7 @@ export default function HandoverQaPanel({
           {history.length > 0 && (
             <button
               type="button"
-              onClick={resetSession}
+              onClick={clearHistory}
               className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
             >
               {t5("qaClearHistory")}

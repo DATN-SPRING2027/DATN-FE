@@ -64,6 +64,7 @@ function AvailableItemCard({
 }) {
   const t = useTranslations("handover.published");
   const t5 = useTranslations("handover.fiveStep");
+  const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const tParticipant = useTranslations("handover.participant");
@@ -521,11 +522,25 @@ function AvailableItemCard({
           {showEvidenceList && evidenceQuery.isError && (
             <div
               role="alert"
-              className="rounded-xl border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
             >
-              {extractHandoverErrorMessage(
-                evidenceQuery.error,
-                tParticipant("evidenceLoadError"),
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {extractHandoverErrorMessage(
+                  evidenceQuery.error,
+                  tParticipant("evidenceLoadError"),
+                )}
+              </span>
+              {!isAccessOrResourceUnavailableError(evidenceQuery.error) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={evidenceQuery.isFetching}
+                  aria-busy={evidenceQuery.isFetching}
+                  onClick={() => void evidenceQuery.refetch()}
+                >
+                  {tHandover("retry")}
+                </Button>
               )}
             </div>
           )}

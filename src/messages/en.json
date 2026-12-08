@@ -7283,7 +7283,8 @@
       "evidenceResultLabel": "Verification result",
       "evidenceLinksLabel": "Supporting HTTPS links (optional)",
       "evidenceCountBadge": "{count} submission(s)",
-      "evidenceHideForm": "Hide form"
+      "evidenceHideForm": "Hide form",
+      "evidenceHideHistory": "Hide evidence history"
     },
     "fiveStep": {
       "previewError": "Could not load the handover preview.",

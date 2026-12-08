@@ -7283,7 +7283,8 @@
       "evidenceResultLabel": "Kết quả xác minh",
       "evidenceLinksLabel": "Liên kết HTTPS minh chứng (tùy chọn)",
       "evidenceCountBadge": "{count} lần nộp",
-      "evidenceHideForm": "Ẩn biểu mẫu"
+      "evidenceHideForm": "Ẩn biểu mẫu",
+      "evidenceHideHistory": "Ẩn lịch sử minh chứng"
     },
     "fiveStep": {
       "previewError": "Chưa tải được bản xem trước bàn giao.",

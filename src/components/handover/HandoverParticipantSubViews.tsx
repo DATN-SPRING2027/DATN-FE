@@ -328,6 +328,7 @@ export function HandoverQaSubView({
   sourceCount,
   hasOnlyTaskNoteSources,
   queuedPrompt,
+  onConsumeQueuedPrompt,
   qaSession,
   qaSessionState,
   onQaSessionStateChange,
@@ -347,6 +348,7 @@ export function HandoverQaSubView({
   sourceCount: number;
   hasOnlyTaskNoteSources: boolean;
   queuedPrompt: { id: number; text: string; scopeKey: string } | null;
+  onConsumeQueuedPrompt?: (promptId: number) => void;
   qaSession?: HandoverQaSessionController;
   qaSessionState?: HandoverQaSessionState;
   onQaSessionStateChange?: (
@@ -371,6 +373,7 @@ export function HandoverQaSubView({
             sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             queuedPrompt={queuedPrompt}
+            onConsumeQueuedPrompt={onConsumeQueuedPrompt}
             session={qaSession}
             sessionState={qaSessionState}
             onSessionStateChange={onQaSessionStateChange}

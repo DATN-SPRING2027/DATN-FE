@@ -88,6 +88,7 @@ export default function HandoverParticipantWorkspace({
   membersById,
   readinessSummary,
   qaSourceScope,
+  accessRevoked = false,
   canManage,
   busy,
   actionError,
@@ -106,6 +107,7 @@ export default function HandoverParticipantWorkspace({
   membersById?: ReadonlyMap<string, ProjectMembership>;
   readinessSummary?: HandoverReadinessSummaryDto;
   qaSourceScope?: HandoverQaSourceScopeDto;
+  accessRevoked?: boolean;
   canManage: boolean;
   busy: boolean;
   actionError: string | null;
@@ -123,7 +125,8 @@ export default function HandoverParticipantWorkspace({
   } | null>(null);
 
   const isSuccessor = view.role === "SUCCESSOR";
-  const showQaPanel = published && handover.status !== "CANCELLED";
+  const showQaPanel =
+    published && handover.status !== "CANCELLED" && !accessRevoked;
   const qaActorRole = isSuccessor ? "SUCCESSOR" : "DEPARTING";
   const qaScopeKey = buildHandoverQaScopeKey(handover, {
     userId: currentUserId,
@@ -136,6 +139,9 @@ export default function HandoverParticipantWorkspace({
   if (queuedPrompt && (queuedPrompt.scopeKey !== qaScopeKey || !showQaPanel)) {
     setQueuedPrompt(null);
   }
+  const consumeQueuedPrompt = useCallback((promptId: number) => {
+    setQueuedPrompt((prev) => (prev?.id === promptId ? null : prev));
+  }, []);
   const canViewFollowUps = capabilities.includes("FOLLOW_UP");
   const emptyMembersMap = useMemo(
     () => new Map<string, ProjectMembership>(),
@@ -387,6 +393,7 @@ export default function HandoverParticipantWorkspace({
           sourceCount={view.sources.length}
           hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
           queuedPrompt={queuedPrompt}
+          onConsumeQueuedPrompt={consumeQueuedPrompt}
           qaSession={qaSession}
           onJumpNotes={isSuccessor ? () => selectSection("notes") : undefined}
           onJumpSources={() => selectSection("sources")}

@@ -2733,4 +2733,145 @@ describe("HandoverDetailWorkspace", () => {
       within(otherCard).queryByRole("button", { name: /resolve follow-up/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("closes Participant handover workspace and wipes cached Q&A history when projectAccessLost occurs while detailQuery still holds cached data", async () => {
+    const askMutate = vi.fn().mockResolvedValueOnce({
+      data: {
+        revisionId: "rev-001",
+        answerStatus: "ANSWERED",
+        message: "Answered from authorized published handover sources.",
+        sections: [
+          {
+            text: "CONFIDENTIAL_PARTICIPANT_QA_ANSWER",
+            citations: [],
+            groundedInPackageContext: true,
+          },
+        ],
+      },
+    });
+    vi.mocked(useHandoversModule.useAskHandoverQuestionMutation).mockReturnValue({
+      mutateAsync: askMutate,
+    } as never);
+
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-b",
+        name: "Binh Successor",
+        email: "binh@continuum.local",
+        organizationId: "org-1",
+        roles: ["MEMBER"],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    const participantDetailValue = {
+      data: {
+        detail: {
+          handover: makeSummary({ publishedRevisionId: "rev-001" }),
+          capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          participantView: {
+            role: "SUCCESSOR",
+            packageAccepted: false,
+            canQuickAccept: false,
+            tasks: [],
+            sources: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue(
+      participantDetailValue as never,
+    );
+
+    const { rerender } = renderDetail();
+
+    // Ask a Q&A question as Successor participant
+    fireEvent.click(
+      screen.getByRole("tab", { name: /AI & Clarifications/i }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Your question" }), {
+      target: { value: "What are the deployment secrets?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(
+      await screen.findByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
+    ).toBeVisible();
+
+    // Project access is revoked (403) while detailQuery STILL holds cached data (isError=false)
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: true,
+      error: new ApiError(403, "Forbidden", "Project access revoked"),
+    } as never);
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverDetailWorkspace
+            projectId={PROJECT_ID}
+            handoverId={HANDOVER_ID}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.queryByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/access denied|permission/i);
+
+    // Even if project access is later restored, previous Q&A history stays wiped
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverDetailWorkspace
+            projectId={PROJECT_ID}
+            handoverId={HANDOVER_ID}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      screen.getByRole("tab", { name: /AI & Clarifications/i }),
+    );
+    expect(
+      screen.queryByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
+    ).not.toBeInTheDocument();
+  });
 });

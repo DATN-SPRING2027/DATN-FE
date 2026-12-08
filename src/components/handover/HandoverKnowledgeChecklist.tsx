@@ -65,6 +65,7 @@ function ChecklistItemEvidenceSection({
   const linksInputId = useId();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [showEvidenceHistory, setShowEvidenceHistory] = useState(false);
   const [resultText, setResultText] = useState("");
   const [linksRaw, setLinksRaw] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -74,7 +75,7 @@ function ChecklistItemEvidenceSection({
     projectId,
     handover.id,
     item.itemId,
-    { enabled: canViewEvidence },
+    { enabled: canViewEvidence && showEvidenceHistory },
   );
   const submitEvMutation = useSubmitHandoverEvidenceMutation(
     projectId,
@@ -135,6 +136,7 @@ function ChecklistItemEvidenceSection({
       setResultText("");
       setLinksRaw("");
       setIsFormOpen(false);
+      setShowEvidenceHistory(true);
       setSubmittedSuccess(true);
     } catch (err) {
       setFormError(
@@ -157,7 +159,7 @@ function ChecklistItemEvidenceSection({
           <h3 className="text-xs font-semibold text-gray-800 dark:text-gray-200">
             {tPub("evidenceSectionHeading")}
           </h3>
-          {!evidenceUnavailable && evidenceQuery.data && (
+          {showEvidenceHistory && !evidenceUnavailable && evidenceQuery.data && (
             <span className="inline-flex items-center rounded-full bg-gray-200/80 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
               {t("evidenceCountBadge", {
                 count: String(evidenceList.length),
@@ -166,20 +168,35 @@ function ChecklistItemEvidenceSection({
           )}
         </div>
 
-        {canSubmitHere && (
-          <Button
-            type="button"
-            size="sm"
-            variant={isFormOpen ? "outline" : "primary"}
-            aria-expanded={isFormOpen}
-            onClick={() => {
-              setFormError(null);
-              setIsFormOpen((prev) => !prev);
-            }}
-          >
-            {isFormOpen ? t("evidenceHideForm") : tPub("submitEvidenceCta")}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canViewEvidence && !evidenceAccessRevoked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-expanded={showEvidenceHistory}
+              onClick={() => setShowEvidenceHistory((prev) => !prev)}
+            >
+              {showEvidenceHistory
+                ? t("evidenceHideHistory")
+                : tPub("loadEvidenceCta")}
+            </Button>
+          )}
+          {canSubmitHere && (
+            <Button
+              type="button"
+              size="sm"
+              variant={isFormOpen ? "outline" : "primary"}
+              aria-expanded={isFormOpen}
+              onClick={() => {
+                setFormError(null);
+                setIsFormOpen((prev) => !prev);
+              }}
+            >
+              {isFormOpen ? t("evidenceHideForm") : tPub("submitEvidenceCta")}
+            </Button>
+          )}
+        </div>
       </div>
 
       {item.requirement && (
@@ -279,13 +296,13 @@ function ChecklistItemEvidenceSection({
         </form>
       )}
 
-      {canViewEvidence && evidenceQuery.isPending && (
+      {canViewEvidence && showEvidenceHistory && evidenceQuery.isPending && (
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {t("evidenceLoading")}
         </p>
       )}
 
-      {canViewEvidence && evidenceQuery.isError && (
+      {canViewEvidence && showEvidenceHistory && evidenceQuery.isError && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
@@ -296,18 +313,23 @@ function ChecklistItemEvidenceSection({
               t("evidenceLoadError"),
             )}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void evidenceQuery.refetch()}
-          >
-            {tHandover("retry")}
-          </Button>
+          {!evidenceAccessRevoked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={evidenceQuery.isFetching}
+              aria-busy={evidenceQuery.isFetching}
+              onClick={() => void evidenceQuery.refetch()}
+            >
+              {tHandover("retry")}
+            </Button>
+          )}
         </div>
       )}
 
       {canViewEvidence &&
+        showEvidenceHistory &&
         !evidenceQuery.isPending &&
         !evidenceQuery.isError &&
         evidenceList.length === 0 && (
@@ -316,7 +338,7 @@ function ChecklistItemEvidenceSection({
           </p>
         )}
 
-      {!evidenceUnavailable && evidenceList.length > 0 && (
+      {showEvidenceHistory && !evidenceUnavailable && evidenceList.length > 0 && (
         <ul className="space-y-2">
           {evidenceList.map((ev) => (
             <li
