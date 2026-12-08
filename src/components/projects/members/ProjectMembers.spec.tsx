@@ -1121,3 +1121,103 @@ it("opens the Add & Appoint Leader modal even when addModalOpen={false} is contr
   expect(addAttempts).toBe(2);
 
 });
+
+it("surfaces a non-blocking open handover advisory with Project Handover link when confirming removal", async () => {
+  let removed = false;
+  api.mockImplementation(async (endpoint, options) => {
+    if (endpoint === "/auth/me") return user;
+    if (endpoint.startsWith("/handover/projects/project-1/handovers")) {
+      return {
+        data: [
+          {
+            id: "ho-1",
+            projectId: "project-1",
+            teamId: null,
+            departingUserId: "user-1",
+            assignedLeaderId: "leader-1",
+            successorUserId: null,
+            assignmentVersion: 1,
+            title: "Core service handover",
+            version: 1,
+            status: "OPEN",
+            publishedRevisionId: null,
+            draftVersion: 1,
+            targetCompletionDate: "2026-12-01T00:00:00.000Z",
+            overdue: false,
+            createdAt: "2026-11-01T00:00:00.000Z",
+            updatedAt: "2026-11-01T00:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      };
+    }
+    if (options?.method === "DELETE") {
+      removed = true;
+      return undefined;
+    }
+    return page(removed ? [] : [member]);
+  });
+
+  mount();
+  await findMember("user-1");
+  expect(
+    api.mock.calls.some(([ep]) => ep.startsWith("/handover/")),
+  ).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const dialog = screen.getByRole("dialog", { name: "Remove member" });
+  expect(
+    within(dialog).getByText(
+      "Removing a member from this Project does not revoke their Organization membership.",
+    ),
+  ).toBeVisible();
+  expect(
+    await within(dialog).findByText(
+      "1 open knowledge handover involves this member",
+    ),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("link", { name: "Open Project Handover" }),
+  ).toHaveAttribute("href", "/projects/project-1/handover");
+
+  const confirmButton = within(dialog).getByRole("button", {
+    name: "Confirm removal",
+  });
+  expect(confirmButton).toBeEnabled();
+  fireEvent.click(confirmButton);
+
+  expect(
+    await screen.findByText("Member removed from active Project access."),
+  ).toBeVisible();
+});
+
+it("fails open when the Project handover check returns 503 and still permits removal", async () => {
+  api.mockImplementation(async (endpoint, options) => {
+    if (endpoint === "/auth/me") return user;
+    if (endpoint.startsWith("/handover/projects/project-1/handovers")) {
+      throw new ApiError(503, "HANDOVER_UNAVAILABLE", "Unavailable");
+    }
+    if (options?.method === "DELETE") return undefined;
+    return page([member]);
+  });
+
+  mount();
+  await findMember("user-1");
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Remove member" });
+  expect(
+    await within(dialog).findByText(
+      /Unable to verify open knowledge handovers right now/,
+    ),
+  ).toBeVisible();
+
+  const confirmButton = within(dialog).getByRole("button", {
+    name: "Confirm removal",
+  });
+  expect(confirmButton).toBeEnabled();
+  fireEvent.click(confirmButton);
+  expect(
+    await screen.findByText("Member removed from active Project access."),
+  ).toBeVisible();
+});

@@ -17,6 +17,7 @@ import type {
 import type { OrganizationMutationAck } from "./organization-memberships.contract";
 import {
   cancelOrganizationInvitation,
+  getMemberOffboardingHandoverSummary,
   getOrganizationOverview,
   getOrganizationSettings,
   inviteOrganizationMember,
@@ -42,6 +43,13 @@ export const organizationMembershipKeys = {
     [...organizationMembershipKeys.scope(actorId, organizationId), "overview"] as const,
   settings: (actorId: string, organizationId: string) =>
     [...organizationMembershipKeys.scope(actorId, organizationId), "settings"] as const,
+  offboardingHandoverSummary: (organizationId: string, targetUserId: string) =>
+    [
+      "organization-memberships",
+      "offboarding-handover-summary",
+      organizationId,
+      targetUserId,
+    ] as const,
 };
 
 function queryOptions() {
@@ -109,6 +117,36 @@ export function useOrganizationSettingsQuery(
   });
 }
 
+export function useMemberOffboardingHandoverSummaryQuery(
+  organizationId: string,
+  targetUserId: string | null | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  const normalizedTargetUserId = targetUserId?.trim() ?? "";
+  return useQuery({
+    queryKey: organizationMembershipKeys.offboardingHandoverSummary(
+      organizationId,
+      normalizedTargetUserId,
+    ),
+    enabled:
+      Boolean(organizationId && normalizedTargetUserId) &&
+      options.enabled !== false,
+    retry: false,
+    throwOnError: false,
+    staleTime: 15_000,
+    gcTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    networkMode: "always" as const,
+    queryFn: ({ signal }) =>
+      getMemberOffboardingHandoverSummary(
+        organizationId,
+        normalizedTargetUserId,
+        signal,
+      ),
+  });
+}
+
 function useMembershipMutation<TInput>(
   actorId: string,
   organizationId: string,
@@ -129,6 +167,7 @@ function useMembershipMutation<TInput>(
         queryClient.invalidateQueries({ queryKey: ["projects", organizationId] }),
         queryClient.invalidateQueries({ queryKey: ["project-members", organizationId] }),
         queryClient.invalidateQueries({ queryKey: ["organization-handover-candidates", actorId, organizationId] }),
+        queryClient.invalidateQueries({ queryKey: ["organization-memberships", "offboarding-handover-summary", organizationId] }),
       ]);
     },
   });

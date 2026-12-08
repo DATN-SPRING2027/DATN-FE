@@ -524,6 +524,40 @@ export type UpdateOrganizationSettingsInput = Readonly<{
   name?: string;
   description?: string | null;
 }>;
+export type MemberOffboardingHandoverCounts = Readonly<{
+  openAsDepartingCount: number;
+  pendingSuccessorCount: number;
+  openAsCoordinatorCount: number;
+  openAsSuccessorCount: number;
+  activeProjectCount: number;
+  activeProjectsWithoutOpenHandoverCount: number;
+  hiddenPrivateProjectCount: number;
+}>;
+export type MemberOffboardingVisibleProject = Readonly<{
+  projectId: string;
+  key: string;
+  name: string;
+  openAsDepartingCount: number;
+  pendingSuccessorCount: number;
+  openAsCoordinatorCount: number;
+  openAsSuccessorCount: number;
+  openHandoverIds: readonly string[];
+  canInitiateHandover: boolean;
+  canOpenHandoverWorkspace: boolean;
+}>;
+export type MemberOffboardingCoordinatorRecoveryRef = Readonly<{
+  projectId: string;
+  handoverId: string;
+  isRestrictedProject: true;
+}>;
+export type MemberOffboardingHandoverSummaryDto = Readonly<{
+  organizationId: string;
+  targetUserId: string;
+  checkedAt: string;
+  counts: MemberOffboardingHandoverCounts;
+  visibleProjects: readonly MemberOffboardingVisibleProject[];
+  coordinatorRecoveryRefs: readonly MemberOffboardingCoordinatorRecoveryRef[];
+}>;
 
 function parseOrganizationCore(
   value: unknown,
@@ -664,5 +698,114 @@ export function parseOrganizationSettings(
     editableFields,
     managers: value.managers.map(parseManagerSummary),
     availablePermissions,
+  };
+}
+
+function isOpaqueIdentifier(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= 128 &&
+    !/[/?#\\\s]/.test(value)
+  );
+}
+
+export function parseMemberOffboardingHandoverSummary(
+  value: unknown,
+  organizationId: string,
+  targetUserId: string,
+): MemberOffboardingHandoverSummaryDto {
+  if (
+    !isOrganizationResourceId(organizationId) ||
+    !isOrganizationResourceId(targetUserId) ||
+    !isRecord(value) ||
+    value.organizationId !== organizationId ||
+    value.targetUserId !== targetUserId ||
+    !isDateTime(value.checkedAt) ||
+    !isRecord(value.counts) ||
+    !Array.isArray(value.visibleProjects) ||
+    !Array.isArray(value.coordinatorRecoveryRefs)
+  ) {
+    throw invalidResponse();
+  }
+
+  const rawCounts = value.counts;
+  if (
+    !isNonnegativeInteger(rawCounts.openAsDepartingCount) ||
+    !isNonnegativeInteger(rawCounts.pendingSuccessorCount) ||
+    !isNonnegativeInteger(rawCounts.openAsCoordinatorCount) ||
+    !isNonnegativeInteger(rawCounts.openAsSuccessorCount) ||
+    !isNonnegativeInteger(rawCounts.activeProjectCount) ||
+    !isNonnegativeInteger(rawCounts.activeProjectsWithoutOpenHandoverCount) ||
+    !isNonnegativeInteger(rawCounts.hiddenPrivateProjectCount)
+  ) {
+    throw invalidResponse();
+  }
+
+  const visibleProjects: MemberOffboardingVisibleProject[] =
+    value.visibleProjects.map((item) => {
+      if (
+        !isRecord(item) ||
+        !isOpaqueIdentifier(item.projectId) ||
+        typeof item.key !== "string" ||
+        typeof item.name !== "string" ||
+        !isNonnegativeInteger(item.openAsDepartingCount) ||
+        !isNonnegativeInteger(item.pendingSuccessorCount) ||
+        !isNonnegativeInteger(item.openAsCoordinatorCount) ||
+        !isNonnegativeInteger(item.openAsSuccessorCount) ||
+        !Array.isArray(item.openHandoverIds) ||
+        item.openHandoverIds.some((id) => !isOpaqueIdentifier(id)) ||
+        typeof item.canInitiateHandover !== "boolean" ||
+        typeof item.canOpenHandoverWorkspace !== "boolean"
+      ) {
+        throw invalidResponse();
+      }
+      return {
+        projectId: item.projectId,
+        key: item.key,
+        name: item.name,
+        openAsDepartingCount: item.openAsDepartingCount,
+        pendingSuccessorCount: item.pendingSuccessorCount,
+        openAsCoordinatorCount: item.openAsCoordinatorCount,
+        openAsSuccessorCount: item.openAsSuccessorCount,
+        openHandoverIds: [...(item.openHandoverIds as string[])],
+        canInitiateHandover: item.canInitiateHandover,
+        canOpenHandoverWorkspace: item.canOpenHandoverWorkspace,
+      };
+    });
+
+  const coordinatorRecoveryRefs: MemberOffboardingCoordinatorRecoveryRef[] =
+    value.coordinatorRecoveryRefs.map((item) => {
+      if (
+        !isRecord(item) ||
+        !isOpaqueIdentifier(item.projectId) ||
+        !isOpaqueIdentifier(item.handoverId) ||
+        item.isRestrictedProject !== true
+      ) {
+        throw invalidResponse();
+      }
+      return {
+        projectId: item.projectId,
+        handoverId: item.handoverId,
+        isRestrictedProject: true,
+      };
+    });
+
+  return {
+    organizationId,
+    targetUserId,
+    checkedAt: value.checkedAt,
+    counts: {
+      openAsDepartingCount: rawCounts.openAsDepartingCount,
+      pendingSuccessorCount: rawCounts.pendingSuccessorCount,
+      openAsCoordinatorCount: rawCounts.openAsCoordinatorCount,
+      openAsSuccessorCount: rawCounts.openAsSuccessorCount,
+      activeProjectCount: rawCounts.activeProjectCount,
+      activeProjectsWithoutOpenHandoverCount:
+        rawCounts.activeProjectsWithoutOpenHandoverCount,
+      hiddenPrivateProjectCount: rawCounts.hiddenPrivateProjectCount,
+    },
+    visibleProjects,
+    coordinatorRecoveryRefs,
   };
 }

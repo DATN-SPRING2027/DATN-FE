@@ -20,6 +20,7 @@ import {
   useProjectLeaderActions,
   useProjectLeadersQuery,
 } from "@/lib/queries/projects/useProjectLeaders";
+import { useHandoversQuery } from "@/lib/queries/handovers/useHandovers";
 import ProjectState from "../ProjectState";
 import MemberAddForm from "./MemberAddForm";
 import MemberNotification from "./MemberNotification";
@@ -111,6 +112,21 @@ function ScopedProjectMembers({
   const leaderActions = useProjectLeaderActions(organizationId, projectId);
   const add = useAddProjectMember(organizationId, projectId);
   const remove = useRemoveProjectMember(organizationId, projectId);
+  const openHandovers = useHandoversQuery(
+    projectId,
+    { status: "OPEN" },
+    { enabled: confirmation.isOpen && Boolean(selected) },
+  );
+  const memberOpenHandovers = useMemo(() => {
+    if (!selected || !openHandovers.data?.data) return [];
+    return openHandovers.data.data.filter(
+      (handover) =>
+        handover.status === "OPEN" &&
+        (handover.departingUserId === selected.userId ||
+          handover.assignedLeaderId === selected.userId ||
+          handover.successorUserId === selected.userId),
+    );
+  }, [openHandovers.data, selected]);
   const membersAccessLost = isAccessOrResourceUnavailableError(members.error);
   const leadersAccessLost = isAccessOrResourceUnavailableError(leaders.error);
 
@@ -651,7 +667,15 @@ function ScopedProjectMembers({
         remove.isError) && (
         <MemberRemoveConfirmation
           isOpen={confirmation.isOpen}
+          projectId={projectId}
           member={members.isError || members.isFetching ? undefined : selected}
+          openHandovers={memberOpenHandovers}
+          handoverCheckLoading={
+            confirmation.isOpen && Boolean(selected) && openHandovers.isPending
+          }
+          handoverCheckError={
+            confirmation.isOpen && Boolean(selected) && openHandovers.isError
+          }
           error={remove.error}
           pending={busy}
           disabled={

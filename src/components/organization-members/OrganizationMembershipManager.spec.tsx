@@ -1106,6 +1106,114 @@ describe("Organization membership management page", () => {
     expect(screen.queryByRole("dialog", { name: "Invite member to Organization" })).not.toBeInTheDocument();
   });
 
+  it("loads offboarding Knowledge Handover readiness summary on Suspend/Remove and surfaces visible & restricted recovery links", async () => {
+    const restrictedProjectId = "8123456789abcdef01234567";
+    api.mockImplementation(async (endpoint) => {
+      if (endpoint === "/auth/me") return user;
+      if (endpoint.includes("/memberships?")) return membershipPage([membership("ACTIVE")]);
+      if (endpoint.includes("/invitations?")) return invitationPage();
+      if (endpoint.startsWith("/iam/projects?")) {
+        return { data: [], pagination: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 } };
+      }
+      if (endpoint === `/handover/organizations/${organizationId}/members/${userId}/offboarding-summary`) {
+        return {
+          organizationId,
+          targetUserId: userId,
+          checkedAt: "2026-10-10T10:00:00.000Z",
+          counts: {
+            openAsDepartingCount: 1,
+            pendingSuccessorCount: 1,
+            openAsCoordinatorCount: 1,
+            openAsSuccessorCount: 0,
+            activeProjectCount: 2,
+            activeProjectsWithoutOpenHandoverCount: 0,
+            hiddenPrivateProjectCount: 1,
+          },
+          visibleProjects: [
+            {
+              projectId,
+              key: "CORE",
+              name: "Continuum Core",
+              openAsDepartingCount: 1,
+              pendingSuccessorCount: 1,
+              openAsCoordinatorCount: 0,
+              openAsSuccessorCount: 0,
+              openHandoverIds: ["ho-core-1"],
+              canInitiateHandover: true,
+              canOpenHandoverWorkspace: true,
+            },
+          ],
+          coordinatorRecoveryRefs: [
+            {
+              projectId: restrictedProjectId,
+              handoverId: "ho-priv-1",
+              isRestrictedProject: true,
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected request ${endpoint}`);
+    });
+
+    mount();
+    await screen.findByText("Alex Member");
+    openMemberMenu("Suspend");
+
+    const dialog = await screen.findByRole("dialog", { name: "Suspend Organization membership?" });
+    const readiness = await within(dialog).findByRole("region", { name: "Knowledge Handover Readiness" });
+    expect(await within(readiness).findByText("Continuum Core")).toBeVisible();
+    expect(within(readiness).getByRole("link", { name: "Open handover" })).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/handover/ho-core-1`,
+    );
+    expect(
+      within(readiness).getByRole("link", { name: "Restricted handover #1 — Reassign coordinator" }),
+    ).toHaveAttribute("href", `/projects/${restrictedProjectId}/handover/ho-priv-1`);
+    expect(
+      within(readiness).getByText("1 private Project is hidden because you are not a member."),
+    ).toBeVisible();
+  });
+
+  it("fails open on 503 Handover service outage and still allows immediate SECURITY_INCIDENT suspension", async () => {
+    vi.spyOn(document, "cookie", "get").mockReturnValue("__Host-csrf=csrf-value");
+    api.mockImplementation(async (endpoint, options) => {
+      if (endpoint === "/auth/me") return user;
+      if (endpoint.includes("/memberships?")) return membershipPage([membership("ACTIVE")]);
+      if (endpoint.includes("/invitations?")) return invitationPage();
+      if (endpoint.startsWith("/iam/projects?")) {
+        return { data: [], pagination: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 } };
+      }
+      if (endpoint.endsWith("/offboarding-summary")) {
+        throw new ApiError(503, "HANDOVER_UNAVAILABLE", "Handover service down");
+      }
+      if (endpoint.endsWith("/suspend") && options?.method === "POST") {
+        return mutationAck("SUSPENDED");
+      }
+      throw new Error(`Unexpected request ${endpoint}`);
+    });
+
+    mount();
+    await screen.findByText("Alex Member");
+    openMemberMenu("Suspend");
+
+    const dialog = await screen.findByRole("dialog", { name: "Suspend Organization membership?" });
+    const readiness = await within(dialog).findByRole("region", { name: "Knowledge Handover Readiness" });
+    expect(await within(readiness).findByText(/Unable to verify handover status right now/)).toBeVisible();
+    expect(within(readiness).queryByText(/No open knowledge handovers/)).not.toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "SECURITY_INCIDENT" } });
+    const confirmBtn = within(dialog).getByRole("button", { name: "Suspend member" });
+    expect(confirmBtn).toBeEnabled();
+    fireEvent.click(confirmBtn);
+
+    expect(await screen.findByText("The server accepted the request.")).toBeVisible();
+    const suspendCall = api.mock.calls.find(([ep, opts]) => ep.endsWith("/suspend") && opts?.method === "POST");
+    expect(JSON.parse(String(suspendCall?.[1]?.body))).toEqual({
+      expectedMembershipVersion: 3,
+      reasonCode: "SECURITY_INCIDENT",
+    });
+  });
+
   it("noop view member cleanup", () => {
     expect(screen.queryByRole("dialog", { name: "Invite member to Organization" })).not.toBeInTheDocument();
   });

@@ -2,6 +2,7 @@ import { apiClient, ApiError } from "@/lib/api-client";
 import {
   isOrganizationResourceId,
   parseAdminInvitationPage,
+  parseMemberOffboardingHandoverSummary,
   parseMembershipPage,
   parseMutationAck,
   parseOrganizationOverview,
@@ -10,6 +11,7 @@ import {
   type AdminInvitationPage,
   type CancelInvitationInput,
   type InviteMemberInput,
+  type MemberOffboardingHandoverSummaryDto,
   type MembershipListStatus,
   type OrganizationMutationAck,
   type OrganizationMembershipPage,
@@ -108,8 +110,8 @@ function assertFilter(filter: MembershipListFilter): void {
   ) throw new ApiError(422, "VALIDATION_FAILED", "Invalid membership list filter");
 }
 
-function timeout(signal?: AbortSignal): AbortSignal {
-  const timeoutSignal = AbortSignal.timeout(15_000);
+function timeout(signal?: AbortSignal, durationMs = 15_000): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(durationMs);
   return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 }
 
@@ -143,6 +145,20 @@ export async function listOrganizationInvitations(
     { signal: timeout(signal), cache: "no-store" },
   );
   return parseAdminInvitationPage(response, organizationId);
+}
+
+export async function getMemberOffboardingHandoverSummary(
+  organizationId: string,
+  userId: string,
+  signal?: AbortSignal,
+): Promise<MemberOffboardingHandoverSummaryDto> {
+  const organization = requireOrganizationId(organizationId);
+  const targetUser = requireResourceId(userId, "user identifier");
+  const response = await apiClient<unknown>(
+    `/handover/organizations/${organization}/members/${targetUser}/offboarding-summary`,
+    { signal: timeout(signal, 8_000), cache: "no-store" },
+  );
+  return parseMemberOffboardingHandoverSummary(response, organizationId, userId);
 }
 
 export async function getOrganizationOverview(
