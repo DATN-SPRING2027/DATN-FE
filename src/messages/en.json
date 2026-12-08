@@ -48,7 +48,11 @@
     "copy": "Copy to clipboard",
     "copied": "Copied",
     "toggleTheme": "Toggle color theme",
-    "localeCode": "en"
+    "localeCode": "en",
+    "backToContext": "Back to previous context",
+    "openSource": "Open source",
+    "askAiChat": "Ask in AI Chat",
+    "relatedContext": "Related context"
   },
   "roleLabels": {
     "platformOperator": "Admin",
@@ -3146,7 +3150,13 @@
       "colAssignee": "Assignee",
       "tableEmpty": "No work items match the current priority filter.",
       "countAndPercent": "{count} ({percent}%)"
-    }
+    },
+    "relatedContextTitle": "Related context",
+    "viewTaskNotes": "View Task Notes",
+    "askAiAboutTask": "Ask in AI Chat",
+    "askAiAboutTaskPrompt": "Help me review context, notes, and blockers for task {key}: {title}.",
+    "linkedWorkReportsLabel": "Work reports",
+    "linkedHandoversLabel": "Handovers"
   },
   "organizationMembers": {
     "handoverTitle": "Hand over Project leadership",
@@ -3156,6 +3166,32 @@
     "handoverSelect": "Select a replacement Leader",
     "handoverNoCandidates": "No other active Organization members are available.",
     "handoverInvalid": "This handover could not be completed because a Project or replacement member changed. Refresh the list and choose again.",
+    "knowledgeHandoverTitle": "Knowledge Handover Readiness",
+    "knowledgeHandoverAdvisoryBadge": "Advisory",
+    "knowledgeHandoverChecking": "Checking knowledge handover status…",
+    "knowledgeHandoverSeparateNote": "Knowledge Handover and Organization offboarding are separate operations. You can revoke access now and manage or complete handovers afterward.",
+    "knowledgeHandoverUnavailableBadge": "Unverified",
+    "knowledgeHandoverUnavailableMessage": "Unable to verify handover status right now. This check is advisory and does not block suspending or removing access.",
+    "knowledgeHandoverRetryCheck": "Retry check",
+    "knowledgeHandoverReadyBadge": "Ready",
+    "knowledgeHandoverReadyMessage": "No open knowledge handovers or uncovered active Projects were found for this member.",
+    "knowledgeHandoverHiddenPrivateNote": "{count, plural, one {# private Project is hidden because you are not a member.} other {# private Projects are hidden because you are not a member.}}",
+    "knowledgeHandoverOpenDepartingLabel": "Open handovers",
+    "knowledgeHandoverPendingSuccessorLabel": "Pending successor",
+    "knowledgeHandoverUncoveredProjectsLabel": "Active Projects without handover",
+    "knowledgeHandoverOpenCoordinatorLabel": "Coordinating open handovers",
+    "knowledgeHandoverOpenSuccessorLabel": "Receiving open handovers",
+    "knowledgeHandoverVisibleProjectsHeading": "Visible Projects",
+    "knowledgeHandoverProjectOpenBadge": "{count, plural, one {# open handover} other {# open handovers}}",
+    "knowledgeHandoverProjectPendingSuccessorBadge": "{count, plural, one {# pending successor} other {# pending successors}}",
+    "knowledgeHandoverProjectCoordinatorBadge": "{count, plural, one {Coordinator (#)} other {Coordinator (#)}}",
+    "knowledgeHandoverProjectSuccessorBadge": "{count, plural, one {Successor (#)} other {Successor (#)}}",
+    "knowledgeHandoverProjectNoHandoverBadge": "No open handover",
+    "knowledgeHandoverOpenWorkspace": "Open handover",
+    "knowledgeHandoverInitiateLink": "Start handover",
+    "knowledgeHandoverCoordinatorRecoveryTitle": "Restricted Project coordinator recovery",
+    "knowledgeHandoverCoordinatorRecoveryHint": "This member coordinates open handovers in private Projects you do not belong to. Project names are hidden; use metadata-only recovery to reassign the coordinator.",
+    "knowledgeHandoverReassignCoordinatorLink": "Restricted handover #{index} — Reassign coordinator",
     "title": "Organization members",
     "home": "Home",
     "breadcrumbLabel": "Breadcrumb",
@@ -3476,6 +3512,12 @@
     "removing": "Removing…",
     "cancel": "Cancel",
     "confirmHint": "Remove {userId} from active Project access? Their membership history is preserved.",
+    "orgMembershipUnaffectedHint": "Removing a member from this Project does not revoke their Organization membership.",
+    "handoverCheckLoading": "Checking open knowledge handovers for this Project…",
+    "handoverCheckUnavailable": "Unable to verify open knowledge handovers right now. You can still remove this member from the Project.",
+    "openHandoversAdvisoryTitle": "{count, plural, one {# open knowledge handover involves this member} other {# open knowledge handovers involve this member}}",
+    "openHandoversAdvisoryHint": "This notice is advisory and does not block Project removal. Review or reassign the handover in the Project Handover workspace.",
+    "openProjectHandoverLink": "Open Project Handover",
     "status": "Membership status",
     "statusColumn": "Status",
     "role": "Role",
@@ -3686,7 +3728,10 @@
       "autoApproveToggleOff": "Hold as Pending Review (skip SAG)",
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
-      "shortContentNudge": "Short note ({count}/30) · Auto-held as Pending Review"
+      "shortContentNudge": "Short note ({count}/30) · Auto-held as Pending Review",
+      "viewAllTaskNotes": "View all Task Notes",
+      "openInTaskNotes": "Open in Task Notes",
+      "retryIndexError": "Could not retry AI indexing. Please try again."
     },
     "documents": {
       "title": "Project documents",
@@ -4045,7 +4090,14 @@
         "DESIGN": "Design",
         "TECHNICAL_SPECIFICATION": "Technical specification",
         "OTHER": "Other"
-      }
+      },
+      "askAiChat": "Ask in AI Chat",
+      "askAiChatPrompt": "Summarize key points and constraints from document \"{title}\".",
+      "relatedContextHeading": "Related context",
+      "linkedReportsLabel": "Referenced by reports",
+      "linkedHandoversLabel": "Included in handovers",
+      "documentUnavailable": "This document is unavailable or you no longer have access to it.",
+      "versionSplitLiveNotice": "v{activeVersion} remains live in AI Search while v{currentVersion} ({status}) is in progress."
     },
     "reports": {
       "title": "Periodic work reports",
@@ -4294,7 +4346,10 @@
         "leaderSeedNoMatchingDraft": "No editable Leader draft was found for period {period}. The seed was not applied to avoid overwriting a different period."
       },
       "reviewRoutingMemberHint": "Submitting sends this report as Pending Review for Project Leader or Organization Manager review before approval and SAG indexing.",
-      "reviewRoutingLeaderHint": "Submitting sends this Leader report as Pending Review for Organization Manager review before approval and SAG indexing."
+      "reviewRoutingLeaderHint": "Submitting sends this Leader report as Pending Review for Organization Manager review before approval and SAG indexing.",
+      "reportUnavailable": "This work report is unavailable or you no longer have access to it.",
+      "referencedDocumentsHeading": "Referenced documents",
+      "referencedDocumentChip": "Document #{code}"
     },
     "projectCode": "Project {code}",
     "breadcrumb": "Work Notes breadcrumb",
@@ -6475,7 +6530,8 @@
     "citationSessionHoverTitle": "Session continuity memory",
     "citationSourcesStripLabel": "Cited sources",
     "citationExpandSources": "Show excerpts",
-    "citationCollapseSources": "Hide excerpts"
+    "citationCollapseSources": "Hide excerpts",
+    "openSourceDocumentAria": "Open document {title}"
   },
   "handover": {
     "aiCoverage": {
@@ -6940,7 +6996,8 @@
       "batchLabel": "Batch {id}",
       "epochLabel": "Epoch #{epoch}",
       "reconcileErrorFallback": "Could not reconcile transfer batch.",
-      "taskFallbackLabel": "Task {id}"
+      "taskFallbackLabel": "Task {id}",
+      "driftedAfterTransferBadge": "Ownership drifted"
     },
     "qa": {
       "title": "Cited Package Q&A",
@@ -7284,7 +7341,8 @@
       "evidenceLinksLabel": "Supporting HTTPS links (optional)",
       "evidenceCountBadge": "{count} submission(s)",
       "evidenceHideForm": "Hide form",
-      "evidenceHideHistory": "Hide evidence history"
+      "evidenceHideHistory": "Hide evidence history",
+      "revokedSourcesCount": "{count} revoked"
     },
     "fiveStep": {
       "previewError": "Could not load the handover preview.",
@@ -7493,6 +7551,192 @@
       "readinessUnderstood": "B understood {done}/{total}",
       "readinessOpenClarifications": "{count} open questions",
       "readinessSourceAlert": "{count} source alert(s)"
+    },
+    "preflight": {
+      "sectionAria": "Handover readiness preflight check",
+      "modalTitle": "Review readiness before publishing",
+      "modalDesc": "Verify task handover notes, recipient source access, and blocking issues before publishing this immutable revision.",
+      "confirmPublishCta": "Publish package",
+      "openFullDraftCta": "Open Full Draft instead",
+      "loading": "Checking handover scope, task notes, and recipient access...",
+      "errorTitle": "Could not complete readiness check",
+      "errorFallback": "Unable to run preflight readiness check right now.",
+      "rerunCta": "Retry check",
+      "recheckCta": "Re-check",
+      "staleTitle": "Preflight summary is out of date",
+      "staleBody": "Tasks, notes, or source permissions changed since the last check. Review the updated summary below before publishing.",
+      "historicalUnavailableTitle": "Preflight summary not recorded",
+      "historicalUnavailableBody": "This handover package was published before readiness preflight tracking was introduced.",
+      "statusBlockedTitle": "Publishing is blocked",
+      "statusBlockedDesc": "Resolve every blocking issue below or open the Full Draft editor to prepare this handover manually.",
+      "statusWarningsTitle": "Ready with warnings",
+      "statusWarningsDesc": "Review and explicitly acknowledge the warnings below before fast-publishing this package.",
+      "statusReadyTitle": "Ready to publish",
+      "statusReadyDesc": "All selected tasks and recipient-readable sources passed readiness checks.",
+      "statusReviewTitle": "Review readiness summary",
+      "countTasksLabel": "Selected tasks",
+      "countNotesLabel": "Tasks with notes",
+      "countReadableSourcesLabel": "Readable sources",
+      "countExcludedSourcesLabel": "Excluded sources",
+      "hardBlockersHeading": "Blocking issues ({count})",
+      "nonBypassableBadge": "Cannot bypass",
+      "warningsHeading": "Warnings requiring confirmation ({count})",
+      "acknowledgeWarningsLabel": "I have reviewed these readiness warnings and confirm publishing this handover package.",
+      "missingNotesHeading": "Selected tasks missing handover notes ({count})",
+      "criticalMissingBadge": "{count} high priority",
+      "addNoteLinkCta": "Add note",
+      "openTaskLinkCta": "Open task",
+      "excludedSourcesHeading": "Sources excluded from recipient package ({count})",
+      "revokedSourceOpaqueLabel": "Revoked knowledge source",
+      "taskHasNoteBadge": "Has note",
+      "taskNoteCountBadge": "{count} notes",
+      "taskMissingNoteBadge": "Missing note",
+      "issueCode": {
+        "HANDOVER_EMPTY_SCOPE": "At least one unfinished task or one recipient-readable source is required to publish.",
+        "TASK_NOT_IN_HANDOVER_SELECTION": "One or more selected tasks are no longer eligible for this handover.",
+        "SOURCE_NOT_ELIGIBLE": "One or more selected sources are not eligible for handover publication.",
+        "SOURCE_VERSION_NOT_CURRENT": "One or more selected sources have a newer version. Refresh and re-select the latest version.",
+        "SOURCE_REVOKED": "One or more selected sources have been revoked and cannot be published.",
+        "CRITICAL_TASKS_MISSING_NOTES": "{count} high-priority task(s) do not have a confirmed handover note yet.",
+        "TASKS_MISSING_NOTES": "{count} selected task(s) are missing a confirmed handover note.",
+        "SOURCES_EXCLUDED_FOR_RECIPIENT": "{count} selected source(s) cannot be included for the recipient and will be excluded.",
+        "SUCCESSOR_UNASSIGNED": "No successor is assigned yet. Recipient access was checked using least-privilege member rules.",
+        "SOURCES_NOT_INDEXED_IN_AI": "{count} selected source(s) are not yet indexed in AI search, which may limit AI Q&A coverage."
+      },
+      "exclusionReason": {
+        "RECIPIENT_ACL_DENIED": "Recipient lacks access",
+        "NO_EXCERPT": "No readable text",
+        "CAP_EXCEEDED": "Package source limit reached",
+        "SOURCE_REVOKED": "Revoked"
+      }
+    },
+    "postAcceptance": {
+      "sectionAria": "Post-acceptance action workspace",
+      "workspaceTitle": "Takeover status & live ownership",
+      "unavailableTitle": "Live post-acceptance summary unavailable",
+      "unavailableBody": "Detailed post-acceptance ownership telemetry was not recorded for this historical package. Use the sections below to inspect tasks, sources, and clarifications.",
+      "acceptedBadge": "Receipt confirmed",
+      "awaitingAcceptanceBadge": "Awaiting acceptance",
+      "acceptanceReceiptLine": "Revision #{revision} · Assignment epoch v{epoch} · Confirmed {acceptedAt} UTC",
+      "acceptancePendingLine": "Revision #{revision} · Assignment epoch v{epoch} · Not yet confirmed",
+      "lifecycleStepperAria": "Handover completion lifecycle",
+      "stageAccepted": "Package accepted",
+      "stageTasksTransferred": "Tasks transferred",
+      "stageFollowUps": "Follow-ups cleared",
+      "stageCompleted": "Handover completed",
+      "separationInvariantNote": "Confirming receipt does not automatically transfer tasks or close the handover — live ownership and Leader verification are tracked separately.",
+      "blockersLabel": "Remaining completion gates:",
+      "headerSummaryTransferAttention": "Package accepted — one or more pinned tasks have a transfer conflict or drift that requires Leader reconciliation.",
+      "headerSummaryAcceptedPendingTransfer": "Package accepted — waiting for Leader to transfer pinned tasks to you.",
+      "headerSummaryFollowUpsInProgress": "Tasks verified — resolve remaining checklist items or follow-ups before final completion.",
+      "headerSummaryReadyToComplete": "All tasks and checklist gates are satisfied — ready for Leader completion.",
+      "tasksSectionTitle": "Pinned tasks & live ownership",
+      "jumpTasksCta": "Open all tasks",
+      "taskStatTransferred": "Transferred",
+      "taskStatAlreadyAssigned": "Already yours",
+      "taskStatPending": "Pending",
+      "taskStatConflict": "Conflicts",
+      "taskStatUnknown": "Verifying",
+      "taskStatLiveTerminal": "Closed live",
+      "noSelectedTasks": "No tasks were pinned in this handover package.",
+      "ownedByYouBadge": "Owned by you",
+      "taskNotesCount": "{count} note(s)",
+      "sourcesHealthTitle": "Knowledge sources health",
+      "jumpSourcesCta": "Open sources",
+      "sourceStatCurrent": "Readable & current",
+      "sourceStatDrifted": "Updated since pin",
+      "sourceStatIndexed": "AI indexed",
+      "sourceStatPendingIndex": "Pending AI index",
+      "revokedSourcesOpaqueNotice": "{count} pinned source(s) have been revoked and removed from access. Titles and content are withheld.",
+      "followUpsTitle": "Open follow-ups",
+      "jumpFollowUpsCta": "Open clarifications",
+      "followUpStatOpen": "{count} open",
+      "followUpStatMine": "{count} assigned to you",
+      "followUpStatResolved": "{count} resolved",
+      "followUpsEmpty": "No follow-up items recorded for this revision.",
+      "followUpDueDate": "Due {date}",
+      "assignedToMeBadge": "Assigned to you",
+      "nextActionsHeading": "Recommended next steps",
+      "lifecycleStage": {
+        "AWAITING_ACCEPTANCE": "Awaiting acceptance",
+        "ACCEPTED_PENDING_TRANSFER": "Accepted · Pending transfer",
+        "TRANSFER_ATTENTION_REQUIRED": "Transfer attention required",
+        "IN_PROGRESS_FOLLOW_UPS": "Follow-ups in progress",
+        "READY_TO_COMPLETE": "Ready to complete",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled"
+      },
+      "assigneeScope": {
+        "DEPARTING": "Assigned to departing member",
+        "SUCCESSOR": "Assigned to successor",
+        "THIRD_PARTY": "Reassigned to another member",
+        "UNASSIGNED": "Unassigned",
+        "UNAVAILABLE": "Task unavailable"
+      },
+      "redactedTaskTitle": {
+        "DEPARTING": "Pinned task",
+        "SUCCESSOR": "Pinned task",
+        "THIRD_PARTY": "Reassigned task (details restricted)",
+        "UNASSIGNED": "Unassigned task",
+        "UNAVAILABLE": "Task no longer accessible"
+      },
+      "transferState": {
+        "PENDING": "Pending transfer",
+        "COMMITTED": "Transferred",
+        "ALREADY_ASSIGNED": "Already assigned",
+        "CONFLICT": "Transfer conflict",
+        "UNKNOWN": "Status verifying",
+        "DRIFTED": "Reassigned after transfer",
+        "SKIPPED": "Closed before transfer"
+      },
+      "conflictCode": {
+        "TASK_REASSIGNED_AFTER_DISPATCH": "This task was reassigned to someone else after transfer dispatch. Ask the project Leader to reconcile ownership.",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Live task ownership no longer matches the expected handover assignee. Ask the project Leader to reconcile.",
+        "TASK_VERSION_CONFLICT": "This task was updated concurrently during transfer. The project Leader needs to reconcile transfer status.",
+        "TASK_NOT_FOUND": "This pinned task could not be found in the project. The project Leader needs to reconcile.",
+        "GENERIC": "Task transfer requires Leader reconciliation before ownership can be verified."
+      },
+      "blocker": {
+        "HANDOVER_NOT_OPEN": "Handover is not open",
+        "SUCCESSOR_NOT_ASSIGNED": "Successor not assigned",
+        "NO_PUBLISHED_REVISION": "No published revision",
+        "PACKAGE_NOT_ACCEPTED_BY_CURRENT_SUCCESSOR": "Package not yet accepted",
+        "REQUIRED_ITEM_DEPENDENCY_UNAVAILABLE": "Required source unavailable",
+        "REQUIRED_ITEM_SOURCE_OUTDATED": "Required source drifted",
+        "REQUIRED_ITEM_GAP_REMAINS": "Documented gap remains",
+        "REQUIRED_ITEM_NOT_UNDERSTOOD": "Checklist item pending review",
+        "REQUIRED_ITEM_EVIDENCE_UNAPPROVED": "Evidence pending Leader approval",
+        "OPTIONAL_ITEM_UNRESOLVED_WITHOUT_EXCEPTION": "Optional item unresolved",
+        "TASK_TRANSFER_PENDING": "Task transfer pending",
+        "TASK_TRANSFER_DISPATCHED": "Task transfer in flight",
+        "TASK_TRANSFER_UNKNOWN": "Task transfer status unknown",
+        "TASK_TRANSFER_PARTIAL": "Task transfer partially completed",
+        "TASK_TRANSFER_CONFLICT": "Task transfer conflict",
+        "SELECTED_TASK_TRANSFER_NOT_CONFIRMED": "Selected tasks not yet transferred",
+        "SELECTED_TASK_NOT_FOUND": "Pinned task missing",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Task ownership drifted",
+        "GENERIC": "Completion gate pending"
+      },
+      "ownerRole": {
+        "DEPARTING": "Departing member",
+        "SUCCESSOR": "Successor",
+        "LEADER": "Leader",
+        "OTHER": "Project member"
+      },
+      "followUpStatus": {
+        "OPEN": "Open",
+        "RESOLVED": "Resolved"
+      },
+      "nextAction": {
+        "ACCEPT_PACKAGE": "Confirm package receipt",
+        "REVIEW_CHECKLIST": "Review knowledge checklist",
+        "REQUEST_LEADER_TRANSFER": "Wait for Leader to transfer tasks",
+        "REVIEW_TRANSFERRED_TASKS": "Review your transferred tasks",
+        "RECONCILE_CONFLICT": "Leader reconciliation needed for task conflict",
+        "RESOLVE_FOLLOW_UPS": "Resolve open follow-ups",
+        "ASK_CLARIFICATION": "Ask AI or raise clarification",
+        "COMPLETE_HANDOVER": "Ready for Leader to complete handover"
+      }
     }
   },
   "legalCenter": {
@@ -7600,7 +7844,13 @@
     "webgl": {
       "title": "3D WebGL view is unavailable on this browser/GPU",
       "retry": "Retry 3D view"
-    }
+    },
+    "openSource": "Open Source",
+    "askAiChat": "Ask in AI Chat",
+    "askAiChatPrompt": "Explain the knowledge unit \"{label}\" and cite related project sources.",
+    "sourceRevokedTitle": "Source revoked",
+    "sourceRevokedHint": "This source was revoked and is no longer available.",
+    "sourceUnavailableHint": "Source link unavailable for your current access scope."
   },
   "pageTitles": {
     "defaultApp": "Continuum — Project Governance & Living Knowledge",
@@ -8654,6 +8904,46 @@
       "left": "You left the meeting",
       "duplicate": "Meeting moved to another window",
       "disconnected": "You were disconnected"
+    }
+  },
+  "knowledgeAvailability": {
+    "businessReviewLabel": "Review",
+    "aiAvailabilityLabel": "AI Search",
+    "retryCta": "Retry indexing",
+    "retryingCta": "Retrying...",
+    "lastAttemptLabel": "Last attempt: {time} UTC",
+    "versionSplit": "v{activeVersion} Indexed · v{nextVersion} {nextState}",
+    "review": {
+      "APPROVED": "Approved",
+      "CONFIRMED": "Confirmed",
+      "PENDING_REVIEW": "Pending review",
+      "CHANGES_REQUESTED": "Changes requested",
+      "REJECTED": "Rejected",
+      "OVERDUE": "Overdue",
+      "DRAFT": "Draft",
+      "ARCHIVED": "Archived",
+      "UNKNOWN": "Unknown"
+    },
+    "indexState": {
+      "NOT_ELIGIBLE": "Not eligible for AI",
+      "QUEUED": "Queued for AI",
+      "INDEXING": "Indexing",
+      "INDEXING_PROGRESS": "Indexing {progress}%",
+      "INDEXED": "Indexed in AI",
+      "INDEXED_VERSION": "Indexed v{version}",
+      "PAUSED": "Indexing paused",
+      "FAILED": "Index failed",
+      "REVOKED": "Revoked",
+      "UNVERIFIED": "AI status unverified"
+    },
+    "errors": {
+      "SAG_UNAVAILABLE": "Knowledge processing service is temporarily unavailable.",
+      "SAG_PARSE_FAILED": "The source file could not be parsed for indexing.",
+      "SAG_EXTRACT_FAILED": "Knowledge extraction failed for this source.",
+      "SAG_INDEX_FAILED": "Search indexing failed for this source.",
+      "SAG_TIMEOUT": "Knowledge processing timed out before completion.",
+      "SAG_STORAGE_ERROR": "The source artifact could not be read from storage.",
+      "SAG_UNKNOWN_ERROR": "Knowledge processing failed with an unexpected error."
     }
   }
 }
