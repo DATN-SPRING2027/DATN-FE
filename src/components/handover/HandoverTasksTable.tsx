@@ -3,10 +3,15 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import {
+  buildHandoverHref,
+  buildTaskHref,
+} from "@/lib/navigation/context-links";
 import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
   HandoverParticipantView,
   HandoverSummaryDto,
+  PostAcceptanceWorkspaceTaskItemDto,
 } from "@/lib/queries/handovers/handover.types";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
@@ -58,6 +63,7 @@ export default function HandoverTasksTable({
   handover,
   isSuccessor,
   tasks,
+  postAcceptanceTasks,
   membersById,
   localeCode,
   showTaskAiActions,
@@ -68,6 +74,7 @@ export default function HandoverTasksTable({
   handover: HandoverSummaryDto;
   isSuccessor: boolean;
   tasks: readonly ParticipantTask[];
+  postAcceptanceTasks?: readonly PostAcceptanceWorkspaceTaskItemDto[];
   membersById: ReadonlyMap<string, ProjectMembership>;
   localeCode: string;
   showTaskAiActions: boolean;
@@ -75,9 +82,22 @@ export default function HandoverTasksTable({
   onAskTaskPrompt?: (prompt: string) => void;
 }) {
   const t = useTranslations("handover.participant");
+  const tPost = useTranslations("handover.postAcceptance");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [secondaryFilter, setSecondaryFilter] = useState<string>("ALL");
+  const tasksReturnUrl = buildHandoverHref({
+    projectId,
+    handoverId: handover.id,
+    section: "tasks",
+  });
+  const liveTaskMap = useMemo(
+    () =>
+      new Map(
+        (postAcceptanceTasks ?? []).map((item) => [item.taskId, item]),
+      ),
+    [postAcceptanceTasks],
+  );
 
   const departingName = resolveMemberName(
     handover.departingUserId,
@@ -365,10 +385,24 @@ export default function HandoverTasksTable({
                       : "MEDIUM";
                 const isClosed =
                   task.status === "DONE" || task.status === "CANCELLED";
-                const assigneePerson =
-                  task.disposition === "DEPARTING"
-                    ? departingPerson
-                    : successorPerson;
+                const liveTask = liveTaskMap.get(task.id);
+                const liveConflict =
+                  liveTask &&
+                  (liveTask.transferState === "CONFLICT" ||
+                    liveTask.transferState === "DRIFTED" ||
+                    Boolean(liveTask.safeConflictCode));
+                const ownedBySuccessorLive = liveTask
+                  ? liveTask.ownedBySuccessor
+                  : task.disposition !== "DEPARTING";
+                const assigneePerson = ownedBySuccessorLive
+                  ? successorPerson
+                  : departingPerson;
+                const taskHref = buildTaskHref({
+                  projectId,
+                  taskKey: task.key,
+                  taskId: task.id,
+                  returnUrl: tasksReturnUrl,
+                });
 
                 return (
                   <tr
@@ -380,7 +414,7 @@ export default function HandoverTasksTable({
                       <div className="flex min-w-0 items-center gap-2">
                         <WorkIssueTypeBadge type="TASK" size="md" />
                         <Link
-                          href={`/projects/${encodeURIComponent(projectId)}/work?taskId=${encodeURIComponent(task.id)}`}
+                          href={taskHref}
                           title={`${task.key} ${task.title}`}
                           className="group/link flex min-w-0 flex-1 items-center gap-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                         >
@@ -410,13 +444,27 @@ export default function HandoverTasksTable({
                     {/* Col 3: Assignee + Subtle Transfer State */}
                     <td className="px-2.5 py-3 align-middle">
                       <div className="min-w-0 space-y-0.5">
-                        <div className="min-w-0 truncate">
-                          <PersonLabel person={assigneePerson} size="sm" />
-                        </div>
-                        {isSuccessor && task.disposition === "DEPARTING" && (
-                          <span className="block truncate ps-8 text-[10px] font-medium text-brand-600 dark:text-brand-400">
-                            {t("disposition.PENDING_TRANSFER")}
+                        {liveConflict ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-error-50 px-2 py-0.5 text-[11px] font-medium text-error-700 dark:bg-error-500/15 dark:text-error-300">
+                            <AlertIcon
+                              className="size-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {tPost(`transferState.${liveTask.transferState}`)}
+                            </span>
                           </span>
+                        ) : (
+                          <>
+                            <div className="min-w-0 truncate">
+                              <PersonLabel person={assigneePerson} size="sm" />
+                            </div>
+                            {isSuccessor && !ownedBySuccessorLive && (
+                              <span className="block truncate ps-8 text-[10px] font-medium text-brand-600 dark:text-brand-400">
+                                {t("disposition.PENDING_TRANSFER")}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>
@@ -510,7 +558,7 @@ export default function HandoverTasksTable({
                             </button>
                           )}
                         <Link
-                          href={`/projects/${encodeURIComponent(projectId)}/work?taskId=${encodeURIComponent(task.id)}`}
+                          href={taskHref}
                           aria-label={t("tasksTableOpenAria", {
                             key: task.key,
                           })}

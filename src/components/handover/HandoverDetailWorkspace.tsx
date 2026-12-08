@@ -21,6 +21,7 @@ import {
   useCompleteHandoverMutation,
   useDepartingMemberPreviewQuery,
   useHandoverDetailQuery,
+  usePreflightAutoBundleMutation,
   useQuickAcceptHandoverMutation,
   useQuickTransferHandoverTasksMutation,
   useSetHandoverCoordinatorMutation,
@@ -28,6 +29,7 @@ import {
   useUpdateHandoverMetadataMutation,
 } from "@/lib/queries/handovers/useHandovers";
 import { formatHandoverEtag } from "@/lib/queries/handovers/handover.service";
+import type { AutoBundlePreflightDto } from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import {
@@ -70,10 +72,13 @@ import HandoverQaPanel, {
 import HandoverQaDrawer from "./HandoverQaDrawer";
 import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
+import HandoverPreflightPanel from "./HandoverPreflightPanel";
 import {
+  buildHandoverReturnUrl,
   buildOrganizationSuccessorOptions,
   ensureProjectMemberBeforeHandover,
   extractHandoverErrorMessage,
+  extractPreflightFromApiError,
   formatHandoverTaskStatus,
   formatMemberOptionLabel,
   formatUtcDate,
@@ -82,6 +87,25 @@ import {
 } from "./handover-ui.utils";
 
 type DetailTab = "published" | "draft" | "tasks" | "qa" | "followups";
+
+const VALID_DETAIL_TABS = new Set<DetailTab>([
+  "published",
+  "draft",
+  "tasks",
+  "qa",
+  "followups",
+]);
+
+function readInitialDetailTabFromUrl(): DetailTab | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search)
+    .get("tab")
+    ?.trim()
+    .toLowerCase();
+  return raw && VALID_DETAIL_TABS.has(raw as DetailTab)
+    ? (raw as DetailTab)
+    : null;
+}
 
 function computeInitials(name: string): string {
   const clean = name.trim();
@@ -168,6 +192,7 @@ export default function HandoverDetailWorkspace({
   const t = useTranslations("handover");
   const t5 = useTranslations("handover.fiveStep");
   const ts = useTranslations("handover.stepper");
+  const tPreflight = useTranslations("handover.preflight");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const currentUser = useCurrentUserQuery();
@@ -175,12 +200,25 @@ export default function HandoverDetailWorkspace({
   const currentUserId = currentUser.data?.id ?? "";
   const isOrgManager = Boolean(currentUser.data?.roles?.includes("ADMIN"));
 
-  const [isAdvancedMode, setIsAdvancedMode] = useState(false);
+  const initialTabFromUrl = useMemo(() => readInitialDetailTabFromUrl(), []);
+  const [isAdvancedMode, setIsAdvancedMode] = useState(
+    () => initialTabFromUrl !== null,
+  );
   const [selectedStep, setSelectedStep] = useState<1 | 2 | 3 | 4 | null>(null);
   const [isQaDrawerOpen, setIsQaDrawerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab | null>(null);
+  const [activeTab, setActiveTab] = useState<DetailTab | null>(
+    () => initialTabFromUrl,
+  );
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // G01 Step 1 Preflight Confirmation Modal States
+  const [isPreflightModalOpen, setIsPreflightModalOpen] = useState(false);
+  const [preflightResult, setPreflightResult] =
+    useState<AutoBundlePreflightDto | null>(null);
+  const [preflightError, setPreflightError] = useState<string | null>(null);
+  const [preflightIsStale, setPreflightIsStale] = useState(false);
+  const [preflightWarningsAck, setPreflightWarningsAck] = useState(false);
 
   // Quick Action Feedback States
   const [quickActionError, setQuickActionError] = useState<string | null>(null);
@@ -270,6 +308,10 @@ export default function HandoverDetailWorkspace({
   const completeMutation = useCompleteHandoverMutation(projectId, handoverId);
   const cancelMutation = useCancelHandoverMutation(projectId, handoverId);
   const autoBundleMutation = useAutoBundleHandoverMutation(
+    projectId,
+    handoverId,
+  );
+  const preflightAutoBundleMutation = usePreflightAutoBundleMutation(
     projectId,
     handoverId,
   );
@@ -553,23 +595,93 @@ export default function HandoverDetailWorkspace({
   }, [capabilities, currentUserId, handover, isOrgManager, t]);
 
   const isAutoBundling = autoBundleMutation.isPending;
+  const isRunningPreflight = preflightAutoBundleMutation.isPending;
   const isQuickTransferring = quickTransferMutation.isPending;
   const isQuickAccepting = quickAcceptMutation.isPending;
 
-  const handleAutoBundleNow = async () => {
+  const runPreflightCheck = async () => {
+    setPreflightError(null);
+    setPreflightIsStale(false);
+    setPreflightWarningsAck(false);
+    try {
+      const next = await preflightAutoBundleMutation.mutateAsync({ input: {} });
+      setPreflightResult(next);
+    } catch (err) {
+      setPreflightResult(null);
+      setPreflightError(
+        extractHandoverErrorMessage(err, tPreflight("errorFallback")),
+      );
+    }
+  };
+
+  const handleOpenAutoBundlePreflight = () => {
     if (!handover) return;
+    setQuickActionError(null);
+    setQuickActionSuccess(null);
+    setPreflightResult(null);
+    setIsPreflightModalOpen(true);
+    void runPreflightCheck();
+  };
+
+  const handleConfirmAutoBundlePublish = async () => {
+    if (!handover || !preflightResult) return;
+    if (preflightResult.hardBlockers.length > 0) return;
+    if (preflightResult.warnings.length > 0 && !preflightWarningsAck) return;
+
+    setPreflightError(null);
+    setPreflightIsStale(false);
     setQuickActionError(null);
     setQuickActionSuccess(null);
     try {
       await autoBundleMutation.mutateAsync({
         etag: etag || formatHandoverEtag(handover.id, handover.version),
-        input: {},
+        input: {
+          expectedPreflightHash: preflightResult.preflightHash,
+          ...(preflightResult.warnings.length > 0
+            ? { acknowledgeWarnings: true }
+            : {}),
+        },
       });
+      setIsPreflightModalOpen(false);
+      setPreflightResult(null);
+      setPreflightWarningsAck(false);
       setQuickActionSuccess(t5("autoBundleSuccessBanner"));
       setActiveTab("published");
       setSelectedStep(2);
     } catch (err) {
-      setQuickActionError(
+      const errorCode =
+        err instanceof ApiError
+          ? err.code
+          : (err as { code?: string })?.code;
+      const errorStatus =
+        err instanceof ApiError
+          ? err.status
+          : (err as { status?: number })?.status;
+      const freshPreflight = extractPreflightFromApiError(err);
+
+      if (
+        errorStatus === 409 &&
+        (errorCode === "PREFLIGHT_STALE" ||
+          errorCode === "PREFLIGHT_WARNINGS_UNACKNOWLEDGED")
+      ) {
+        if (freshPreflight) {
+          setPreflightResult(freshPreflight);
+          setPreflightWarningsAck(false);
+        } else {
+          await runPreflightCheck();
+        }
+        setPreflightIsStale(errorCode === "PREFLIGHT_STALE");
+        setPreflightError(
+          extractHandoverErrorMessage(err, t("detail.autoBundleErrorFallback")),
+        );
+        return;
+      }
+
+      if (freshPreflight) {
+        setPreflightResult(freshPreflight);
+        setPreflightWarningsAck(false);
+      }
+      setPreflightError(
         extractHandoverErrorMessage(err, t("detail.autoBundleErrorFallback")),
       );
     }
@@ -859,12 +971,14 @@ export default function HandoverDetailWorkspace({
             published={Boolean(publishedRevision)} publishedRevision={publishedRevision}
             etag={etag} capabilities={capabilities} currentUserId={currentUserId}
             membersById={membersById} readinessSummary={detailResource?.detail.readinessSummary}
+            postAcceptanceWorkspace={detailResource?.detail.postAcceptanceWorkspace}
             accessRevoked={accessRevoked}
             canManage={canManage}
             busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
-              currentUserId={currentUserId} members={members} hidePackageAcceptance hideParticipantReceiveForms />
+              currentUserId={currentUserId} members={members} hidePackageAcceptance hideParticipantReceiveForms
+              returnUrl={buildHandoverReturnUrl(projectId, handover.id, { section: "sources" })} />
           </HandoverParticipantWorkspace>
         </>
       )}
@@ -1505,8 +1619,8 @@ export default function HandoverDetailWorkspace({
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                isLoading={isAutoBundling}
-                                onClick={() => void handleAutoBundleNow()}
+                                isLoading={isAutoBundling || isRunningPreflight}
+                                onClick={handleOpenAutoBundlePreflight}
                               >
                                 {isAutoBundling
                                   ? t5("autoBundling")
@@ -1551,8 +1665,8 @@ export default function HandoverDetailWorkspace({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  isLoading={isAutoBundling}
-                                  onClick={() => void handleAutoBundleNow()}
+                                  isLoading={isAutoBundling || isRunningPreflight}
+                                  onClick={handleOpenAutoBundlePreflight}
                                 >
                                   {isAutoBundling
                                     ? t5("autoBundling")
@@ -1720,6 +1834,11 @@ export default function HandoverDetailWorkspace({
                           capabilities={capabilities}
                           currentUserId={currentUserId}
                           members={members}
+                          returnUrl={buildHandoverReturnUrl(
+                            projectId,
+                            handover.id,
+                            { tab: "published" },
+                          )}
                         />
                       )}
                     </div>
@@ -2146,6 +2265,11 @@ export default function HandoverDetailWorkspace({
                       capabilities={capabilities}
                       currentUserId={currentUserId}
                       members={members}
+                      returnUrl={buildHandoverReturnUrl(
+                        projectId,
+                        handover.id,
+                        { tab: "published" },
+                      )}
                     />
                   )}
 
@@ -2172,6 +2296,14 @@ export default function HandoverDetailWorkspace({
                       handover={handover}
                       etag={etag}
                       capabilities={capabilities}
+                      postAcceptanceWorkspace={
+                        detailResource.detail.postAcceptanceWorkspace
+                      }
+                      returnUrl={buildHandoverReturnUrl(
+                        projectId,
+                        handover.id,
+                        { tab: "tasks" },
+                      )}
                     />
                   )}
 
@@ -2231,6 +2363,93 @@ export default function HandoverDetailWorkspace({
             </>
           );
         })()}
+
+      {/* G01 Preflight Confirmation Modal (Step 1 Auto-bundle / Re-sync) */}
+      <HandoverDialogShell
+        isOpen={isPreflightModalOpen}
+        onClose={() => {
+          if (isAutoBundling) return;
+          setIsPreflightModalOpen(false);
+        }}
+        title={tPreflight("modalTitle")}
+        description={tPreflight("modalDesc")}
+        closeLabel={t("createModal.closeDialog")}
+        size="lg"
+        disableClose={isAutoBundling}
+        icon={<DocsIcon className="size-5" />}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isAutoBundling}
+              onClick={() => setIsPreflightModalOpen(false)}
+            >
+              {t("createModal.cancel")}
+            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isAutoBundling}
+                onClick={() => {
+                  setIsPreflightModalOpen(false);
+                  setActiveTab("draft");
+                  setIsAdvancedMode(true);
+                }}
+              >
+                {tPreflight("openFullDraftCta")}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={isAutoBundling}
+                disabled={
+                  isRunningPreflight ||
+                  !preflightResult ||
+                  preflightResult.hardBlockers.length > 0 ||
+                  (preflightResult.warnings.length > 0 && !preflightWarningsAck)
+                }
+                onClick={() => void handleConfirmAutoBundlePublish()}
+              >
+                {isAutoBundling
+                  ? t5("autoBundling")
+                  : tPreflight("confirmPublishCta")}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {preflightError && preflightResult && !preflightIsStale && (
+            <div
+              role="alert"
+              className="rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 [overflow-wrap:anywhere] dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+            >
+              {preflightError}
+            </div>
+          )}
+          <HandoverPreflightPanel
+            projectId={projectId}
+            preflight={preflightResult}
+            isLoading={isRunningPreflight}
+            errorMessage={preflightResult ? null : preflightError}
+            isStaleError={preflightIsStale}
+            warningsAcknowledged={preflightWarningsAck}
+            onWarningsAcknowledgedChange={setPreflightWarningsAck}
+            onRerunPreflight={() => void runPreflightCheck()}
+            onOpenFullDraft={() => {
+              setIsPreflightModalOpen(false);
+              setActiveTab("draft");
+              setIsAdvancedMode(true);
+            }}
+            returnUrl={buildHandoverReturnUrl(projectId, handoverId)}
+          />
+        </div>
+      </HandoverDialogShell>
 
       {/* Lifecycle Governance Modals */}
       <HandoverDialogShell

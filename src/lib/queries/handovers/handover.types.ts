@@ -67,11 +67,29 @@ export type TaskTransferAggregateState =
   | "CONFLICT"
   | "FAILED";
 
+import type {
+  KnowledgeAvailabilitySummary,
+  KnowledgeIndexState,
+} from "@/components/common/KnowledgeAvailabilityBadge";
+
+export type HandoverSourceKnowledgeIndexState = KnowledgeIndexState;
+
+export type HandoverSourceKnowledgeAvailabilityDto =
+  KnowledgeAvailabilitySummary;
+
+export interface HandoverSourceKnowledgeProjection {
+  knowledgeIndexState?: HandoverSourceKnowledgeIndexState;
+  knowledgeAvailability?: HandoverSourceKnowledgeAvailabilityDto;
+}
+
 export interface SourceRefDto {
   kind: SourceRefKind;
   id: string;
   version: string;
 }
+
+export type ProjectedSourceRefDto = SourceRefDto &
+  HandoverSourceKnowledgeProjection;
 
 export interface CitationDto {
   source: SourceRefDto;
@@ -126,7 +144,7 @@ export interface AvailableItemDto {
   isRequired: boolean;
   evidenceRequired: boolean;
   requirement: string;
-  sources: SourceRefDto[];
+  sources: ProjectedSourceRefDto[];
   citations: CitationDto[];
   contentReview: PublishReviewDecision;
   acknowledgement: ItemAcknowledgementState;
@@ -172,6 +190,105 @@ export interface HandoverReadinessSummaryDto {
   revokedSourceCount: number;
 }
 
+export type PostAcceptanceLifecycleStage =
+  | "AWAITING_ACCEPTANCE"
+  | "ACCEPTED_PENDING_TRANSFER"
+  | "TRANSFER_ATTENTION_REQUIRED"
+  | "IN_PROGRESS_FOLLOW_UPS"
+  | "READY_TO_COMPLETE"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type PostAcceptanceTaskAssigneeScope =
+  | "DEPARTING"
+  | "SUCCESSOR"
+  | "THIRD_PARTY"
+  | "UNASSIGNED"
+  | "UNAVAILABLE";
+
+export type PostAcceptanceTaskTransferState =
+  | "PENDING"
+  | "COMMITTED"
+  | "ALREADY_ASSIGNED"
+  | "CONFLICT"
+  | "UNKNOWN"
+  | "DRIFTED"
+  | "SKIPPED";
+
+export type PostAcceptanceSafeConflictCode =
+  | "TASK_REASSIGNED_AFTER_DISPATCH"
+  | "SELECTED_TASK_ASSIGNEE_DRIFTED"
+  | "TASK_VERSION_CONFLICT"
+  | "TASK_NOT_FOUND";
+
+export type PostAcceptanceNextAction =
+  | "ACCEPT_PACKAGE"
+  | "REVIEW_CHECKLIST"
+  | "REQUEST_LEADER_TRANSFER"
+  | "REVIEW_TRANSFERRED_TASKS"
+  | "RECONCILE_CONFLICT"
+  | "RESOLVE_FOLLOW_UPS"
+  | "ASK_CLARIFICATION"
+  | "COMPLETE_HANDOVER";
+
+export interface PostAcceptanceWorkspaceTaskItemDto {
+  taskId: string;
+  key: string;
+  title: string;
+  liveStatus: string | null;
+  liveAssigneeScope: PostAcceptanceTaskAssigneeScope;
+  ownedBySuccessor: boolean;
+  transferState: PostAcceptanceTaskTransferState;
+  safeConflictCode?: PostAcceptanceSafeConflictCode;
+  noteCount: number;
+}
+
+export interface PostAcceptanceWorkspaceFollowUpItemDto {
+  id: string;
+  title: string;
+  status: "OPEN" | "RESOLVED";
+  ownerRole: "DEPARTING" | "SUCCESSOR" | "LEADER" | "OTHER";
+  assignedToMe: boolean;
+  dueDate: string | null;
+}
+
+export interface PostAcceptanceWorkspaceDto {
+  acceptance: {
+    accepted: boolean;
+    acceptedAt: string | null;
+    revisionId: string;
+    revisionNumber: number;
+    assignmentVersion: number;
+  };
+  lifecycleStage: PostAcceptanceLifecycleStage;
+  taskSummary: {
+    selectedCount: number;
+    transferredCount: number;
+    pendingCount: number;
+    alreadyAssignedCount: number;
+    conflictCount: number;
+    unknownCount: number;
+    liveTerminalCount: number;
+  };
+  taskItems: PostAcceptanceWorkspaceTaskItemDto[];
+  sourceHealth: {
+    totalPinnedCount: number;
+    readableCurrentCount: number;
+    driftedCount: number;
+    revokedCount: number;
+    indexedCount: number;
+    pendingIndexCount: number;
+  };
+  followUpSummary: {
+    openCount: number;
+    myOpenCount: number;
+    resolvedCount: number;
+    items: PostAcceptanceWorkspaceFollowUpItemDto[];
+  };
+  blockers: string[];
+  nextActions: PostAcceptanceNextAction[];
+}
+
 export interface HandoverDetailDto {
   handover: HandoverSummaryDto;
   publishedRevision: RevisionProjectionDto | null;
@@ -187,6 +304,7 @@ export interface HandoverDetailDto {
   };
   qaSourceScope?: HandoverQaSourceScopeDto;
   readinessSummary?: HandoverReadinessSummaryDto;
+  postAcceptanceWorkspace?: PostAcceptanceWorkspaceDto;
 }
 
 export interface HandoverParticipantView {
@@ -205,7 +323,9 @@ export interface HandoverParticipantView {
     hasNote?: boolean;
     noteCount?: number;
   }>;
-  sources: Array<SourceRefDto & { title: string; isCurrent?: boolean }>;
+  sources: Array<
+    ProjectedSourceRefDto & { title: string; isCurrent?: boolean }
+  >;
 }
 
 export interface HandoverResource {
@@ -538,6 +658,75 @@ export interface DepartingMemberProjectSummaryDto {
   workReportCount: number;
 }
 
+export type PreflightSourceExclusionReason =
+  | "RECIPIENT_ACL_DENIED"
+  | "NO_EXCERPT"
+  | "CAP_EXCEEDED"
+  | "SOURCE_REVOKED";
+
+export type PreflightHardBlockerCode =
+  | "HANDOVER_EMPTY_SCOPE"
+  | "TASK_NOT_IN_HANDOVER_SELECTION"
+  | "SOURCE_NOT_ELIGIBLE"
+  | "SOURCE_VERSION_NOT_CURRENT"
+  | "SOURCE_REVOKED";
+
+export type PreflightWarningCode =
+  | "CRITICAL_TASKS_MISSING_NOTES"
+  | "TASKS_MISSING_NOTES"
+  | "SOURCES_EXCLUDED_FOR_RECIPIENT"
+  | "SUCCESSOR_UNASSIGNED"
+  | "SOURCES_NOT_INDEXED_IN_AI";
+
+export interface PreflightIssueDto {
+  code: PreflightHardBlockerCode | PreflightWarningCode;
+  severity: "HARD_BLOCKER" | "WARNING";
+  message: string;
+  count?: number;
+  taskId?: string;
+  sourceKind?: SourceRefKind;
+  sourceId?: string;
+  reason?: PreflightSourceExclusionReason;
+}
+
+export interface PreflightExcludedSourceDto {
+  kind: SourceRefKind;
+  id: string;
+  version: string;
+  title?: string;
+  reason: PreflightSourceExclusionReason;
+}
+
+export interface PreflightMissingNoteTaskDto {
+  taskId: string;
+  key: string;
+  title: string;
+  status: string;
+  priority: string | null;
+  isCriticalOrHigh: boolean;
+}
+
+export interface AutoBundlePreflightCountsDto {
+  selectedTaskCount: number;
+  criticalOrHighMissingNotesCount: number;
+  tasksWithNotesCount: number;
+  tasksMissingNotesCount: number;
+  selectedSourceCount: number;
+  recipientReadableSourceCount: number;
+  excludedSourceCount: number;
+}
+
+export interface AutoBundlePreflightDto {
+  preflightHash: string;
+  readyToPublish: boolean;
+  requiresFullDraftHint: boolean;
+  hardBlockers: PreflightIssueDto[];
+  warnings: PreflightIssueDto[];
+  excludedSources: PreflightExcludedSourceDto[];
+  missingNoteTasks: PreflightMissingNoteTaskDto[];
+  counts: AutoBundlePreflightCountsDto;
+}
+
 export interface DepartingMemberTaskDto {
   id?: string;
   taskId?: string;
@@ -549,9 +738,12 @@ export interface DepartingMemberTaskDto {
   version: number;
   assigneeId?: string | null;
   updatedAt: string;
+  hasConfirmedNote?: boolean;
+  confirmedNoteCount?: number;
 }
 
-export interface DepartingMemberSourceDto {
+export interface DepartingMemberSourceDto
+  extends HandoverSourceKnowledgeProjection {
   kind: SourceRefKind;
   id: string;
   version: string | number;
@@ -563,6 +755,8 @@ export interface DepartingMemberSourceDto {
   };
   isDepartingAuthor?: boolean;
   updatedAt?: string;
+  recipientReadable?: boolean;
+  recipientExclusionReason?: PreflightSourceExclusionReason;
 }
 
 export interface DepartingMemberPreviewDto {
@@ -572,11 +766,27 @@ export interface DepartingMemberPreviewDto {
   relatedProjects: DepartingMemberProjectSummaryDto[];
   tasks: DepartingMemberTaskDto[];
   sources: DepartingMemberSourceDto[];
+  preflight?: AutoBundlePreflightDto;
+}
+
+export interface AutoBundlePreflightRequestDto {
+  taskIds?: string[];
+  selectedSources?: SourceRefDto[];
+}
+
+export interface AutoBundleDeclaredGapDto {
+  itemId?: string;
+  reason: string;
+  ownerUserId: string;
+  dueAt: string;
 }
 
 export interface AutoBundleHandoverDto {
   taskIds?: string[];
   selectedSources?: SourceRefDto[];
+  expectedPreflightHash?: string;
+  acknowledgeWarnings?: boolean;
+  declaredGaps?: AutoBundleDeclaredGapDto[];
 }
 
 export interface QuickAcceptHandoverDto {

@@ -6,6 +6,7 @@ import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers
 import type {
   HandoverParticipantView,
   HandoverSummaryDto,
+  PostAcceptanceWorkspaceDto,
 } from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
 import { resolveMemberName } from "./handover-ui.utils";
@@ -24,6 +25,7 @@ export default function SuccessorHandoverHeader({
   understoodItems,
   openQuestions,
   hasChecklistSection,
+  postAcceptanceWorkspace,
   busy = false,
   actionError = null,
   onAccept,
@@ -41,12 +43,14 @@ export default function SuccessorHandoverHeader({
   understoodItems: number;
   openQuestions: number;
   hasChecklistSection: boolean;
+  postAcceptanceWorkspace?: PostAcceptanceWorkspaceDto;
   busy?: boolean;
   actionError?: string | null;
   onAccept?: () => void;
   onJumpToChecklist?: () => void;
 }) {
   const t = useTranslations("handover.participant");
+  const tPost = useTranslations("handover.postAcceptance");
 
   const departingName = resolveMemberName(
     handover.departingUserId,
@@ -75,7 +79,25 @@ export default function SuccessorHandoverHeader({
       coordinator: coordinatorName,
     });
   } else if (view.packageAccepted) {
-    statusSummary = t("successorActionAcceptedTitle");
+    if (
+      postAcceptanceWorkspace?.lifecycleStage === "TRANSFER_ATTENTION_REQUIRED"
+    ) {
+      statusSummary = tPost("headerSummaryTransferAttention");
+    } else if (
+      postAcceptanceWorkspace?.lifecycleStage === "ACCEPTED_PENDING_TRANSFER"
+    ) {
+      statusSummary = tPost("headerSummaryAcceptedPendingTransfer");
+    } else if (
+      postAcceptanceWorkspace?.lifecycleStage === "IN_PROGRESS_FOLLOW_UPS"
+    ) {
+      statusSummary = tPost("headerSummaryFollowUpsInProgress");
+    } else if (
+      postAcceptanceWorkspace?.lifecycleStage === "READY_TO_COMPLETE"
+    ) {
+      statusSummary = tPost("headerSummaryReadyToComplete");
+    } else {
+      statusSummary = t("successorActionAcceptedTitle");
+    }
   } else if (remainingItems > 0) {
     statusSummary = t("successorActionReviewTitle", {
       count: String(remainingItems),
@@ -141,7 +163,15 @@ export default function SuccessorHandoverHeader({
       title: t("successorStep3Title"),
       desc: step3Done
         ? t("successorStep3DescDone")
-        : t("successorStep3DescPending"),
+        : postAcceptanceWorkspace?.lifecycleStage ===
+            "TRANSFER_ATTENTION_REQUIRED"
+          ? tPost("lifecycleStage.TRANSFER_ATTENTION_REQUIRED")
+          : postAcceptanceWorkspace?.lifecycleStage ===
+              "ACCEPTED_PENDING_TRANSFER"
+            ? tPost("lifecycleStage.ACCEPTED_PENDING_TRANSFER")
+            : postAcceptanceWorkspace?.lifecycleStage === "READY_TO_COMPLETE"
+              ? tPost("lifecycleStage.READY_TO_COMPLETE")
+              : t("successorStep3DescPending"),
       done: step3Done,
       active: !isCancelled && !isCompleted && activeStep === 3,
     },

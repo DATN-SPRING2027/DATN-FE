@@ -32,6 +32,7 @@ import {
   listHandoverItemEvidence,
   listHandovers,
   listHandoverTaskTransfers,
+  preflightAutoBundleHandover,
   previewDepartingMember,
   proposeHandoverSources,
   publishHandoverRevision,
@@ -52,6 +53,7 @@ import type {
   AcceptRequestDto,
   AcknowledgeRequestDto,
   AutoBundleHandoverDto,
+  AutoBundlePreflightRequestDto,
   CancelRequestDto,
   CompleteRequestDto,
   CreateHandoverDto,
@@ -797,21 +799,55 @@ export function useResolveHandoverFollowUpMutation(
 export function useDepartingMemberPreviewQuery(
   projectId: string,
   departingUserId: string | null | undefined,
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    successorUserId?: string | null;
+    handoverId?: string | null;
+  },
 ) {
   const cleanId = departingUserId?.trim() ?? "";
+  const cleanSuccessorId = options?.successorUserId?.trim() ?? "";
+  const cleanHandoverId = options?.handoverId?.trim() ?? "";
   return useQuery({
     queryKey: [
       ...handoverKeys.project(projectId),
       "departingPreview",
       cleanId,
+      cleanSuccessorId,
+      cleanHandoverId,
     ] as const,
-    queryFn: ({ signal }) => previewDepartingMember(projectId, cleanId, signal),
+    queryFn: ({ signal }) =>
+      cleanSuccessorId || cleanHandoverId
+        ? previewDepartingMember(
+            projectId,
+            cleanId,
+            {
+              ...(cleanSuccessorId ? { successorUserId: cleanSuccessorId } : {}),
+              ...(cleanHandoverId ? { handoverId: cleanHandoverId } : {}),
+            },
+            signal,
+          )
+        : previewDepartingMember(projectId, cleanId, signal),
     enabled: Boolean(
       projectId && /^[a-f0-9]{24}$/i.test(cleanId) && (options?.enabled ?? true),
     ),
     retry: false,
     staleTime: 30_000,
+  });
+}
+
+export function usePreflightAutoBundleMutation(
+  projectId: string,
+  handoverId: string,
+) {
+  return useMutation({
+    mutationFn: (vars?: {
+      input?: AutoBundlePreflightRequestDto;
+      overrideHandoverId?: string;
+    }) => {
+      const targetId = vars?.overrideHandoverId ?? handoverId;
+      return preflightAutoBundleHandover(projectId, targetId, vars?.input ?? {});
+    },
   });
 }
 

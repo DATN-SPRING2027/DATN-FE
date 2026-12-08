@@ -3,13 +3,19 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import {
+  buildHandoverHref,
+  buildWorkNotesHref,
+} from "@/lib/navigation/context-links";
 import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
   HandoverCapability,
   HandoverParticipantView,
   HandoverSummaryDto,
+  PostAcceptanceWorkspaceTaskItemDto,
   RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
+import KnowledgeAvailabilityBadge from "@/components/common/KnowledgeAvailabilityBadge";
 import Badge from "@/components/ui/badge/Badge";
 import {
   ArrowRightIcon,
@@ -19,6 +25,7 @@ import {
   CheckCircleIcon,
   ChevronDownIcon,
   InfoIcon,
+  LockIcon,
   PencilIcon,
 } from "@/icons";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
@@ -41,6 +48,7 @@ export function HandoverTasksSubView({
   handover,
   isSuccessor,
   tasks,
+  postAcceptanceTasks,
   membersById,
   localeCode,
   showTaskAiActions,
@@ -51,6 +59,7 @@ export function HandoverTasksSubView({
   handover: HandoverSummaryDto;
   isSuccessor: boolean;
   tasks: readonly ParticipantTask[];
+  postAcceptanceTasks?: readonly PostAcceptanceWorkspaceTaskItemDto[];
   membersById: ReadonlyMap<string, ProjectMembership>;
   localeCode: string;
   showTaskAiActions: boolean;
@@ -63,6 +72,7 @@ export function HandoverTasksSubView({
       handover={handover}
       isSuccessor={isSuccessor}
       tasks={tasks}
+      postAcceptanceTasks={postAcceptanceTasks}
       membersById={membersById}
       localeCode={localeCode}
       showTaskAiActions={showTaskAiActions}
@@ -94,6 +104,12 @@ export function HandoverNotesSubView({
   sources: HandoverParticipantView["sources"];
 }) {
   const t = useTranslations("handover.participant");
+  const tPreflight = useTranslations("handover.preflight");
+  const notesReturnUrl = buildHandoverHref({
+    projectId,
+    handoverId: handover.id,
+    section: "notes",
+  });
   const taskNoteSources = useMemo(
     () => sources.filter((source) => source.kind === "TASK_NOTE"),
     [sources],
@@ -152,11 +168,21 @@ export function HandoverNotesSubView({
             {taskNoteSources.length > 0 && (
               <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {taskNoteSources.map((note) => {
-                  const href = buildSourceWorkspaceHref(
-                    projectId,
-                    note.kind,
-                    note.id,
-                  );
+                  const availabilitySummary =
+                    note.knowledgeAvailability ??
+                    (note.knowledgeIndexState
+                      ? { indexState: note.knowledgeIndexState }
+                      : null);
+                  const isRevoked =
+                    availabilitySummary?.indexState === "REVOKED";
+                  const href = isRevoked
+                    ? null
+                    : buildSourceWorkspaceHref(projectId, note.kind, note.id, {
+                        returnUrl: notesReturnUrl,
+                      });
+                  const displayTitle = isRevoked
+                    ? tPreflight("revokedSourceOpaqueLabel")
+                    : note.title;
                   return (
                     <li
                       key={`${note.kind}:${note.id}:${note.version}`}
@@ -164,31 +190,51 @@ export function HandoverNotesSubView({
                     >
                       <span
                         aria-hidden="true"
-                        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                          isRevoked
+                            ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300"
+                            : "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                        }`}
                       >
-                        <PencilIcon className="size-4" />
+                        {isRevoked ? (
+                          <LockIcon className="size-4" />
+                        ) : (
+                          <PencilIcon className="size-4" />
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         {href ? (
                           <Link
                             href={href}
-                            title={note.title}
+                            title={displayTitle}
                             className="inline-flex max-w-full items-center gap-1 text-sm font-semibold text-gray-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300"
                           >
-                            <span className="truncate">{note.title}</span>
+                            <span className="truncate">{displayTitle}</span>
                             <ArrowUpRightIcon
                               className="size-3.5 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100"
                               aria-hidden="true"
                             />
                           </Link>
                         ) : (
-                          <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">
-                            {note.title}
+                          <span
+                            title={displayTitle}
+                            className="block truncate text-sm font-semibold text-gray-900 dark:text-white"
+                          >
+                            {displayTitle}
                           </span>
                         )}
-                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                          {t("sourceKind.TASK_NOTE")} · v{note.version}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                            {t("sourceKind.TASK_NOTE")} · v{note.version}
+                          </span>
+                          {availabilitySummary && (
+                            <KnowledgeAvailabilityBadge
+                              availability={availabilitySummary}
+                              variant="compact"
+                              showReviewPill={false}
+                            />
+                          )}
+                        </div>
                       </div>
                     </li>
                   );
@@ -221,7 +267,11 @@ export function HandoverNotesSubView({
                         </p>
                       </div>
                       <Link
-                        href={`/projects/${encodeURIComponent(projectId)}/work?taskId=${encodeURIComponent(task.id)}`}
+                        href={buildWorkNotesHref({
+                          projectId,
+                          taskId: task.id,
+                          returnUrl: notesReturnUrl,
+                        })}
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
                       >
                         <span>{t("openTaskNoteCta")}</span>
@@ -244,20 +294,27 @@ export function HandoverNotesSubView({
 
 export function HandoverSourcesSubView({
   projectId,
+  handoverId,
   isSuccessor,
   published,
   sources,
   driftedSourcesCount,
+  revokedSourcesCount = 0,
   children,
 }: {
   projectId: string;
+  handoverId?: string;
   isSuccessor: boolean;
   published: boolean;
   sources: HandoverParticipantView["sources"];
   driftedSourcesCount: number;
+  revokedSourcesCount?: number;
   children: ReactNode;
 }) {
   const t = useTranslations("handover.participant");
+  const sourcesReturnUrl = handoverId
+    ? buildHandoverHref({ projectId, handoverId, section: "sources" })
+    : null;
 
   return (
     <div className="min-w-0 space-y-5">
@@ -265,6 +322,8 @@ export function HandoverSourcesSubView({
         projectId={projectId}
         sources={sources}
         driftedSourcesCount={driftedSourcesCount}
+        revokedSourcesCount={revokedSourcesCount}
+        returnUrl={sourcesReturnUrl}
         layout="grid"
         defaultVisibleCount={12}
       />

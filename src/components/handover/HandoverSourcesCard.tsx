@@ -7,14 +7,17 @@ import type {
   HandoverParticipantView,
   SourceRefKind,
 } from "@/lib/queries/handovers/handover.types";
+import KnowledgeAvailabilityBadge from "@/components/common/KnowledgeAvailabilityBadge";
 import Badge from "@/components/ui/badge/Badge";
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
+  BanCircleIcon,
   BookOpenIcon,
   ChevronDownIcon,
   ClipboardListIcon,
   DocsIcon,
+  LockIcon,
   PencilIcon,
   SearchIcon,
 } from "@/icons";
@@ -56,6 +59,8 @@ export default function HandoverSourcesCard({
   projectId,
   sources,
   driftedSourcesCount,
+  revokedSourcesCount = 0,
+  returnUrl = null,
   variant = "default",
   layout = "list",
   defaultVisibleCount = 6,
@@ -64,12 +69,15 @@ export default function HandoverSourcesCard({
   projectId: string;
   sources: readonly ParticipantSource[];
   driftedSourcesCount: number;
+  revokedSourcesCount?: number;
+  returnUrl?: string | null;
   variant?: "default" | "rail";
   layout?: "list" | "grid";
   defaultVisibleCount?: number;
   onOpenAllSection?: () => void;
 }) {
   const t = useTranslations("handover.participant");
+  const tPreflight = useTranslations("handover.preflight");
   const [expanded, setExpanded] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedKind, setSelectedKind] = useState<SourceRefKind | "ALL">(
@@ -150,6 +158,18 @@ export default function HandoverSourcesCard({
                   {t("driftedSourcesCount", {
                     count: String(driftedSourcesCount),
                   })}
+                </Badge>
+              )}
+              {revokedSourcesCount > 0 && (
+                <Badge color="error" size="sm">
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <BanCircleIcon className="size-3" aria-hidden="true" />
+                    <span>
+                      {t("revokedSourcesCount", {
+                        count: String(revokedSourcesCount),
+                      })}
+                    </span>
+                  </span>
                 </Badge>
               )}
             </div>
@@ -262,11 +282,24 @@ export default function HandoverSourcesCard({
         <>
           <ul className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {visibleSources.map((source) => {
-              const href = buildSourceWorkspaceHref(
-                projectId,
-                source.kind,
-                source.id,
-              );
+              const availabilitySummary =
+                source.knowledgeAvailability ??
+                (source.knowledgeIndexState
+                  ? { indexState: source.knowledgeIndexState }
+                  : null);
+              const isRevoked = availabilitySummary?.indexState === "REVOKED";
+              const href = isRevoked
+                ? null
+                : buildSourceWorkspaceHref(projectId, source.kind, source.id, {
+                    version:
+                      source.kind === "PROJECT_DOCUMENT"
+                        ? source.version
+                        : undefined,
+                    returnUrl,
+                  });
+              const displayTitle = isRevoked
+                ? tPreflight("revokedSourceOpaqueLabel")
+                : source.title;
               const showItemKindSubtitle = showKindFilters;
               return (
                 <li
@@ -275,19 +308,27 @@ export default function HandoverSourcesCard({
                 >
                   <span
                     aria-hidden="true"
-                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${getSourceIconTone(source.kind)}`}
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isRevoked
+                        ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300"
+                        : getSourceIconTone(source.kind)
+                    }`}
                   >
-                    {renderSourceKindIcon(source.kind)}
+                    {isRevoked ? (
+                      <LockIcon className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      renderSourceKindIcon(source.kind)
+                    )}
                   </span>
 
                   <div className="min-w-0 flex-1">
                     {href ? (
                       <Link
                         href={href}
-                        title={source.title}
+                        title={displayTitle}
                         className="inline-flex max-w-full items-center gap-1 text-xs font-semibold text-gray-900 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:text-sm dark:text-gray-100 dark:hover:text-brand-300"
                       >
-                        <span className="truncate">{source.title}</span>
+                        <span className="truncate">{displayTitle}</span>
                         <ArrowUpRightIcon
                           className="size-3 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-gray-500"
                           aria-hidden="true"
@@ -295,10 +336,10 @@ export default function HandoverSourcesCard({
                       </Link>
                     ) : (
                       <span
-                        title={source.title}
+                        title={displayTitle}
                         className="block truncate text-xs font-semibold text-gray-900 sm:text-sm dark:text-gray-100"
                       >
-                        {source.title}
+                        {displayTitle}
                       </span>
                     )}
                     {showItemKindSubtitle && (
@@ -308,11 +349,18 @@ export default function HandoverSourcesCard({
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs">
+                    {availabilitySummary && (
+                      <KnowledgeAvailabilityBadge
+                        availability={availabilitySummary}
+                        variant="compact"
+                        showReviewPill={false}
+                      />
+                    )}
                     <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-700 ring-1 ring-gray-200/80 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700">
                       v{source.version}
                     </span>
-                    {source.isCurrent === false && (
+                    {source.isCurrent === false && !isRevoked && (
                       <Badge color="warning" size="sm">
                         {t("sourceDriftedBadge")}
                       </Badge>
@@ -351,11 +399,24 @@ export default function HandoverSourcesCard({
         <>
           <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800/80">
             {visibleSources.map((source) => {
-              const href = buildSourceWorkspaceHref(
-                projectId,
-                source.kind,
-                source.id,
-              );
+              const availabilitySummary =
+                source.knowledgeAvailability ??
+                (source.knowledgeIndexState
+                  ? { indexState: source.knowledgeIndexState }
+                  : null);
+              const isRevoked = availabilitySummary?.indexState === "REVOKED";
+              const href = isRevoked
+                ? null
+                : buildSourceWorkspaceHref(projectId, source.kind, source.id, {
+                    version:
+                      source.kind === "PROJECT_DOCUMENT"
+                        ? source.version
+                        : undefined,
+                    returnUrl,
+                  });
+              const displayTitle = isRevoked
+                ? tPreflight("revokedSourceOpaqueLabel")
+                : source.title;
               return (
                 <li
                   key={`${source.kind}:${source.id}:${source.version}`}
@@ -363,19 +424,27 @@ export default function HandoverSourcesCard({
                 >
                   <span
                     aria-hidden="true"
-                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${getSourceIconTone(source.kind)}`}
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isRevoked
+                        ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300"
+                        : getSourceIconTone(source.kind)
+                    }`}
                   >
-                    {renderSourceKindIcon(source.kind)}
+                    {isRevoked ? (
+                      <LockIcon className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      renderSourceKindIcon(source.kind)
+                    )}
                   </span>
 
                   <div className="min-w-0 flex-1">
                     {href ? (
                       <Link
                         href={href}
-                        title={source.title}
+                        title={displayTitle}
                         className="inline-flex max-w-full items-center gap-1 text-sm font-medium text-gray-900 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-100 dark:hover:text-brand-300"
                       >
-                        <span className="truncate">{source.title}</span>
+                        <span className="truncate">{displayTitle}</span>
                         <ArrowUpRightIcon
                           className="size-3 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-gray-500"
                           aria-hidden="true"
@@ -383,10 +452,10 @@ export default function HandoverSourcesCard({
                       </Link>
                     ) : (
                       <span
-                        title={source.title}
+                        title={displayTitle}
                         className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100"
                       >
-                        {source.title}
+                        {displayTitle}
                       </span>
                     )}
                     {showKindFilters && (
@@ -396,11 +465,18 @@ export default function HandoverSourcesCard({
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs">
+                    {availabilitySummary && (
+                      <KnowledgeAvailabilityBadge
+                        availability={availabilitySummary}
+                        variant="compact"
+                        showReviewPill={false}
+                      />
+                    )}
                     <span className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                       v{source.version}
                     </span>
-                    {source.isCurrent === false && (
+                    {source.isCurrent === false && !isRevoked && (
                       <Badge color="warning" size="sm">
                         {t("sourceDriftedBadge")}
                       </Badge>
