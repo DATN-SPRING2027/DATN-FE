@@ -56,7 +56,6 @@ const note = {
 function mount(
   customClient?: QueryClient,
   customTaskId = taskId,
-  canAutoApprove?: boolean,
 ) {
   const client =
     customClient ??
@@ -71,7 +70,6 @@ function mount(
           <TaskNotesPanel
             projectId={projectId}
             taskId={customTaskId}
-            canAutoApprove={canAutoApprove}
           />
         </NextIntlClientProvider>
       </QueryClientProvider>,
@@ -415,22 +413,7 @@ it("delegates New note and Edit to splitControl without opening a modal when hos
   }
 });
 
-it("hides the auto-approve toggle by default (fail-closed) when canAutoApprove is omitted", async () => {
-  api.mockResolvedValue({
-    data: [],
-    pagination: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 },
-  } as never);
-
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Add first note" }));
-  await screen.findByLabelText("Title");
-
-  expect(
-    screen.queryByTestId("task-note-auto-approve-toggle"),
-  ).not.toBeInTheDocument();
-});
-
-it("shows short-content guardrail (< 30 chars) and sends autoApprove: false when toggled to Pending Review in TaskNotesPanel", async () => {
+it("never renders an auto-approve toggle, shows independent review guidance, and omits autoApprove from POST payloads", async () => {
   api.mockImplementation(async (_path, options) => {
     if (options?.method === "POST") {
       return { ...note, reviewStatus: "PENDING_REVIEW" } as never;
@@ -441,30 +424,34 @@ it("shows short-content guardrail (< 30 chars) and sends autoApprove: false when
     } as never;
   });
 
-  mount(undefined, taskId, true);
+  mount();
   fireEvent.click(await screen.findByRole("button", { name: "Add first note" }));
 
   fireEvent.change(await screen.findByLabelText("Title"), {
-    target: { value: "a" },
+    target: { value: "Auth migration note" },
   });
   fireEvent.change(screen.getByLabelText("What was done"), {
-    target: { value: "a" },
+    target: { value: "Migrated session cookies." },
   });
   fireEvent.change(screen.getByLabelText("How it was done"), {
-    target: { value: "a" },
+    target: { value: "Updated BFF proxy." },
   });
   fireEvent.change(screen.getByLabelText("Why this approach"), {
-    target: { value: "a" },
+    target: { value: "Keep tokens HttpOnly." },
   });
 
-  const toggle = screen.getByTestId("task-note-auto-approve-toggle");
-  expect(toggle).toHaveAttribute("aria-checked", "false");
-  expect(toggle).toHaveTextContent("PENDING_REVIEW");
+  expect(
+    screen.queryByTestId("task-note-auto-approve-toggle"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByTestId("task-note-short-content-nudge"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /Saved task notes enter Pending Review for an independent Leader or Manager review/i,
+    ),
+  ).toBeVisible();
 
-  const nudge = screen.getByTestId("task-note-short-content-nudge");
-  expect(nudge).toHaveTextContent("3/30");
-
-  // Saving directly while < 30 chars automatically sends autoApprove: false
   fireEvent.click(screen.getByRole("button", { name: "Save note" }));
 
   await waitFor(() =>
@@ -473,11 +460,10 @@ it("shows short-content guardrail (< 30 chars) and sends autoApprove: false when
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          title: "a",
-          accomplishments: "a",
-          approach: "a",
-          reason: "a",
-          autoApprove: false,
+          title: "Auth migration note",
+          accomplishments: "Migrated session cookies.",
+          approach: "Updated BFF proxy.",
+          reason: "Keep tokens HttpOnly.",
         }),
       }),
     ),

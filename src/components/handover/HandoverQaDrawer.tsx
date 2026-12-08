@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChatIcon, CloseLineIcon } from "@/icons";
 import type { HandoverSummaryDto } from "@/lib/queries/handovers/handover.types";
 import HandoverQaPanel, {
   buildHandoverQaScopeKey,
-  createEmptyQaSessionState,
+  useScopedHandoverQaSession,
+  type HandoverQaActorRole,
+  type HandoverQaSessionController,
   type HandoverQaSessionState,
 } from "./HandoverQaPanel";
 
@@ -41,18 +43,36 @@ export default function HandoverQaDrawer({
   title,
   closeLabel,
   projectId,
+  organizationId,
+  currentUserId,
   handover,
+  actorRole = "COORDINATOR",
   sourceTitles,
+  sourceCount,
   hasOnlyTaskNoteSources,
+  session,
+  sessionState,
+  onSessionStateChange,
+  onJumpSources,
 }: {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   closeLabel: string;
   projectId: string;
+  organizationId?: string;
+  currentUserId?: string;
   handover: HandoverSummaryDto;
+  actorRole?: HandoverQaActorRole;
   sourceTitles?: Record<string, string>;
+  sourceCount?: number;
   hasOnlyTaskNoteSources?: boolean;
+  session?: HandoverQaSessionController;
+  sessionState?: HandoverQaSessionState;
+  onSessionStateChange?: (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => void;
+  onJumpSources?: () => void;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -63,29 +83,20 @@ export default function HandoverQaDrawer({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const scopeKey = buildHandoverQaScopeKey(handover);
-  const [scopedSession, setScopedSession] = useState<{
-    scopeKey: string;
-    state: HandoverQaSessionState;
-  }>(() => ({
+  const scopeKey = buildHandoverQaScopeKey(handover, {
+    userId: currentUserId,
+    organizationId,
+    projectId,
+    actorRole,
+  });
+  const hasController = Boolean(session);
+  const isLegacyControlled =
+    !hasController && Boolean(sessionState && onSessionStateChange);
+  const fallbackSession = useScopedHandoverQaSession(
     scopeKey,
-    state: createEmptyQaSessionState(),
-  }));
-
-  const currentSession =
-    scopedSession.scopeKey === scopeKey
-      ? scopedSession.state
-      : createEmptyQaSessionState();
-
-  const handleSessionChange = (
-    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
-  ) => {
-    setScopedSession((prev) => {
-      const base =
-        prev.scopeKey === scopeKey ? prev.state : createEmptyQaSessionState();
-      return { scopeKey, state: updater(base) };
-    });
-  };
+    !hasController && !isLegacyControlled,
+  );
+  const activeSessionController = hasController ? session : fallbackSession;
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
@@ -195,14 +206,24 @@ export default function HandoverQaDrawer({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-24 sm:p-5 sm:pb-24">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4">
           <HandoverQaPanel
             projectId={projectId}
+            organizationId={organizationId}
+            currentUserId={currentUserId}
             handover={handover}
+            actorRole={actorRole}
+            variant="chat"
+            compact
             sourceTitles={sourceTitles}
+            sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
-            sessionState={currentSession}
-            onSessionStateChange={handleSessionChange}
+            session={isLegacyControlled ? undefined : activeSessionController}
+            sessionState={isLegacyControlled ? sessionState : undefined}
+            onSessionStateChange={
+              isLegacyControlled ? onSessionStateChange : undefined
+            }
+            onJumpSources={onJumpSources}
           />
         </div>
       </div>

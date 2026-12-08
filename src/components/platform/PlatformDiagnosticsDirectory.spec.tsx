@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
 import PlatformDiagnosticsDirectory from "./PlatformDiagnosticsDirectory";
 import type { PlatformOperationsViewModel } from "./usePlatformOperationsViewModel";
@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   lookup: vi.fn(),
   audit: vi.fn(),
   navigate: vi.fn(),
+  ragRuns: vi.fn(),
+  ragDetail: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -23,6 +25,10 @@ vi.mock("@/lib/queries/platform/usePlatformOperations", async (importOriginal) =
   ...(await importOriginal<typeof import("@/lib/queries/platform/usePlatformOperations")>()),
   usePlatformAuditEventsQuery: state.audit,
   usePlatformRequestTraceQuery: state.lookup,
+}));
+vi.mock("@/lib/queries/platform/usePlatformRagTraces", () => ({
+  usePlatformRagRuns: state.ragRuns,
+  usePlatformRagDetail: state.ragDetail,
 }));
 
 const event = {
@@ -51,6 +57,75 @@ function directory() {
 }
 
 describe("PlatformDiagnosticsDirectory", () => {
+  beforeEach(() => {
+    state.search = "";
+    state.lookup.mockReset();
+    state.audit.mockReset();
+    state.navigate.mockReset();
+    state.ragRuns.mockReset();
+    state.ragDetail.mockReset();
+    state.ragRuns.mockReturnValue({
+      data: { pages: [{ data: [], nextCursor: null }] },
+      isPending: false,
+      isFetching: false,
+      error: null,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    });
+    state.ragDetail.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+  });
+
+  it("defaults to live operational RAG traces when no view or requestId is specified, keeping live tabs ahead of static snapshots", () => {
+    state.search = "";
+    state.lookup.mockReturnValue({});
+    render(directory());
+
+    const nav = screen.getByRole("navigation", { name: "Tracing data source" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "RAG requests",
+      "Operational audit",
+      "RAG quality",
+      "Sample data",
+    ]);
+    expect(links[0]).toHaveAttribute("aria-current", "page");
+    expect(links[2]).toHaveAttribute("href", "/platform/diagnostics?view=quality");
+
+    // LiveRagTraceExplorer renders honest empty state instead of static benchmark charts
+    expect(state.ragRuns).toHaveBeenCalledWith("", true);
+    expect(screen.getByText("No captured RAG requests yet")).toBeVisible();
+    expect(screen.queryAllByRole("figure")).toHaveLength(0);
+    expect(state.lookup).toHaveBeenLastCalledWith("", false);
+  });
+
+  it("preserves honest unavailable error state when live RAG traces fail on default view", () => {
+    state.search = "";
+    state.lookup.mockReturnValue({});
+    state.ragRuns.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isFetching: false,
+      error: new Error("Upstream trace store unavailable"),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    });
+
+    render(directory());
+
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryAllByRole("figure")).toHaveLength(0);
+  });
+
   it("lists distinct audit requests and opens a request URL at its event sequence", () => {
     state.search = "view=live";
     state.lookup.mockReturnValue({});
@@ -95,11 +170,12 @@ describe("PlatformDiagnosticsDirectory", () => {
     expect(state.lookup).toHaveBeenLastCalledWith("", false);
   });
 
-  it("opens Diagnostics with four benchmark charts and highlights a dataset across them", () => {
-    state.search = "";
+  it("renders static benchmark charts with an explicit static snapshot badge only when view=quality is explicitly selected", () => {
+    state.search = "view=quality";
     state.lookup.mockReturnValue({});
     render(directory());
 
+    expect(screen.getByText("Static benchmark snapshot")).toBeVisible();
     expect(screen.getAllByRole("figure")).toHaveLength(4);
     const recall = within(screen.getByRole("figure", { name: "Recall@5" }));
     const citationRecall = within(screen.getByRole("figure", { name: "Citation recall" }));

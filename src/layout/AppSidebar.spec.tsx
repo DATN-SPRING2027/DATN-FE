@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AppSidebar, { SIDEBAR_NAV_WATCHDOG_MS } from "./AppSidebar";
+import { resolveSwitchDestination } from "./SidebarOrganizationSwitcher";
+import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import {
   HANDOVER_SECTION_CHANGE_EVENT,
   dispatchHandoverNavSync,
@@ -188,6 +191,8 @@ vi.mock("next-intl", () => ({
         "sidebar.items.projectMembers": "Members",
         "sidebar.items.workspace": "Workspace",
         "sidebar.items.projectWorkNotes": "Work Notes",
+        "sidebar.items.projectDocuments": "Documents",
+        "sidebar.items.projectWorkReports": "Work Reports",
         "sidebar.items.projectHandover": "Handover",
         "sidebar.handoverSections.toggleAria": "Toggle handover section menu",
         "sidebar.handoverSections.groupAria": "Handover package sections",
@@ -552,10 +557,21 @@ describe("AppSidebar navigation", () => {
       "Members",
       "Workspace",
       "Work Notes",
+      "Documents",
+      "Work Reports",
       "Handover",
       "Meet",
       "Settings",
     ]);
+    expect(
+      within(projectActions).getByRole("link", { name: "Documents" }),
+    ).toHaveAttribute("href", "/projects/69e923c77859fd1c702d4c21/documents");
+    expect(
+      within(projectActions).getByRole("link", { name: "Work Reports" }),
+    ).toHaveAttribute(
+      "href",
+      "/projects/69e923c77859fd1c702d4c21/work-reports",
+    );
     expect(
       within(projectActions).getByRole("link", { name: "Meet" }),
     ).toHaveAttribute("href", "/projects/69e923c77859fd1c702d4c21/meetings");
@@ -1161,5 +1177,101 @@ describe("AppSidebar navigation", () => {
         onSectionChange,
       );
     }
+  });
+
+  it("highlights Documents and Work Reports with exact active route matching and preserves them on project switch", () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    routeState.pathname = `/projects/${projectId}/documents`;
+    const view = render(<AppSidebar />);
+
+    const projectNav = screen.getByRole("navigation", {
+      name: "Project navigation",
+    });
+    const docsLink = within(projectNav).getByRole("link", {
+      name: "Documents",
+    });
+    const reportsLink = within(projectNav).getByRole("link", {
+      name: "Work Reports",
+    });
+    const overviewLink = within(projectNav).getByRole("link", {
+      name: "Overview",
+    });
+
+    expect(docsLink).toHaveAttribute("aria-current", "page");
+    expect(reportsLink).not.toHaveAttribute("aria-current");
+    expect(overviewLink).not.toHaveAttribute("aria-current");
+
+    // Nested documents route also keeps Documents active
+    routeState.pathname = `/projects/${projectId}/documents/doc-42`;
+    view.rerender(<AppSidebar />);
+    expect(
+      within(projectNav).getByRole("link", { name: "Documents" }),
+    ).toHaveAttribute("aria-current", "page");
+
+    // Work Reports route and nested report route highlight Work Reports
+    routeState.pathname = `/projects/${projectId}/work-reports/report-7`;
+    view.rerender(<AppSidebar />);
+    expect(
+      within(projectNav).getByRole("link", { name: "Work Reports" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(projectNav).getByRole("link", { name: "Documents" }),
+    ).not.toHaveAttribute("aria-current");
+
+    // Switching projects from /work-reports keeps the user on /work-reports
+    fireEvent.click(screen.getByRole("button", { name: "Choose project" }));
+    const projectDropdown = screen.getByRole("region", { name: "Projects" });
+    fireEvent.click(
+      within(projectDropdown).getByRole("button", {
+        name: /AI Knowledge Engine/,
+      }),
+    );
+    expect(replace).toHaveBeenCalledWith(
+      "/projects/69e923c77859fd1c702d4c99/work-reports",
+    );
+  });
+
+  it("localizes projectMeetings, projectDocuments, and projectWorkReports cleanly in vi.json with EN/VI parity", () => {
+    expect(viMessages.sidebar.items.projectMeetings).toBe("Cuộc họp");
+    expect(viMessages.sidebar.items.projectMeetings).not.toBe("Meet");
+    expect(enMessages.sidebar.items.projectDocuments).toBeTruthy();
+    expect(viMessages.sidebar.items.projectDocuments).toBeTruthy();
+    expect(enMessages.sidebar.items.projectWorkReports).toBeTruthy();
+    expect(viMessages.sidebar.items.projectWorkReports).toBeTruthy();
+  });
+
+  it("drops dead /calendar and legacy /users routes on org switch while preserving valid org-level destinations", () => {
+    const adminUser = {
+      id: "user-1",
+      name: "Minh Anh",
+      email: "minh@example.test",
+      organizationId: "org-2",
+      roles: ["ADMIN"],
+    };
+    const memberUser = { ...adminUser, roles: ["MEMBER"] };
+
+    expect(resolveSwitchDestination("/calendar", adminUser)).toBe("/dashboard");
+    expect(resolveSwitchDestination("/users", adminUser)).toBe("/dashboard");
+    expect(resolveSwitchDestination("/users", memberUser)).toBe("/dashboard");
+    expect(resolveSwitchDestination("/notifications", memberUser)).toBe(
+      "/notifications",
+    );
+    expect(resolveSwitchDestination("/chat", memberUser)).toBe("/chat");
+    expect(resolveSwitchDestination("/chat/room-99", memberUser)).toBe(
+      "/dashboard",
+    );
+    expect(resolveSwitchDestination("/ai-chat", memberUser)).toBe("/ai-chat");
+    expect(resolveSwitchDestination("/knowledge", memberUser)).toBe(
+      "/knowledge",
+    );
+    expect(resolveSwitchDestination("/workspace", memberUser)).toBe(
+      "/workspace",
+    );
+    expect(resolveSwitchDestination("/organization/members", adminUser)).toBe(
+      "/organization/members",
+    );
+    expect(resolveSwitchDestination("/organization/members", memberUser)).toBe(
+      "/dashboard",
+    );
   });
 });

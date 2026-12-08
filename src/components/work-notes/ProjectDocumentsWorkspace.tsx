@@ -5721,7 +5721,6 @@ export default function ProjectDocumentsWorkspace({
         <WorkNoteComposer
           projectId={projectId}
           source={agentSource}
-          canAutoApprove={isProjectLeader}
           onClose={() => setAgentSource(null)}
           onSaved={() => setAgentSource(null)}
         />

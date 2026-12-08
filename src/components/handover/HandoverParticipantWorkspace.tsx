@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import type { ProjectMembership } from "@/lib/queries/projects/useProjectMembers";
 import type {
@@ -25,7 +32,10 @@ import {
   HandoverSourcesSubView,
   HandoverTasksSubView,
 } from "./HandoverParticipantSubViews";
-import { buildHandoverQaScopeKey } from "./HandoverQaPanel";
+import {
+  buildHandoverQaScopeKey,
+  useScopedHandoverQaSession,
+} from "./HandoverQaPanel";
 import SuccessorHandoverHeader from "./SuccessorHandoverHeader";
 import {
   HANDOVER_SECTION_CHANGE_EVENT,
@@ -74,6 +84,7 @@ function sortTasksForWorkspace(
 
 export default function HandoverParticipantWorkspace({
   projectId,
+  organizationId = "",
   handover,
   view,
   published,
@@ -84,6 +95,7 @@ export default function HandoverParticipantWorkspace({
   membersById,
   readinessSummary,
   qaSourceScope,
+  accessRevoked = false,
   canManage,
   busy,
   actionError,
@@ -91,6 +103,7 @@ export default function HandoverParticipantWorkspace({
   children,
 }: {
   projectId: string;
+  organizationId?: string;
   handover: HandoverSummaryDto;
   view: HandoverParticipantView;
   published: boolean;
@@ -101,6 +114,7 @@ export default function HandoverParticipantWorkspace({
   membersById?: ReadonlyMap<string, ProjectMembership>;
   readinessSummary?: HandoverReadinessSummaryDto;
   qaSourceScope?: HandoverQaSourceScopeDto;
+  accessRevoked?: boolean;
   canManage: boolean;
   busy: boolean;
   actionError: string | null;
@@ -116,9 +130,26 @@ export default function HandoverParticipantWorkspace({
     text: string;
     scopeKey: string;
   } | null>(null);
+  const nextPromptIdRef = useRef(0);
 
   const isSuccessor = view.role === "SUCCESSOR";
-  const showQaPanel = published && handover.status !== "CANCELLED";
+  const showQaPanel =
+    published && handover.status !== "CANCELLED" && !accessRevoked;
+  const qaActorRole = isSuccessor ? "SUCCESSOR" : "DEPARTING";
+  const qaScopeKey = buildHandoverQaScopeKey(handover, {
+    userId: currentUserId,
+    organizationId,
+    projectId,
+    actorRole: qaActorRole,
+  });
+  const qaSession = useScopedHandoverQaSession(qaScopeKey, showQaPanel);
+
+  if (queuedPrompt && (queuedPrompt.scopeKey !== qaScopeKey || !showQaPanel)) {
+    setQueuedPrompt(null);
+  }
+  const consumeQueuedPrompt = useCallback((promptId: number) => {
+    setQueuedPrompt((prev) => (prev?.id === promptId ? null : prev));
+  }, []);
   const canViewFollowUps = capabilities.includes("FOLLOW_UP");
   const emptyMembersMap = useMemo(
     () => new Map<string, ProjectMembership>(),
@@ -295,11 +326,13 @@ export default function HandoverParticipantWorkspace({
   const manageHref = `${listHref}/${encodeURIComponent(handover.id)}`;
 
   const handleAskTaskPrompt = (text: string, openQaTab = false) => {
-    setQueuedPrompt((previous) => ({
-      id: (previous?.id ?? 0) + 1,
+    const nextId = nextPromptIdRef.current + 1;
+    nextPromptIdRef.current = nextId;
+    setQueuedPrompt({
+      id: nextId,
       text,
-      scopeKey: buildHandoverQaScopeKey(handover),
-    }));
+      scopeKey: qaScopeKey,
+    });
     if (openQaTab && showQaPanel) {
       selectSection("qa");
     }
@@ -341,6 +374,7 @@ export default function HandoverParticipantWorkspace({
           publishedRevision={publishedRevision}
           etag={etag}
           capabilities={capabilities}
+          currentUserId={currentUserId}
           tasks={tasks}
           sources={view.sources}
         />
@@ -357,6 +391,7 @@ export default function HandoverParticipantWorkspace({
       ) : activeSection === "qa" && published ? (
         <HandoverQaSubView
           projectId={projectId}
+          organizationId={organizationId}
           handover={handover}
           isSuccessor={isSuccessor}
           showQaPanel={showQaPanel}
@@ -368,6 +403,8 @@ export default function HandoverParticipantWorkspace({
           sourceCount={view.sources.length}
           hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
           queuedPrompt={queuedPrompt}
+          onConsumeQueuedPrompt={consumeQueuedPrompt}
+          qaSession={qaSession}
           onJumpNotes={isSuccessor ? () => selectSection("notes") : undefined}
           onJumpSources={() => selectSection("sources")}
         />
@@ -434,7 +471,6 @@ export default function HandoverParticipantWorkspace({
             projectId={projectId}
             taskId={noteTask.id}
             taskKey={noteTask.key}
-            canAutoApprove={canManage}
           />
         )}
       </HandoverDialogShell>

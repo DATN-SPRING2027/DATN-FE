@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/context/SidebarContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AppProviders } from "@/lib/providers/AppProviders";
+import { useClientStateStore } from "@/stores/client-state";
 import AppHeader from "./AppHeader";
 
 const replace = vi.fn();
+const routeState = vi.hoisted(() => ({ pathname: "/dashboard" }));
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ replace, push: replace }),
-  usePathname: () => "/dashboard",
+  usePathname: () => routeState.pathname,
   Link: ({
     children,
     href,
@@ -116,6 +118,11 @@ describe("AppHeader", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     replace.mockReset();
+    routeState.pathname = "/dashboard";
+    useClientStateStore.setState({
+      activeProjectId: null,
+      selectedProjectByOrg: {},
+    });
     Object.defineProperty(window, "matchMedia", {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -327,5 +334,269 @@ describe("AppHeader", () => {
     await waitFor(() =>
       expect(document.documentElement.classList.contains("dark")).toBe(false),
     );
+  });
+
+  it("links BrandLogo to /dashboard for workspace users and /platform for platform operators", async () => {
+    mockSessionFetch(["MEMBER"]);
+    const view = renderHeader();
+
+    const brandLink = screen.getByRole("link", { name: "Go to dashboard" });
+    expect(brandLink).toHaveAttribute("href", "/dashboard");
+
+    view.unmount();
+
+    vi.spyOn(global, "fetch").mockImplementation(async (url) => {
+      if (String(url).endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "op-1",
+            name: "Platform Admin",
+            email: "admin@continuum.ai",
+            context: "PLATFORM",
+          }),
+        );
+      }
+      return new Response("{}");
+    });
+
+    renderHeader();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "Go to platform console" }),
+      ).toHaveAttribute("href", "/platform");
+    });
+  });
+
+  it("indexes AI Chat, Knowledge, Notifications, My Workspace, active project routes (with settings permission), and preserves PR #184 36 capabilities copy", async () => {
+    routeState.pathname = "/projects/proj-alpha/overview";
+    mockSessionFetch(["ADMIN"]);
+    renderHeader();
+
+    await waitFor(() =>
+      expect(screen.getByText("Phuc Nguyen")).toBeInTheDocument(),
+    );
+
+    const searchInput = screen.getByPlaceholderText("searchPlaceholder");
+    fireEvent.focus(searchInput);
+
+    // AI Chat
+    fireEvent.change(searchInput, { target: { value: "ai chat" } });
+    expect(
+      within(
+        screen.getByRole("region", { name: "System features" }),
+      ).getByRole("link", { name: /AI Chat/i }),
+    ).toHaveAttribute("href", "/ai-chat");
+
+    // Knowledge Universe (retains active project context)
+    fireEvent.change(searchInput, { target: { value: "knowledge universe" } });
+    expect(
+      within(
+        screen.getByRole("region", { name: "System features" }),
+      ).getByRole("link", { name: /Knowledge Universe/i }),
+    ).toHaveAttribute("href", "/knowledge?projectId=proj-alpha");
+
+    // Notifications
+    fireEvent.change(searchInput, { target: { value: "notifications" } });
+    expect(
+      within(
+        screen.getByRole("region", { name: "System features" }),
+      ).getByRole("link", { name: /Notifications/i }),
+    ).toHaveAttribute("href", "/notifications");
+
+    // My Workspace (G29-11)
+    fireEvent.change(searchInput, { target: { value: "my workspace" } });
+    expect(
+      within(
+        screen.getByRole("region", { name: "System features" }),
+      ).getByRole("link", { name: /My Workspace/i }),
+    ).toHaveAttribute("href", "/workspace?projectId=proj-alpha");
+
+    // PR #184 copy preserved (36 capabilities)
+    fireEvent.change(searchInput, { target: { value: "36 capabilities" } });
+    expect(
+      within(
+        screen.getByRole("region", { name: "System features" }),
+      ).getByRole("link", { name: /Developer & MCP Docs/i }),
+    ).toHaveAttribute("href", "/docs");
+
+    // Active project subroutes
+    const projectQueries: Array<[string, string]> = [
+      ["documents", "/projects/proj-alpha/documents"],
+      ["work reports", "/projects/proj-alpha/work-reports"],
+      ["meetings", "/projects/proj-alpha/meetings"],
+      ["handover", "/projects/proj-alpha/handover"],
+      ["work notes", "/projects/proj-alpha/work-notes"],
+      ["current project settings", "/projects/proj-alpha/settings"],
+    ];
+    for (const [query, expectedHref] of projectQueries) {
+      fireEvent.change(searchInput, { target: { value: query } });
+      const resultsRegion = screen.getByRole("region", {
+        name: "System features",
+      });
+      const links = within(resultsRegion).getAllByRole("link");
+      expect(
+        links.some((link) => link.getAttribute("href") === expectedHref),
+      ).toBe(true);
+    }
+  });
+
+  it("opens an accessible mobile search dialog with keyboard navigation, Escape close, and focus restoration, and responds to Ctrl+K with clean unmount cleanup", async () => {
+    mockSessionFetch(["MEMBER"]);
+    const view = renderHeader();
+
+    const openSearchBtn = screen.getByRole("button", { name: "Open search" });
+    openSearchBtn.focus();
+    fireEvent.click(openSearchBtn);
+
+    const dialog = screen.getByRole("dialog", { name: "Global search" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    const mobileInput = within(dialog).getByRole("textbox", {
+      name: "searchPlaceholder",
+    });
+    expect(mobileInput).toHaveFocus();
+
+    // Filter inside dialog and submit with Enter
+    fireEvent.change(mobileInput, { target: { value: "notifications" } });
+    fireEvent.keyDown(mobileInput, { key: "ArrowDown" });
+    fireEvent.keyDown(mobileInput, { key: "ArrowUp" });
+    fireEvent.submit(mobileInput.closest("form")!);
+    expect(replace).toHaveBeenCalledWith("/notifications");
+    expect(screen.queryByRole("dialog", { name: "Global search" })).not.toBeInTheDocument();
+
+    // Reopen via trigger and close via Escape — focus returns to trigger button
+    openSearchBtn.focus();
+    fireEvent.click(openSearchBtn);
+    const reopenedDialog = screen.getByRole("dialog", { name: "Global search" });
+    fireEvent.keyDown(within(reopenedDialog).getByRole("textbox"), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("dialog", { name: "Global search" })).not.toBeInTheDocument();
+    expect(openSearchBtn).toHaveFocus();
+
+    // Ctrl+Shift+K must NOT open search
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog", { name: "Global search" })).not.toBeInTheDocument();
+
+    // Ctrl+K opens search dialog when desktop input has 0 client rects (<1280px)
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Global search" })).toBeInTheDocument();
+
+    // Unmount cleans up document listener cleanly (no errors when firing Ctrl+K after unmount)
+    view.unmount();
+    expect(() =>
+      fireEvent.keyDown(document, { key: "k", ctrlKey: true }),
+    ).not.toThrow();
+  });
+
+  it("hides active project Settings from global search for a Member without settings permission", async () => {
+    routeState.pathname = "/projects/proj-alpha/overview";
+    vi.spyOn(global, "fetch").mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "user-2",
+            name: "Regular Member",
+            email: "member@continuum.ai",
+            organizationId: "org-1",
+            roles: ["MEMBER"],
+          }),
+        );
+      }
+      if (target.includes("/projects/proj-alpha")) {
+        return new Response(JSON.stringify({ message: "Forbidden" }), {
+          status: 403,
+        });
+      }
+      return new Response("{}");
+    });
+
+    renderHeader();
+    await waitFor(() =>
+      expect(screen.getByText("Regular Member")).toBeInTheDocument(),
+    );
+
+    const searchInput = screen.getByPlaceholderText("searchPlaceholder");
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, {
+      target: { value: "current project settings" },
+    });
+
+    const resultsRegion = screen.getByRole("region", {
+      name: "System features",
+    });
+    expect(
+      within(resultsRegion)
+        .queryAllByRole("link")
+        .some((link) => link.getAttribute("href") === "/projects/proj-alpha/settings"),
+    ).toBe(false);
+  });
+
+  it("keeps Ctrl/Cmd+K focus inside an open mobile search modal even if desktop search becomes visible", () => {
+    mockSessionFetch(["MEMBER"]);
+    renderHeader();
+
+    const openSearchBtn = screen.getByRole("button", { name: "Open search" });
+    fireEvent.click(openSearchBtn);
+
+    const dialog = screen.getByRole("dialog", { name: "Global search" });
+    const mobileInput = within(dialog).getByRole("textbox", {
+      name: "searchPlaceholder",
+    });
+    const desktopInput = screen
+      .getAllByPlaceholderText("searchPlaceholder")
+      .find((el) => !dialog.contains(el)) as HTMLInputElement;
+    expect(desktopInput).toBeTruthy();
+
+    // Simulate viewport resizing to desktop while the mobile search modal is still open
+    vi.spyOn(desktopInput, "getClientRects").mockReturnValue([
+      { width: 384, height: 36 } as DOMRect,
+    ] as unknown as DOMRectList);
+
+    const closeBtn = within(dialog).getByRole("button", { name: "Close search" });
+    closeBtn.focus();
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(mobileInput).toHaveFocus();
+    expect(desktopInput).not.toHaveFocus();
+  });
+
+  it("uses dedicated platform console description instead of organization overview description in platform search", async () => {
+    vi.spyOn(global, "fetch").mockImplementation(async (url) => {
+      if (String(url).endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "op-1",
+            name: "Platform Admin",
+            email: "admin@continuum.ai",
+            context: "PLATFORM",
+          }),
+        );
+      }
+      return new Response("{}");
+    });
+
+    renderHeader();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "Go to platform console" }),
+      ).toHaveAttribute("href", "/platform");
+    });
+
+    const searchInput = screen.getByPlaceholderText("searchPlaceholder");
+    fireEvent.focus(searchInput);
+
+    const resultsRegion = screen.getByRole("region", {
+      name: "System features",
+    });
+    expect(
+      within(resultsRegion).getByText("Platform dashboard and operations console"),
+    ).toBeVisible();
+    expect(
+      within(resultsRegion).queryByText(
+        "Organization dashboard, summary, and recent activity",
+      ),
+    ).not.toBeInTheDocument();
   });
 });

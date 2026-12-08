@@ -74,7 +74,6 @@ export default function WorkNoteComposer({
   projectId,
   taskId = "",
   taskKey,
-  canAutoApprove = false,
   noteId,
   onClose,
   onSaved,
@@ -92,7 +91,6 @@ export default function WorkNoteComposer({
   projectId: string;
   taskId?: string;
   taskKey?: string;
-  canAutoApprove?: boolean;
   noteId?: string;
   onClose: (persistedFields?: {
     title: string;
@@ -123,7 +121,6 @@ export default function WorkNoteComposer({
     startFreshDraft,
   );
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [autoApprove, setAutoApprove] = useState(true);
   const [panelToggle, setPanelToggle] = useState<boolean | null>(null);
   const [assistantTabState, setAssistantTab] = useState<AssistantTab | null>(null);
   const [toolbarAiOpen, setToolbarAiOpen] = useState(false);
@@ -223,13 +220,6 @@ export default function WorkNoteComposer({
   const hasFields = fields !== null;
   const fieldTitle = fields?.title ?? "";
   const fieldBody = fields?.contentMarkdown ?? "";
-  const trimmedBodyLen = fieldBody.trim().length;
-  const isShortContent = trimmedBodyLen > 0 && trimmedBodyLen < 30;
-  const effectiveAutoApprove = canAutoApprove && autoApprove && !isShortContent;
-  const canAutoApproveOnSave =
-    canAutoApprove && autoApprove && trimmedBodyLen >= 30;
-  const showShortContentNudge =
-    !source && canAutoApprove && autoApprove && isShortContent;
   const deferredFieldTitle = useDeferredValue(fieldTitle);
   const deferredFieldBody = useDeferredValue(fieldBody);
   const deferredInstruction = useDeferredValue(instruction);
@@ -1518,64 +1508,10 @@ export default function WorkNoteComposer({
 
                 {/* Region (6): Left-Column Pinned Final Action Bar */}
                 <footer className="flex shrink-0 flex-col gap-2 border-t border-gray-200/80 bg-white px-4 py-2.5 sm:px-5 dark:border-gray-800 dark:bg-gray-900">
-                  {!source && canAutoApprove && (
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={effectiveAutoApprove}
-                        data-testid="composer-auto-approve-toggle"
-                        onClick={() => setAutoApprove((prev) => !prev)}
-                        className={`inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
-                          effectiveAutoApprove
-                            ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
-                            : "border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300"
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            effectiveAutoApprove
-                              ? "bg-emerald-500"
-                              : "bg-amber-500"
-                          }`}
-                        />
-                        <span>
-                          {t(
-                            effectiveAutoApprove
-                              ? "autoApproveToggleOn"
-                              : "autoApproveToggleOff",
-                          )}
-                        </span>
-                        <span
-                          className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                            effectiveAutoApprove
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          }`}
-                        >
-                          {t(
-                            effectiveAutoApprove
-                              ? "autoApproveBadgeOn"
-                              : "autoApproveBadgeOff",
-                          )}
-                        </span>
-                      </button>
-                      {showShortContentNudge && (
-                        <button
-                          type="button"
-                          data-testid="composer-short-content-nudge"
-                          onClick={() => setAutoApprove(false)}
-                          className="inline-flex min-h-6 items-center gap-1 rounded-md border border-amber-300/80 bg-amber-50/90 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
-                        >
-                          <span>
-                            {t("shortContentNudge", {
-                              count: trimmedBodyLen,
-                            })}
-                          </span>
-                        </button>
-                      )}
-                    </div>
+                  {!source && (
+                    <p className="text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+                      {t("reviewWorkflowHint")}
+                    </p>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -1627,14 +1563,7 @@ export default function WorkNoteComposer({
                         onClick={() =>
                           d?.hasAppliedRewrite
                             ? setConfirmation("save")
-                            : void run(() =>
-                                editor.save(
-                                  false,
-                                  !source && !canAutoApproveOnSave
-                                    ? { autoApprove: false }
-                                    : undefined,
-                                ),
-                              )
+                            : void run(() => editor.save(false))
                         }
                       >
                         {t(source ? "saveDraft" : "save")}
@@ -2185,12 +2114,7 @@ export default function WorkNoteComposer({
                   onClick={() =>
                     void run(async () => {
                       if (confirmation === "save")
-                        await editor.save(
-                          true,
-                          !source && !canAutoApproveOnSave
-                            ? { autoApprove: false }
-                            : undefined,
-                        );
+                        await editor.save(true);
                       else if (
                         confirmation === "restore" &&
                         restoreVersion !== null

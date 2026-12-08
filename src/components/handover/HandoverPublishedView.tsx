@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { Link } from "@/i18n/navigation";
+import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Modal } from "@/components/ui/modal";
@@ -48,6 +49,7 @@ function AvailableItemCard({
   currentUserId,
   members,
   participantCopy,
+  hideParticipantReceiveForms = false,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -58,14 +60,17 @@ function AvailableItemCard({
   currentUserId: string;
   members: readonly ProjectMembership[];
   participantCopy?: boolean;
+  hideParticipantReceiveForms?: boolean;
 }) {
   const t = useTranslations("handover.published");
   const t5 = useTranslations("handover.fiveStep");
+  const tHandover = useTranslations("handover");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const tParticipant = useTranslations("handover.participant");
   const canReceive =
     capabilities.includes("RECEIVE") && handover.status === "OPEN";
+  const showReceiveForms = canReceive && !hideParticipantReceiveForms;
   const canReview =
     capabilities.includes("REVIEW") && handover.status === "OPEN";
   const canManage =
@@ -430,7 +435,7 @@ function AvailableItemCard({
       )}
 
       {/* Successor (B) Acknowledgement Controls */}
-      {canReceive && (
+      {showReceiveForms && (
         <div className="mt-5 space-y-2.5 border-t border-gray-200 pt-4 dark:border-gray-800">
           <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
             {t("ackSectionHeading")}
@@ -468,7 +473,7 @@ function AvailableItemCard({
       )}
 
       {/* Evidence Submission & Review */}
-      {(item.evidenceRequired || canReceive || canReview) && (
+      {(item.evidenceRequired || showReceiveForms || canReview) && (
         <div className="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -485,7 +490,7 @@ function AvailableItemCard({
             )}
           </div>
 
-          {canReceive && (
+          {showReceiveForms && (
             <form onSubmit={handleSubmitEvidence} className="space-y-2.5">
               <textarea
                 rows={2}
@@ -514,7 +519,36 @@ function AvailableItemCard({
             </form>
           )}
 
-          {showEvidenceList && evidenceQuery.data && (
+          {showEvidenceList && evidenceQuery.isError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+            >
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {extractHandoverErrorMessage(
+                  evidenceQuery.error,
+                  tParticipant("evidenceLoadError"),
+                )}
+              </span>
+              {!isAccessOrResourceUnavailableError(evidenceQuery.error) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={evidenceQuery.isFetching}
+                  aria-busy={evidenceQuery.isFetching}
+                  onClick={() => void evidenceQuery.refetch()}
+                >
+                  {tHandover("retry")}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {showEvidenceList &&
+            !evidenceQuery.isError &&
+            !isAccessOrResourceUnavailableError(evidenceQuery.error) &&
+            evidenceQuery.data && (
             <div className="space-y-2.5">
               {evidenceQuery.data.data.map((ev) => (
                 <div
@@ -742,6 +776,7 @@ export default function HandoverPublishedView({
   currentUserId,
   members,
   hidePackageAcceptance = false,
+  hideParticipantReceiveForms = false,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -751,6 +786,7 @@ export default function HandoverPublishedView({
   currentUserId: string;
   members: readonly ProjectMembership[];
   hidePackageAcceptance?: boolean;
+  hideParticipantReceiveForms?: boolean;
 }) {
   const t = useTranslations("handover.published");
   const tDetail = useTranslations("handover.detail");
@@ -897,6 +933,7 @@ export default function HandoverPublishedView({
               currentUserId={currentUserId}
               members={members}
               participantCopy={hidePackageAcceptance}
+              hideParticipantReceiveForms={hideParticipantReceiveForms}
             />
           );
         })}

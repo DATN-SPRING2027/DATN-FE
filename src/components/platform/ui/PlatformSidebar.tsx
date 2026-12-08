@@ -13,6 +13,7 @@ import {
   BoltIcon,
   PlugInIcon,
   AlertIcon,
+  LockIcon,
   SettingsIcon,
   ListIcon,
   TimeIcon,
@@ -55,6 +56,7 @@ const groups = [
       { id: "incidents", icon: AlertIcon },
       { id: "diagnostics", icon: GridIcon },
       { id: "audit", icon: ListIcon },
+      { id: "security", icon: LockIcon },
       { id: "account", icon: SettingsIcon },
     ],
   },
@@ -73,6 +75,7 @@ const permissionBySection: Record<NavigationSection, PlatformPermission> = {
   incidents: "platform.incidents.incident.read",
   diagnostics: "platform.diagnostics.trace.read",
   audit: "platform.audit.read",
+  security: "platform.sessions.session.read",
   account: "platform.sessions.session.read",
 };
 export default function PlatformSidebar({

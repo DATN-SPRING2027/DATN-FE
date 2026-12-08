@@ -112,24 +112,34 @@ describe("Platform overview", () => {
     ).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
-  it("keeps real totals separate from explicitly labelled reference charts", () => {
+  it("shows live distributions for memberships, users, and projects with no sr-only hidden snapshots or fabricated demo data", () => {
     const { rerender } = render(
       <PlatformDashboard permissions={permissions} />,
     );
-    const snapshot = () =>
-      document.querySelector<HTMLElement>(
-        'dl[aria-label="liveDashboard.snapshot"]',
-      )!;
-    expect(within(snapshot()).getByText("72")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("liveDashboard.simulated").length,
-    ).toBeGreaterThan(0);
+    const snapshots = () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'dl[aria-label="liveDashboard.snapshot"]',
+        ),
+      );
+    expect(snapshots()).toHaveLength(3);
+    for (const dl of snapshots()) {
+      expect(dl).not.toHaveClass("sr-only");
+    }
+    expect(within(snapshots()[0]).getByText("72")).toBeInTheDocument();
+    expect(within(snapshots()[0]).getByText("68")).toBeInTheDocument();
+    expect(within(snapshots()[1]).getByText("42")).toBeInTheDocument();
+    expect(within(snapshots()[2]).getByText("10")).toBeInTheDocument();
+    expect(within(snapshots()[2]).getByText("1")).toBeInTheDocument();
+
     const next = data();
     next.memberships.total = 17;
+    next.memberships.active = 15;
     query.data = next;
     rerender(<PlatformDashboard permissions={permissions} />);
-    expect(within(snapshot()).getByText("17")).toBeInTheDocument();
-    expect(within(snapshot()).queryByText("72")).not.toBeInTheDocument();
+    expect(within(snapshots()[0]).getByText("17")).toBeInTheDocument();
+    expect(within(snapshots()[0]).queryByText("72")).not.toBeInTheDocument();
+
     for (const label of [
       "Deliveries",
       "Revenue and costs",
@@ -137,6 +147,8 @@ describe("Platform overview", () => {
       "95.1%",
       "$169K",
       "BlueHorizon Ltd.",
+      "Apr 7, 2025",
+      "liveDashboard.demoGroup",
     ])
       expect(screen.queryByText(label)).not.toBeInTheDocument();
   });

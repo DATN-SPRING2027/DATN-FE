@@ -111,7 +111,6 @@ function mount(
   source?: EditorSourceIdentity,
   options?: {
     locale?: "vi" | "en";
-    canAutoApprove?: boolean;
     initialFields?: { title: string; contentMarkdown: string };
     startFreshDraft?: boolean;
     onSaved?: (result?: unknown) => void;
@@ -136,7 +135,6 @@ function mount(
       >
         <WorkNoteComposer
           source={source}
-          canAutoApprove={options?.canAutoApprove ?? true}
           initialFields={options?.initialFields}
           startFreshDraft={options?.startFreshDraft}
           projectId="651a2b3c4d5e6f7a8b9c0d21"
@@ -2046,60 +2044,38 @@ it("renders explicit no-change badge and noChangesSummary in the live WorkNoteAg
   expect(within(proposalCard).getByText("Không có thay đổi")).toBeInTheDocument();
 });
 
-it("shows Stageshow auto-approve toggle and short-content guardrail (< 30 chars) in WorkNoteComposer and sends autoApprove: false when opted out", async () => {
+it("never renders an auto-approve toggle in WorkNoteComposer, displays Pending Review guidance, and saves without autoApprove", async () => {
   vi.mocked(agentApi.resume).mockResolvedValue({
     ...base,
-    title: "Short title",
-    contentMarkdown: "a",
+    title: "Queue verification note",
+    contentMarkdown: "Verified retry semantics and idempotency keys across workers.",
   });
 
-  mount();
-  await screen.findByDisplayValue("a");
+  mount(undefined, { locale: "en" });
+  await screen.findByDisplayValue(
+    "Verified retry semantics and idempotency keys across workers.",
+  );
 
-  const toggle = screen.getByTestId("composer-auto-approve-toggle");
-  expect(toggle).toHaveAttribute("aria-checked", "false");
-  expect(toggle).toHaveTextContent("PENDING_REVIEW");
+  expect(
+    screen.queryByTestId("composer-auto-approve-toggle"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByTestId("composer-short-content-nudge"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /Saving submits this note as Pending Review for independent review/i,
+    ),
+  ).toBeVisible();
 
-  const nudge = screen.getByTestId("composer-short-content-nudge");
-  expect(nudge).toHaveTextContent("1/30");
-
-  // Saving directly while < 30 chars automatically sends autoApprove: false
-  fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
   await waitFor(() =>
     expect(agentApi.save).toHaveBeenCalledWith(
       "651a2b3c4d5e6f7a8b9c0d21",
       base.id,
-      expect.objectContaining({
-        autoApprove: false,
+      expect.not.objectContaining({
+        autoApprove: expect.anything(),
       }),
     ),
   );
-});
-
-it("defaults canAutoApprove to false so standard Members do not see the auto-approve toggle", async () => {
-  render(
-    <QueryClientProvider
-      client={
-        new QueryClient({
-          defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-          },
-        })
-      }
-    >
-      <NextIntlClientProvider locale="vi" messages={messages}>
-        <WorkNoteComposer
-          projectId="651a2b3c4d5e6f7a8b9c0d21"
-          taskId={base.taskId}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      </NextIntlClientProvider>
-    </QueryClientProvider>,
-  );
-  await screen.findByDisplayValue("We have not tested the queue.");
-  expect(
-    screen.queryByTestId("composer-auto-approve-toggle"),
-  ).not.toBeInTheDocument();
 });

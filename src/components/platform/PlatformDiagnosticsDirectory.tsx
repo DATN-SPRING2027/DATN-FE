@@ -48,10 +48,11 @@ function PlatformDiagnosticsContent({
   const requestParam = params?.get("requestId") ?? "";
   const view = params?.get("view");
   const sample = view === "sample";
-  const requests = view === "requests";
-  const quality = view === "quality" || (!view && !requestParam);
+  const quality = view === "quality";
+  const liveAudit = view === "live" || (!view && Boolean(requestParam));
+  const requests = view === "requests" || (!view && !requestParam);
   const traceId = safeRequestIdPattern.test(requestParam) ? requestParam : "";
-  const trace = usePlatformRequestTraceQuery(traceId, canReadDiagnostics && !sample && !quality && !requests);
+  const trace = usePlatformRequestTraceQuery(traceId, canReadDiagnostics && liveAudit);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const events = trace.data?.events ?? [];
   const selectedEvent =
@@ -89,14 +90,14 @@ function PlatformDiagnosticsContent({
 
   const sourceNavigation = (
     <nav className={explorerStyles.sourceNavigation} aria-label={t("sourceNavigation")}>
-      <Link href={diagnosticsHref(traceId, "quality")} aria-current={quality ? "page" : undefined}>
-        {t("qualitySource")}
-      </Link>
       <Link href="/platform/diagnostics?view=requests" aria-current={requests ? "page" : undefined}>
         {t("requestsSource")}
       </Link>
-      <Link href={diagnosticsHref(traceId)} aria-current={sample || quality || requests ? undefined : "page"}>
+      <Link href={diagnosticsHref(traceId, "live")} aria-current={liveAudit ? "page" : undefined}>
         {t("liveSource")}
+      </Link>
+      <Link href={diagnosticsHref(traceId, "quality")} aria-current={quality ? "page" : undefined}>
+        {t("qualitySource")}
       </Link>
       <Link href={diagnosticsHref(traceId, "sample")} aria-current={sample ? "page" : undefined}>
         {t("sampleSource")}

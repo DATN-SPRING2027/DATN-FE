@@ -1054,11 +1054,12 @@ it("supports bulk batch approval and R2 purge + reopen on Periodic Work Reports"
   });
 });
 
-it("shows Stageshow auto-approve toggle and short-content guardrail (< 30 chars) for Leader submitting a Work Report and passes autoApprove option", async () => {
+it("never renders an auto-approve toggle for Leader submitting a Work Report, shows truthful review routing, and omits autoApprove from submit requests", async () => {
   const leaderReport = {
     ...report,
-    title: "Short leader draft",
-    content: "wip",
+    reportScope: "LEADER" as const,
+    title: "Weekly leader progress report",
+    content: "Completed gateway parity checks and verified RAG trace diagnostics.",
     permissions: {
       canCreate: true,
       canEdit: true,
@@ -1105,14 +1106,18 @@ it("shows Stageshow auto-approve toggle and short-content guardrail (< 30 chars)
 
   fireEvent.click(screen.getByRole("button", { name: "Edit report" }));
 
-  const toggle = screen.getByTestId("report-auto-approve-toggle");
-  expect(toggle).toHaveAttribute("aria-checked", "false");
-  expect(toggle).toHaveTextContent("PENDING_REVIEW");
+  expect(
+    screen.queryByTestId("report-auto-approve-toggle"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByTestId("report-short-content-nudge"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /Submitting sends this Leader report as Pending Review for Organization Manager review/i,
+    ),
+  ).toBeVisible();
 
-  const nudge = screen.getByTestId("report-short-content-nudge");
-  expect(nudge).toHaveTextContent("3/30");
-
-  // Submitting directly while < 30 chars automatically sends autoApprove: false
   fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
 
   await waitFor(() =>
@@ -1120,10 +1125,15 @@ it("shows Stageshow auto-approve toggle and short-content guardrail (< 30 chars)
       `/capture/projects/${projectId}/work-reports/${reportId}/submit`,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ autoApprove: false }),
       }),
     ),
   );
+  const submitCall = api.mock.calls.find(
+    ([path, options]) =>
+      path === `/capture/projects/${projectId}/work-reports/${reportId}/submit` &&
+      options?.method === "POST",
+  );
+  expect(submitCall?.[1]?.body).toBeUndefined();
 });
 
 it("seeds Leader draft into the matching period report and warns without overwriting another period when no editable draft exists for that period", async () => {

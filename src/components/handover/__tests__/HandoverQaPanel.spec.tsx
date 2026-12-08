@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api-client";
 import messages from "@/messages/en.json";
 import type {
   HandoverAnswerDto,
@@ -318,5 +319,170 @@ describe("HandoverQaPanel (chat variant)", () => {
     expect(
       screen.queryByText(/PROJECT_DOCUMENT:69e923/),
     ).not.toBeInTheDocument();
+  });
+
+  it("renders Coordinator D chat hero, starter prompts, Markdown citations, and insufficient-evidence CTA", async () => {
+    const onJumpSources = vi.fn();
+    askMutateAsyncMock
+      .mockResolvedValueOnce({
+        data: {
+          revisionId: handover.publishedRevisionId!,
+          answerStatus: "ANSWERED",
+          message: "Answered from authorized published handover sources.",
+          sections: [
+            {
+              text: "Blocking item: **Canary Rollback Drill** still awaits evidence review.",
+              citations: [
+                {
+                  source: {
+                    kind: "PROJECT_DOCUMENT",
+                    id: "69e923c77859fd1c702d4b01",
+                    version: "1",
+                  },
+                  locator: { kind: "SECTION", value: "rollback" },
+                },
+              ],
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          revisionId: handover.publishedRevisionId!,
+          answerStatus: "INSUFFICIENT_EVIDENCE",
+          message:
+            "Insufficient grounded evidence in the authorized published handover sources.",
+          sections: [],
+        },
+      });
+
+    renderQaChat({
+      actorRole: "COORDINATOR",
+      onJumpSources,
+    });
+
+    expect(
+      screen.getByText("Verify package coverage & readiness"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Readiness & blockers/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Audit source coverage/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Review open clarifications/ }),
+    ).toBeVisible();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Readiness & blockers/ }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Canary Rollback Drill")).toBeVisible();
+    });
+    expect(
+      screen.getByRole("link", { name: /PulseOps Production Architecture/ }),
+    ).toBeVisible();
+
+    const input = screen.getByLabelText("Your question");
+    fireEvent.change(input, {
+      target: { value: "What is the secret staging password?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Inspect published package" }),
+      ).toBeVisible();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Inspect published package" }),
+    );
+    expect(onJumpSources).toHaveBeenCalledTimes(1);
+  });
+
+  it("immediately wipes chat history on 403 revocation and whenever userId, organizationId, projectId, handoverId, revisionId, assignmentVersion, or actorRole changes", async () => {
+    askMutateAsyncMock.mockResolvedValue({
+      data: {
+        revisionId: handover.publishedRevisionId!,
+        answerStatus: "ANSWERED",
+        message: "Answered from authorized published handover sources.",
+        sections: [
+          {
+            text: "Sensitive handover answer payload.",
+            citations: [],
+          },
+        ],
+      },
+    });
+
+    const baseProps: React.ComponentProps<typeof HandoverQaPanel> = {
+      projectId: PROJECT_ID,
+      organizationId: "org-1",
+      currentUserId: "user-1",
+      handover,
+      actorRole: "SUCCESSOR",
+      variant: "chat",
+    };
+
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <HandoverQaPanel {...baseProps} />
+      </NextIntlClientProvider>,
+    );
+
+    const askAndConfirm = async (q: string) => {
+      fireEvent.change(screen.getByLabelText("Your question"), {
+        target: { value: q },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+      await waitFor(() => {
+        expect(screen.getByText("Sensitive handover answer payload.")).toBeVisible();
+      });
+    };
+
+    const scopeMutations: Array<
+      Partial<React.ComponentProps<typeof HandoverQaPanel>>
+    > = [
+      { currentUserId: "user-2" },
+      { organizationId: "org-2" },
+      { projectId: "proj-2" },
+      { handover: { ...handover, id: "handover-2" } },
+      { handover: { ...handover, publishedRevisionId: "rev-2" } },
+      { handover: { ...handover, assignmentVersion: 2 } },
+      { actorRole: "DEPARTING" },
+    ];
+
+    let activeProps = baseProps;
+    for (let i = 0; i < scopeMutations.length; i += 1) {
+      await askAndConfirm(`Question #${i + 1}`);
+      activeProps = { ...activeProps, ...scopeMutations[i] };
+      rerender(
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverQaPanel {...activeProps} />
+        </NextIntlClientProvider>,
+      );
+      expect(
+        screen.queryByText("Sensitive handover answer payload."),
+      ).not.toBeInTheDocument();
+    }
+
+    // Now test 403 revocation wipes existing conversation history immediately
+    await askAndConfirm("Before revocation");
+    askMutateAsyncMock.mockRejectedValueOnce(
+      new ApiError(403, "FORBIDDEN", "Access revoked"),
+    );
+    fireEvent.change(screen.getByLabelText("Your question"), {
+      target: { value: "After revocation" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/Access revoked/i);
+    });
+    expect(
+      screen.queryByText("Sensitive handover answer payload."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Before revocation")).not.toBeInTheDocument();
   });
 });

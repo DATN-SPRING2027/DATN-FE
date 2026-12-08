@@ -614,19 +614,24 @@ describe("HandoverDetailWorkspace", () => {
     } as never);
     renderDetail();
     fireEvent.click(screen.getByRole("button", { name: /^ask ai$/i }));
-    fireEvent.change(screen.getByRole("textbox"), {
+    const drawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    fireEvent.change(within(drawer).getByRole("textbox"), {
       target: { value: "What should I know?" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: /^ask grounded question$/i }),
-    );
-    await waitFor(() =>
-      expect(screen.getByText("Partial source coverage.")).toBeVisible(),
-    );
-    expect(screen.getByText("Sources used (1):")).toBeVisible();
-    expect(screen.getByText("Sources skipped (1):")).toBeVisible();
-    expect(screen.getByText(/PROJECT_DOCUMENT:.*v1/)).toBeVisible();
-    expect(screen.getByText(/KNOWLEDGE_OBJECT:.*v2/)).toBeVisible();
+    fireEvent.click(within(drawer).getByRole("button", { name: /^ask ai$/i }));
+    const coveragePill = await within(drawer).findByRole("button", {
+      name: /skipped 1\/2 sources/i,
+    });
+    expect(coveragePill).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(coveragePill);
+    expect(coveragePill).toHaveAttribute("aria-expanded", "true");
+    expect(within(drawer).getByText(/ai reviewed 1\/2 sources/i)).toBeVisible();
+    expect(
+      within(drawer).getByText(/sources omitted from context \(1\)/i),
+    ).toBeVisible();
+    expect(within(drawer).getByText(/knowledge #651a2b/i)).toBeVisible();
   });
 
   it("enforces fail-closed UNAVAILABLE item placeholder while allowing RECEIVE actions on AVAILABLE items", async () => {
@@ -2244,13 +2249,18 @@ describe("HandoverDetailWorkspace", () => {
     const drawer = screen.getByRole("dialog", {
       name: /ask ai about this handover/i,
     });
+    const chatRoot = drawer.querySelector("[data-qa-variant='chat']");
+    expect(chatRoot).not.toBeNull();
+    expect(chatRoot).toHaveAttribute("data-actor-role", "COORDINATOR");
+    expect(
+      within(drawer).getByText("Verify package coverage & readiness"),
+    ).toBeVisible();
+
     const textarea = within(drawer).getByLabelText(/your question/i);
     fireEvent.change(textarea, {
       target: { value: "How often should signing keys rotate?" },
     });
-    fireEvent.click(
-      within(drawer).getByRole("button", { name: /ask grounded question/i }),
-    );
+    fireEvent.click(within(drawer).getByRole("button", { name: /^ask ai$/i }));
 
     // 1st attempt fails -> explicit Retry button appears inside alert
     const errorAlert = await within(drawer).findByRole("alert");
@@ -2306,6 +2316,157 @@ describe("HandoverDetailWorkspace", () => {
         screen.getByRole("dialog", { name: /ask ai about this handover/i }),
       ).queryByText(/rotate signing keys every 30 days/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("unifies Coordinator D Q&A to variant='chat' with actorRole='COORDINATOR' across Drawer and Advanced Q&A tab, preserves state across tab switches, and resets on userId change or 403 revocation", async () => {
+    const askMutate = vi.fn().mockResolvedValue({
+      data: {
+        revisionId: "rev-001",
+        answerStatus: "ANSWERED",
+        message: "Answered from authorized published handover sources.",
+        sections: [
+          {
+            text: "Verify **DR-01** runbook checklist and ensure `2/2` evidence items are approved.",
+            citations: [
+              {
+                source: { kind: "PROJECT_DOCUMENT", id: "doc-01", version: "2" },
+                locator: { kind: "SECTION", value: "Checklist" },
+              },
+            ],
+            groundedInPackageContext: true,
+          },
+        ],
+      },
+    });
+    vi.mocked(useHandoversModule.useAskHandoverQuestionMutation).mockReturnValue({
+      mutateAsync: askMutate,
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    const resource: HandoverResource = {
+      detail: {
+        handover: makeSummary({ publishedRevisionId: "rev-001" }),
+        capabilities: ["READ", "MANAGE", "REVIEW"],
+        requiredPendingCount: 1,
+        canComplete: false,
+        qaSourceScope: { officialReadableCount: 2, taskNoteReadableCount: 0 },
+        publishedRevision: {
+          id: "rev-001",
+          handoverId: HANDOVER_ID,
+          number: 1,
+          publishedAt: "2026-10-28T03:00:00.000Z",
+          publishedBy: "user-d",
+          isCurrent: true,
+          items: [],
+        },
+      },
+      etag: `"handover:${HANDOVER_ID}:5"`,
+    };
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: resource,
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const { rerenderDetail } = renderDetail();
+
+    // Switch to Advanced mode -> Q&A tab
+    fireEvent.click(screen.getByRole("button", { name: /advanced/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^cited q&a$/i }));
+
+    const qaSection = document.querySelector("[data-qa-variant='chat']");
+    expect(qaSection).not.toBeNull();
+    expect(qaSection).toHaveAttribute("data-actor-role", "COORDINATOR");
+    expect(
+      screen.getByText("Verify package coverage & readiness"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /readiness & blockers/i }),
+    ).toBeVisible();
+
+    // Ask question via starter prompt -> renders Markdown + citation + Package context badge
+    fireEvent.click(
+      screen.getByRole("button", { name: /readiness & blockers/i }),
+    );
+    expect(await screen.findByText("DR-01")).toBeVisible();
+    expect(screen.getByText("Package context")).toBeVisible();
+
+    // Switch away to Published tab and back to Cited Q&A -> conversation is preserved!
+    fireEvent.click(screen.getByRole("button", { name: /published package/i }));
+    expect(screen.queryByText("DR-01")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^cited q&a$/i }));
+    expect(screen.getByText("DR-01")).toBeVisible();
+
+    // Opening Ask AI Drawer shares the exact same Coordinator session state
+    const header = screen.getByRole("banner");
+    fireEvent.click(within(header).getByRole("button", { name: /^ask ai$/i }));
+    const drawer = screen.getByRole("dialog", {
+      name: /ask ai about this handover/i,
+    });
+    expect(
+      drawer.querySelector("[data-qa-variant='chat']"),
+    ).toHaveAttribute("data-actor-role", "COORDINATOR");
+    expect(within(drawer).getByText("DR-01")).toBeVisible();
+
+    // Changing authenticated userId invalidates old chat immediately (zero cross-user leakage)
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: {
+        id: "user-other-leader",
+        organizationId: "org-01",
+        email: "leader2@acme.io",
+        name: "Leader Two",
+        roles: ["MEMBER"],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+    rerenderDetail();
+    expect(screen.queryByText("DR-01")).not.toBeInTheDocument();
+
+    // Ask again under new user, then simulate 403 revocation -> drawer closes & chat is wiped
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: /ask ai about this handover/i }),
+      ).getByRole("button", { name: /readiness & blockers/i }),
+    );
+    expect(
+      await within(
+        screen.getByRole("dialog", { name: /ask ai about this handover/i }),
+      ).findByText("DR-01"),
+    ).toBeVisible();
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: resource,
+      isPending: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(403, "FORBIDDEN", "Access revoked"),
+      refetch: vi.fn(),
+    } as never);
+    rerenderDetail();
+    expect(
+      screen.queryByRole("dialog", { name: /ask ai about this handover/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("DR-01")).not.toBeInTheDocument();
+
+    // Even if access is restored later, previous pre-revocation chat does NOT reappear
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: resource,
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    rerenderDetail();
+    expect(screen.queryByText("DR-01")).not.toBeInTheDocument();
   });
 
   it("fails closed on 403 refresh, hides Ask AI on CANCELLED handovers, and restricts Follow-up Resolve CTA to owner or MANAGE", () => {
@@ -2570,6 +2731,147 @@ describe("HandoverDetailWorkspace", () => {
     ).toBeVisible();
     expect(
       within(otherCard).queryByRole("button", { name: /resolve follow-up/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes Participant handover workspace and wipes cached Q&A history when projectAccessLost occurs while detailQuery still holds cached data", async () => {
+    const askMutate = vi.fn().mockResolvedValueOnce({
+      data: {
+        revisionId: "rev-001",
+        answerStatus: "ANSWERED",
+        message: "Answered from authorized published handover sources.",
+        sections: [
+          {
+            text: "CONFIDENTIAL_PARTICIPANT_QA_ANSWER",
+            citations: [],
+            groundedInPackageContext: true,
+          },
+        ],
+      },
+    });
+    vi.mocked(useHandoversModule.useAskHandoverQuestionMutation).mockReturnValue({
+      mutateAsync: askMutate,
+    } as never);
+
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-b",
+        name: "Binh Successor",
+        email: "binh@continuum.local",
+        organizationId: "org-1",
+        roles: ["MEMBER"],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    const participantDetailValue = {
+      data: {
+        detail: {
+          handover: makeSummary({ publishedRevisionId: "rev-001" }),
+          capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          participantView: {
+            role: "SUCCESSOR",
+            packageAccepted: false,
+            canQuickAccept: false,
+            tasks: [],
+            sources: [],
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue(
+      participantDetailValue as never,
+    );
+
+    const { rerender } = renderDetail();
+
+    // Ask a Q&A question as Successor participant
+    fireEvent.click(
+      screen.getByRole("tab", { name: /AI & Clarifications/i }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Your question" }), {
+      target: { value: "What are the deployment secrets?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(
+      await screen.findByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
+    ).toBeVisible();
+
+    // Project access is revoked (403) while detailQuery STILL holds cached data (isError=false)
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: true,
+      error: new ApiError(403, "Forbidden", "Project access revoked"),
+    } as never);
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverDetailWorkspace
+            projectId={PROJECT_ID}
+            handoverId={HANDOVER_ID}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.queryByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/access denied|permission/i);
+
+    // Even if project access is later restored, previous Q&A history stays wiped
+    mockedProject.mockReturnValue({
+      data: { id: PROJECT_ID, name: "Continuum Core", code: "CORE" },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverDetailWorkspace
+            projectId={PROJECT_ID}
+            handoverId={HANDOVER_ID}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      screen.getByRole("tab", { name: /AI & Clarifications/i }),
+    );
+    expect(
+      screen.queryByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
     ).not.toBeInTheDocument();
   });
 });

@@ -47,7 +47,12 @@ export default function RagQualityOverview() {
     <section className={styles.quality} aria-labelledby={`${id}-heading`}>
       <header className={styles.sectionHeader}>
         <div>
-          <h2 id={`${id}-heading`}>{t("heading")}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={`${id}-heading`}>{t("heading")}</h2>
+            <span className="inline-flex shrink-0 items-center rounded-full border border-warning-200 bg-warning-50 px-2.5 py-0.5 text-[11px] font-semibold text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300">
+              {t("staticSnapshotBadge")}
+            </span>
+          </div>
           <p>
             {t("coverage", {
               datasets: benchmark.length,

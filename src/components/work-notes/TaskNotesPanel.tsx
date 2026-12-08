@@ -110,13 +110,11 @@ export default function TaskNotesPanel({
   projectId,
   taskId,
   taskKey,
-  canAutoApprove = false,
   splitControl,
 }: {
   projectId: string;
   taskId: string;
   taskKey?: string;
-  canAutoApprove?: boolean;
   splitControl?: TaskNotesSplitControl;
 }) {
   return (
@@ -125,7 +123,6 @@ export default function TaskNotesPanel({
       projectId={projectId}
       taskId={taskId}
       taskKey={taskKey}
-      canAutoApprove={canAutoApprove}
       splitControl={splitControl}
     />
   );
@@ -135,13 +132,11 @@ function TaskNotesContent({
   projectId,
   taskId,
   taskKey,
-  canAutoApprove,
   splitControl,
 }: {
   projectId: string;
   taskId: string;
   taskKey?: string;
-  canAutoApprove: boolean;
   splitControl?: TaskNotesSplitControl;
 }) {
   const t = useTranslations("workNotes.taskNotes");
@@ -257,17 +252,6 @@ function TaskNotesContent({
   const [dismissedSplitSignal, setDismissedSplitSignal] = useState(
     splitControl?.savedSignal ?? 0,
   );
-  const [autoApprove, setAutoApprove] = useState(true);
-  const combinedBodyLen =
-    input.accomplishments.trim().length +
-    input.approach.trim().length +
-    input.reason.trim().length;
-  const isShortContent = combinedBodyLen > 0 && combinedBodyLen < 30;
-  const effectiveAutoApprove = canAutoApprove && autoApprove && !isShortContent;
-  const canAutoApproveOnSave =
-    canAutoApprove && autoApprove && combinedBodyLen >= 30;
-  const showShortContentNudge =
-    canAutoApprove && autoApprove && isShortContent;
   const currentSplitSignal = splitControl?.savedSignal ?? 0;
   const effectiveSavedBanner =
     showSavedBanner ||
@@ -392,14 +376,11 @@ function TaskNotesContent({
       return;
     }
     setValidationError("");
-    const payload = canAutoApproveOnSave
-      ? cleaned
-      : { ...cleaned, autoApprove: false };
     try {
       if (editingId) {
-        await update.mutateAsync({ noteId: editingId, value: payload });
+        await update.mutateAsync({ noteId: editingId, value: cleaned });
       } else {
-        await create.mutateAsync(payload);
+        await create.mutateAsync(cleaned);
       }
       setInput(EMPTY_INPUT);
       setEditingId(null);
@@ -518,7 +499,6 @@ function TaskNotesContent({
           projectId={projectId}
           taskId={taskId}
           taskKey={taskKey}
-          canAutoApprove={canAutoApprove}
           noteId={editingId ?? undefined}
           onClose={handleCloseComposer}
           onSaved={() => {
@@ -666,61 +646,9 @@ function TaskNotesContent({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/60 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900/50">
-            {canAutoApprove && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={effectiveAutoApprove}
-                data-testid="task-note-auto-approve-toggle"
-                onClick={() => setAutoApprove((prev) => !prev)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
-                  effectiveAutoApprove
-                    ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
-                    : "border-amber-200/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    effectiveAutoApprove ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
-                />
-                <span>
-                  {t(
-                    effectiveAutoApprove
-                      ? "autoApproveToggleOn"
-                      : "autoApproveToggleOff",
-                  )}
-                </span>
-                <span
-                  className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                    effectiveAutoApprove
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                  }`}
-                >
-                  {t(
-                    effectiveAutoApprove
-                      ? "autoApproveBadgeOn"
-                      : "autoApproveBadgeOff",
-                  )}
-                </span>
-              </button>
-              {showShortContentNudge && (
-                <button
-                  type="button"
-                  data-testid="task-note-short-content-nudge"
-                  onClick={() => setAutoApprove(false)}
-                  className="inline-flex h-6 items-center gap-1 rounded-md border border-amber-300/80 bg-amber-50/90 px-2 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
-                >
-                  <span>
-                    {t("shortContentNudge", { count: combinedBodyLen })}
-                  </span>
-                </button>
-              )}
-            </div>
-            )}
+            <p className="min-w-0 flex-1 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+              {t("submitGovernanceHint")}
+            </p>
             <div className="ms-auto flex items-center gap-2">
               <Button
                 type="button"

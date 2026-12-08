@@ -14,7 +14,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/utils";
 
-function resolveSwitchDestination(
+export function resolveSwitchDestination(
   pathname: string | undefined,
   user?: SelectOrganizationResponse["user"],
 ): string {
@@ -24,8 +24,7 @@ function resolveSwitchDestination(
   }
   if (
     pathname === "/organization/members" ||
-    pathname === "/organization/settings" ||
-    pathname === "/users"
+    pathname === "/organization/settings"
   ) {
     if (Array.isArray(user?.roles) && !user.roles.includes("ADMIN")) {
       return "/dashboard";
@@ -34,9 +33,13 @@ function resolveSwitchDestination(
   }
   if (
     pathname === "/dashboard" ||
-    pathname === "/calendar" ||
     pathname === "/profile" ||
-    pathname === "/organization/integrations"
+    pathname === "/organization/integrations" ||
+    pathname === "/notifications" ||
+    pathname === "/chat" ||
+    pathname === "/ai-chat" ||
+    pathname === "/knowledge" ||
+    pathname === "/workspace"
   ) {
     return pathname;
   }

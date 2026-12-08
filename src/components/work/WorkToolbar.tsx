@@ -151,48 +151,18 @@ export default function WorkToolbar({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportSubOpen, setExportSubOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [askAiInlineOpen, setAskAiInlineOpen] = useState(false);
-  const [askAiPrompt, setAskAiPrompt] = useState(
-    'Find work items in this project that are assigned to me or High priority',
-  );
   const [filterPanelCategory, setFilterPanelCategory] = useState<
     "status"|"priority"|"assignee"|"builder"
   >("status");
-
-  function handleRunAiNaturalLanguageFilter() {
-    const text = askAiPrompt.trim().toLowerCase();
-    if (!text) return;
-    if (text.includes("high")) {
-      onPriorityChange("HIGH");
-    } else if (text.includes("done")) {
-      onStatusChange("DONE");
-    } else if (text.includes("progress")) {
-      onStatusChange("IN_PROGRESS");
-    } else if (
-      text.includes("assigned to me") ||
-      text.includes("minh anh") ||
-      (availablePeople[0] && text.includes(availablePeople[0].name.toLowerCase()))
-    ) {
-      if (availablePeople[0]) {
-        onAssigneeChange(availablePeople[0].id);
-      }
-    } else {
-      onQueryChange(askAiPrompt.trim());
-    }
-    setAskAiInlineOpen(false);
-  }
 
   // Settings menu modals
   const [chartModalOpen, setChartModalOpen] = useState(false);
   const [formatRulesModalOpen, setFormatRulesModalOpen] = useState(false);
   const [importCsvModalOpen, setImportCsvModalOpen] = useState(false);
-  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvImporting, setCsvImporting] = useState(false);
   const [csvProgress, setCsvProgress] = useState<JiraImportProgress | null>(null);
   const [csvMessage, setCsvMessage] = useState("");
-  const [feedbackStars, setFeedbackStars] = useState(5);
-  const [feedbackText, setFeedbackText] = useState("");
   const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
   const csvImportDialogRef = useRef<HTMLDivElement>(null);
   const csvFileInputRef = useRef<HTMLInputElement>(null);
@@ -320,25 +290,14 @@ export default function WorkToolbar({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {onOpenAiCopilot && (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenAiCopilot}
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded border border-gray-300 bg-gray-100 px-2.5 text-xs font-semibold text-gray-800 transition hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-            >
-              <MonoIcon name="sparkle" size={13} />
-              <span>{tr(t, "quickUi.askAi", "Ask AI")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAskAiInlineOpen((prev) => !prev)}
-              aria-pressed={askAiInlineOpen}
-              title="Toggle AI natural language filter bar"
-              className="inline-flex h-8 cursor-pointer items-center justify-center rounded border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              {tr(t, "quickUi.aiSearch", "AI Search")}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenAiCopilot}
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded border border-gray-300 bg-gray-100 px-2.5 text-xs font-semibold text-gray-800 transition hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+          >
+            <MonoIcon name="sparkle" size={13} />
+            <span>{tr(t, "quickUi.askAi", "Ask AI")}</span>
+          </button>
         )}
 
         <label className="relative min-w-[12rem] flex-1 sm:max-w-64">
@@ -616,29 +575,6 @@ export default function WorkToolbar({
                   )}
                 </div>
               </div>
-
-              {/* Jira Filter Popover Footer (`Shift + F` shortcut hint) */}
-              <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/80 px-3.5 py-2 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-950">
-                <button
-                  type="button"
-                  onClick={() => setFeedbackModalOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 font-medium hover:text-gray-800 dark:hover:text-gray-200"
-                >
-                  <MonoIcon name="comment"size={12} />
-                  <span>{tr(t, "quickUi.giveFeedback", "Give feedback")}</span>
-                </button>
-                <span>
-                  Press{""}
-                  <kbd className="border border-gray-300 bg-white px-1 py-0.5 text-[10px] font-semibold dark:border-gray-700 dark:bg-gray-800">
-                    Shift
-                  </kbd>{""}
-                  +{""}
-                  <kbd className="border border-gray-300 bg-white px-1 py-0.5 text-[10px] font-semibold dark:border-gray-700 dark:bg-gray-800">
-                    F
-                  </kbd>{""}
-                  to open
-                </span>
-              </div>
             </div>
           </details>
 
@@ -880,63 +816,11 @@ export default function WorkToolbar({
                 >
                   <span>{tr(t, "quickUi.goToAll", "Go to all work items")}</span>
                 </button>
-
-                <div className="my-1 border-t border-gray-100 dark:border-gray-800"/>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    setFeedbackModalOpen(true);
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-start text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
-                >
-                  <MonoIcon name="comment"size={14} className="text-gray-500"/>
-                  <span>Give feedback</span>
-                </button>
               </div>
             )}
           </div>
         </div>
       </div>
-
-      {/* Jira Cloud 2026 `Ask AI` Monochrome-Bordered Natural Language Query Bar */}
-      {askAiInlineOpen && (
-        <div
-          aria-label="Ask AI natural language search bar"
-          className="border-2 border-gray-800 bg-white dark:border-gray-300 dark:bg-gray-950"
-        >
-          <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-1.5 dark:bg-gray-950">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-800 dark:text-gray-200">
-              <MonoIcon name="sparkle"size={13} />
-              <span>AI JQL</span>
-            </span>
-            <input
-              type="text"
-              value={askAiPrompt}
-              onChange={(e) => setAskAiPrompt(e.target.value)}
-              placeholder='Find work items in project"SCRUM"that are assigned to me'
-              className="h-8 min-w-52 flex-1 bg-transparent px-2 text-xs text-gray-900 outline-none dark:text-white"
-            />
-            <button
-              type="button"
-              onClick={handleRunAiNaturalLanguageFilter}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-700"
-            >
-              <span>Go</span>
-              <span aria-hidden="true">↵</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAskAiInlineOpen(false)}
-              aria-label="Close AI search bar"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Active Filter Chips Bar (Jira Cloud List Filter Bar) */}
       {(filterConditions.length > 0 ||
@@ -1297,72 +1181,6 @@ export default function WorkToolbar({
               className="h-9 cursor-pointer bg-brand-500 px-4 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
             >
               {csvImporting ? t("jiraImportWorking") : t("jiraImportAction")}
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* 4. Feedback Modal */}
-      <Modal
-        isOpen={feedbackModalOpen}
-        onClose={() => setFeedbackModalOpen(false)}
-        showCloseButton={false}
-        className="mx-4 max-w-md p-5 shadow-theme-lg"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800">
-            <h3 className="text-base font-semibold text-gray-900 dark:text-white/90">
-              Help us improve Continuum AI Workspace
-            </h3>
-            <button
-              type="button"
-              onClick={() => setFeedbackModalOpen(false)}
-              className="cursor-pointer text-sm text-gray-400 hover:text-gray-700"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="text-xs text-gray-600 dark:text-gray-300">
-            How satisfied are you with this Jira List workspace experience?
-          </p>
-          <div className="flex items-center gap-2">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                onClick={() => setFeedbackStars(star)}
-                className={`cursor-pointer text-2xl ${
-                  star <= feedbackStars ?"text-warning-500":"text-gray-300"
-                }`}
-              >
-                ★
-              </button>
-            ))}
-          </div>
-          <textarea
-            rows={3}
-            value={feedbackText}
-            onChange={(e) => setFeedbackText(e.target.value)}
-            placeholder="Share your thoughts or suggestions..."
-            className="w-full border border-gray-200 p-2.5 text-xs text-gray-800 outline-none focus:border-brand-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200"
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setFeedbackModalOpen(false)}
-              className="h-9 cursor-pointer border border-gray-200 px-3.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFeedbackText("");
-                setFeedbackModalOpen(false);
-              }}
-              className="h-9 cursor-pointer bg-brand-500 px-4 text-xs font-semibold text-white hover:bg-brand-600"
-            >
-              Send feedback
             </button>
           </div>
         </div>

@@ -1,53 +1,103 @@
 "use client";
-import { useTranslations } from "next-intl";
+
+import { useLocale, useTranslations } from "next-intl";
 import type { PlatformDashboardRecord } from "@/lib/queries/platform/usePlatformOperations";
-import SimulationBadge from "../ui/SimulationBadge";
 import styles from "../ui/platformCharts.module.css";
-const groups = [
-  { percent: 35, count: 17, color: "var(--op-chart-primary)" },
-  { percent: 25, count: 12, color: "var(--op-chart-teal)" },
-  { percent: 15, count: 7, color: "var(--op-chart-violet)" },
-  { percent: 10, count: 5, color: "var(--op-chart-light)" },
-  { percent: 10, count: 5, color: "var(--op-chart-muted)" },
-  { percent: 5, count: 2, color: "var(--op-chart-deep)" },
-];
+
 export default function CostsByCategoryCard({
   data,
 }: {
   data: PlatformDashboardRecord["projects"];
 }) {
   const t = useTranslations("platformConsole");
-  const common = useTranslations("common");
-  const numberLocale = common("localeCode") === "vi" ? "vi-VN" : "en-US";
+  const locale = useLocale();
+  const formatNumber = (value: number) =>
+    new Intl.NumberFormat(locale).format(value);
+
+  const segments = [
+    {
+      key: "active",
+      label: t("operatorDesign.active"),
+      count: data.active,
+      barClass: "bg-brand-500",
+    },
+    {
+      key: "archived",
+      label: t("operatorDesign.archived"),
+      count: data.archived,
+      barClass: "bg-gray-400 dark:bg-gray-500",
+    },
+  ] as const;
+
+  const breakdownTotal = segments.reduce((sum, item) => sum + item.count, 0);
+  const denominator = data.total > 0 ? data.total : breakdownTotal;
+
   return (
-    <section className={`${styles.panel} ${styles.smallCard}`}>
-      <div className={styles.cardHeading}>
-        <h2>{t("operatorDesign.projectDistribution")}</h2>
-        <SimulationBadge />
+    <section className={`${styles.panel} ${styles.smallCard} flex flex-col justify-between`}>
+      <div>
+        <div className={styles.cardHeading}>
+          <h2>{t("operatorDesign.projectDistribution")}</h2>
+          <span className="inline-flex shrink-0 items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
+            {t("liveDashboard.snapshot")}
+          </span>
+        </div>
+
+        {denominator === 0 ? (
+          <p className="mt-4 rounded-lg border border-dashed border-gray-200 bg-gray-50/70 px-4 py-6 text-center text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-400">
+            {t("operatorDesign.noDistribution")}
+          </p>
+        ) : (
+          <>
+            <div
+              className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
+              aria-hidden="true"
+            >
+              {segments
+                .filter((segment) => segment.count > 0)
+                .map((segment) => (
+                  <span
+                    key={segment.key}
+                    className={`h-full ${segment.barClass}`}
+                    style={{ width: `${(segment.count / denominator) * 100}%` }}
+                  />
+                ))}
+            </div>
+
+            <dl
+              className="mt-4 space-y-2.5"
+              aria-label={t("liveDashboard.snapshot")}
+            >
+              {segments.map((segment) => {
+                const percent = Math.round((segment.count / denominator) * 100);
+                return (
+                  <div
+                    key={segment.key}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <dt className="flex min-w-0 items-center gap-2 font-medium text-gray-700 dark:text-gray-200">
+                      <span
+                        aria-hidden="true"
+                        className={`h-2.5 w-2.5 shrink-0 rounded-full ${segment.barClass}`}
+                      />
+                      <span className="truncate">{segment.label}</span>
+                    </dt>
+                    <dd className="flex shrink-0 items-center gap-2 font-semibold tabular-nums text-gray-900 dark:text-white">
+                      <span>{formatNumber(segment.count)}</span>
+                      <span className="w-9 text-end font-normal text-gray-500 dark:text-gray-400">
+                        {percent}%
+                      </span>
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </>
+        )}
       </div>
-      <div className={styles.distribution} aria-hidden="true">
-        {groups.map((group, i) => (
-          <span
-            key={i}
-            style={{ flexGrow: group.percent, background: group.color }}
-          />
-        ))}
-      </div>
-      <dl className={styles.categoryList}>
-        {groups.map((group, i) => (
-          <div key={i}>
-            <dt>
-              <i aria-hidden="true" style={{ background: group.color }} />
-              {t("liveDashboard.demoGroup", { number: i + 1 })}
-            </dt>
-            <dd>{group.percent}%</dd>
-            <dd>{group.count}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className={styles.realTotal}>
+
+      <p className={`${styles.realTotal} tabular-nums`}>
         {t("liveDashboard.realTotal")}:{" "}
-        <strong>{data.total.toLocaleString(numberLocale)}</strong>
+        <strong>{formatNumber(data.total)}</strong>
       </p>
     </section>
   );

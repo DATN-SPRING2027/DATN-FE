@@ -11,7 +11,6 @@ import {
   ContrastCircleIcon,
   GlobeIcon,
   LogOutIcon,
-  SettingsIcon,
   UserIcon,
   UsersOutlineIcon,
 } from "@/icons";
@@ -89,7 +88,7 @@ export default function UserDropdown({
   const platformLogout = usePlatformLogoutMutation();
   const isLogoutPending = logout.isPending || platformLogout.isPending;
   const isLogoutError = logout.isError || platformLogout.isError;
-  const profileHref = isPlatformUser ? "/platform" : "/profile";
+  const profileHref = isPlatformUser ? "/platform/account" : "/profile";
 
   const subDropdownRef = useRef<HTMLLIElement>(null);
   const themeDropdownRef = useRef<HTMLLIElement>(null);
@@ -225,22 +224,6 @@ export default function UserDropdown({
                 className="size-5 shrink-0 text-gray-600 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white"
               />
               {t("profile")}
-            </DropdownItem>
-          </li>
-
-          {/* Account settings */}
-          <li>
-            <DropdownItem
-              onItemClick={closeDropdown}
-              tag="a"
-              href={profileHref}
-              className="group flex items-center gap-3 rounded-lg px-3! py-2.5 text-theme-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <SettingsIcon
-                aria-hidden="true"
-                className="size-5 shrink-0 text-gray-600 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white"
-              />
-              {t("accountSettings")}
             </DropdownItem>
           </li>
 

@@ -166,17 +166,16 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
       ).not.toBeInTheDocument();
     }
 
-    // Verify Jira Cloud 2026 `+ Add view` 2-column popover
-    fireEvent.click(screen.getByRole("button", { name: "Add view" }));
+    // Verify fake Jira Automation Rules and `+ Add view` popover are removed
     expect(
-      screen.getByRole("dialog", { name: "Add view to navigation" }),
-    ).toBeVisible();
-    for (const unavailableTab of ["Development", "Forms", "Docs", "Work Notes"]) {
-      expect(
-        screen.queryByRole("button", { name: unavailableTab }),
-      ).not.toBeInTheDocument();
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      screen.queryByRole("button", { name: "Add view" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Add view to navigation" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Jira Automation Rules/i),
+    ).not.toBeInTheDocument();
 
     // AI search depends on the out-of-scope G9 assistant feature.
     expect(screen.queryByRole("button", { name: "AI Search" })).not.toBeInTheDocument();
@@ -203,8 +202,11 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reports" }));
     expect(
-      screen.getByRole("heading", { name: "Sprint Burndown Chart" }),
+      screen.getByRole("heading", { name: "Work analytics" }),
     ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Sprint Burndown Chart" }),
+    ).not.toBeInTheDocument();
 
     expect(api).toHaveBeenCalledWith(
       "/iam/projects/project-1",
@@ -3252,5 +3254,139 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
         `/projects/${projectId}/work/list/GENERAL-1`,
       );
     });
+  });
+
+  it("keeps Work Reports table independent of hidden List priority filters", async () => {
+    const projectId = "69b900000000000000000051";
+    const actorId = "69b900000000000000000052";
+    api.mockImplementation(async (path) => {
+      if (path === "/auth/me") {
+        return {
+          id: actorId,
+          name: "Leader User",
+          email: "leader@example.com",
+          organizationId: "org-1",
+          roles: ["MEMBER"],
+        };
+      }
+      if (path === `/iam/projects/${projectId}`) {
+        return {
+          id: projectId,
+          organizationId: "org-1",
+          name: "Reports Isolation Project",
+          code: "REP",
+          visibility: "PRIVATE",
+          status: "ACTIVE",
+          createdBy: actorId,
+          createdAt: "2026-10-20T00:00:00.000Z",
+          updatedAt: "2026-10-20T00:00:00.000Z",
+        };
+      }
+      if (path === `/iam/projects/${projectId}/leaders`) {
+        return { data: [{ userId: actorId }] };
+      }
+      if (path === `/iam/projects/${projectId}/members`) {
+        return {
+          data: [
+            {
+              userId: actorId,
+              role: "LEADER",
+              user: { id: actorId, name: "Leader User", email: "leader@example.com" },
+            },
+          ],
+        };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/sprints`)) {
+        return { items: [], activeSprint: null };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/task-summary`)) {
+        return {
+          asOf: "2026-12-08T00:00:00.000Z",
+          total: 2,
+          byStatus: [{ key: "TODO", count: 2 }],
+          byPriority: [
+            { key: "HIGH", count: 1 },
+            { key: "LOW", count: 1 },
+          ],
+          byType: [{ key: "TASK", count: 2 }],
+          byAssignee: [{ key: actorId, count: 2 }],
+          overdue: 0,
+          dueNext7Days: 0,
+          completedLast7Days: 0,
+          createdLast7Days: 2,
+        };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/tasks`)) {
+        return {
+          items: [
+            {
+              id: "69b900000000000000000101",
+              projectId,
+              key: "REP-1",
+              title: "High priority item",
+              type: "TASK",
+              status: "TODO",
+              priority: "HIGH",
+              assigneeId: actorId,
+              createdBy: actorId,
+              parentId: null,
+              sprintId: null,
+              dueDate: null,
+              startDate: null,
+              labels: [],
+              subtaskCounts: { total: 0, done: 0 },
+              version: 1,
+              createdAt: "2026-12-07T00:00:00.000Z",
+              updatedAt: "2026-12-07T00:00:00.000Z",
+            },
+            {
+              id: "69b900000000000000000102",
+              projectId,
+              key: "REP-2",
+              title: "Low priority item",
+              type: "TASK",
+              status: "TODO",
+              priority: "LOW",
+              assigneeId: actorId,
+              createdBy: actorId,
+              parentId: null,
+              sprintId: null,
+              dueDate: null,
+              startDate: null,
+              labels: [],
+              subtaskCounts: { total: 0, done: 0 },
+              version: 1,
+              createdAt: "2026-12-07T00:00:00.000Z",
+              updatedAt: "2026-12-07T00:00:00.000Z",
+            },
+          ],
+          nextAfterId: null,
+          nextCursor: null,
+        };
+      }
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+
+    mount(projectId);
+
+    expect(await screen.findByText("High priority item")).toBeVisible();
+    expect(screen.getByText("Low priority item")).toBeVisible();
+
+    // Apply High priority filter in List view
+    fireEvent.change(screen.getByRole("combobox", { name: "Priority" }), {
+      target: { value: "HIGH" },
+    });
+    expect(screen.queryByText("Low priority item")).not.toBeInTheDocument();
+
+    // Switch to Reports view: table must still show ALL project tasks while its own priority filter is ALL
+    fireEvent.click(screen.getByRole("button", { name: "Reports" }));
+
+    const priorityFilter = await screen.findByRole("combobox", {
+      name: "Filter table by priority",
+    });
+    expect(priorityFilter).toHaveValue("ALL");
+    const reportsTable = screen.getByRole("table");
+    expect(within(reportsTable).getByText("High priority item")).toBeVisible();
+    expect(within(reportsTable).getByText("Low priority item")).toBeVisible();
   });
 });

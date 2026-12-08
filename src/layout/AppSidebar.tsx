@@ -24,6 +24,7 @@ import { useSidebar } from "@/context/SidebarContext";
 import {
   BookOpenIcon,
   BoxCubeIcon,
+  CalenderIcon,
   ChatIcon,
   ChevronDownIcon,
   DocsIcon,
@@ -850,6 +851,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     const projectMembersPath = `${projectBasePath}/members`;
     const projectWorkPath = `${projectBasePath}/work`;
     const projectWorkNotesPath = `${projectBasePath}/work-notes`;
+    const projectDocumentsPath = `${projectBasePath}/documents`;
+    const projectWorkReportsPath = `${projectBasePath}/work-reports`;
     const projectHandoverPath = `${projectBasePath}/handover`;
     const projectMeetingsPath = `${projectBasePath}/meetings`;
     const projectSettingsPath = `${projectBasePath}/settings`;
@@ -863,17 +866,32 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       isThisProjectInPath &&
       (pathname === projectWorkNotesPath ||
         pathname.startsWith(`${projectWorkNotesPath}/`));
+    const isProjectDocumentsActive =
+      isThisProjectInPath &&
+      (pathname === projectDocumentsPath ||
+        pathname.startsWith(`${projectDocumentsPath}/`));
+    const isProjectWorkReportsActive =
+      isThisProjectInPath &&
+      (pathname === projectWorkReportsPath ||
+        pathname.startsWith(`${projectWorkReportsPath}/`));
     const isProjectHandoverActive =
       isThisProjectInPath &&
       (pathname === projectHandoverPath ||
         pathname.startsWith(`${projectHandoverPath}/`));
+    const isProjectMeetingsActive =
+      isThisProjectInPath &&
+      (pathname === projectMeetingsPath ||
+        pathname.startsWith(`${projectMeetingsPath}/`));
     const activeSyncedTab =
       isThisProjectInPath &&
       syncedProjectTab?.pathnameAtSync === pathname &&
       syncedProjectTab.projectId === activeProject.id &&
       !isProjectWorkActive &&
       !isProjectWorkNotesActive &&
-      !isProjectHandoverActive
+      !isProjectDocumentsActive &&
+      !isProjectWorkReportsActive &&
+      !isProjectHandoverActive &&
+      !isProjectMeetingsActive
         ? syncedProjectTab.tab
         : null;
     const isProjectMembersActive = isThisProjectInPath
@@ -932,6 +950,22 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         viewBox: "1 0.5 23 23",
       },
       {
+        key: "documents",
+        label: t("items.projectDocuments"),
+        href: projectDocumentsPath,
+        isActive: isProjectDocumentsActive,
+        icon: DocsIcon,
+        viewBox: "0.5 0.5 23 23",
+      },
+      {
+        key: "workReports",
+        label: t("items.projectWorkReports"),
+        href: projectWorkReportsPath,
+        isActive: isProjectWorkReportsActive,
+        icon: CalenderIcon,
+        viewBox: "0 0 24 24",
+      },
+      {
         key: "handover",
         label: t("items.projectHandover"),
         href: projectHandoverPath,
@@ -943,7 +977,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         key: "meetings",
         label: t("items.projectMeetings"),
         href: projectMeetingsPath,
-        isActive: isThisProjectInPath && (pathname === projectMeetingsPath || pathname.startsWith(`${projectMeetingsPath}/`)),
+        isActive: isProjectMeetingsActive,
         icon: VideoIcon,
         viewBox: "0.75 0 25 24",
       },
@@ -1213,8 +1247,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                         "roles" in visibleUser &&
                         Array.isArray(visibleUser.roles) &&
                         visibleUser.roles.includes("ADMIN")
-                          ? 7
-                          : 6,
+                          ? 9
+                          : 8,
                     },
                     (_, index) => (
                       <div

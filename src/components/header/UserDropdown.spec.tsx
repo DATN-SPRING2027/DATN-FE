@@ -8,7 +8,15 @@ const replace = vi.fn();
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ replace }),
   usePathname: () => "/dashboard",
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Link: ({
+    children,
+    href,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
@@ -161,5 +169,48 @@ describe("logout feedback & language switcher", () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/auth/logout"))).toHaveLength(1);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/auth/refresh"))).toBe(false);
     expect(screen.getByRole("button", { name: "signOut" })).toBeEnabled();
+  });
+
+  it("deduplicates Profile/Account settings and links regular users to /profile and Platform operators to /platform/account", () => {
+    const view = render(
+      <AppProviders>
+        <UserDropdown
+          user={{
+            id: "user-1",
+            name: "Regular Member",
+            email: "member@example.test",
+            context: "ORGANIZATION",
+            organizationId: "org-1",
+            roles: ["MEMBER"],
+          }}
+        />
+      </AppProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Regular Member" }));
+    const profileLink = screen.getByRole("link", { name: "profile" });
+    expect(profileLink).toHaveAttribute("href", "/profile");
+    expect(screen.queryByText("accountSettings")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+
+    view.unmount();
+
+    render(
+      <AppProviders>
+        <UserDropdown
+          user={{
+            id: "op-1",
+            name: "Platform Admin",
+            email: "admin@example.test",
+            context: "PLATFORM",
+            permissions: ["platform.sessions.session.read"],
+          }}
+        />
+      </AppProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Platform Admin" }));
+    const platformLink = screen.getByRole("link", { name: "profile" });
+    expect(platformLink).toHaveAttribute("href", "/platform/account");
+    expect(screen.queryByText("accountSettings")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 });

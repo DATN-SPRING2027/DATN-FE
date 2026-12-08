@@ -11,9 +11,13 @@ describe("labelled reference simulation", () => {
     const chart = screen.getByRole("img", {
       name: "Memberships · liveDashboard.simulated",
     });
-    expect(
-      screen.queryByText("referenceCharts.simulated"),
-    ).not.toBeInTheDocument();
+    const badge = screen.getByText("referenceCharts.simulated");
+    expect(badge).toBeVisible();
+    expect(badge.closest("span")).not.toHaveClass("sr-only");
+    expect(badge.parentElement).toHaveAttribute(
+      "title",
+      "referenceCharts.notice",
+    );
     const tooltip = screen.getByRole("tooltip", { hidden: true });
     expect(within(tooltip).getByText("Apr 7, 2025")).toBeInTheDocument();
     fireEvent.keyDown(chart, { key: "ArrowLeft" });
