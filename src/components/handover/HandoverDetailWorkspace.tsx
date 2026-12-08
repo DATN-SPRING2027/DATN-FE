@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Link } from "@/i18n/navigation";
 import { ApiError, isAccessOrResourceUnavailableError } from "@/lib/api-client";
+import { sanitizeReturnUrl } from "@/lib/navigation/context-links";
 import { formatProjectSectionTitle } from "@/lib/page-titles";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import { useProjectQuery } from "@/lib/queries/projects/useProjects";
@@ -96,15 +97,50 @@ const VALID_DETAIL_TABS = new Set<DetailTab>([
   "followups",
 ]);
 
-function readInitialDetailTabFromUrl(): DetailTab | null {
+const SECTION_TO_DETAIL_TAB: Record<string, DetailTab> = {
+  published: "published",
+  sources: "published",
+  overview: "published",
+  draft: "draft",
+  notes: "draft",
+  tasks: "tasks",
+  qa: "qa",
+  followups: "followups",
+};
+
+function normalizeDetailTabParam(raw: string | null | undefined): DetailTab | null {
+  const cleaned = raw?.trim().toLowerCase();
+  if (!cleaned) return null;
+  if (VALID_DETAIL_TABS.has(cleaned as DetailTab)) {
+    return cleaned as DetailTab;
+  }
+  return SECTION_TO_DETAIL_TAB[cleaned] ?? null;
+}
+
+function readInitialDetailTabFromUrl(
+  initialTabProp?: string,
+  initialSectionProp?: string,
+): DetailTab | null {
+  const fromTabProp = normalizeDetailTabParam(initialTabProp);
+  if (fromTabProp) return fromTabProp;
+  const fromSectionProp = normalizeDetailTabParam(initialSectionProp);
+  if (fromSectionProp) return fromSectionProp;
   if (typeof window === "undefined") return null;
-  const raw = new URLSearchParams(window.location.search)
-    .get("tab")
-    ?.trim()
-    .toLowerCase();
-  return raw && VALID_DETAIL_TABS.has(raw as DetailTab)
-    ? (raw as DetailTab)
-    : null;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    normalizeDetailTabParam(params.get("tab")) ??
+    normalizeDetailTabParam(params.get("section"))
+  );
+}
+
+function readSafeReturnUrlFromUrl(returnUrlProp?: string): string {
+  const propSafe = sanitizeReturnUrl(returnUrlProp, "");
+  if (propSafe) return propSafe;
+  if (typeof window === "undefined") return "";
+  return sanitizeReturnUrl(
+    new URLSearchParams(window.location.search).get("returnUrl"),
+    "",
+  );
 }
 
 function computeInitials(name: string): string {
@@ -184,10 +220,16 @@ export default function HandoverDetailWorkspace({
   projectId,
   handoverId,
   preferParticipant = false,
+  initialTab,
+  initialSection,
+  returnUrl,
 }: {
   projectId: string;
   handoverId: string;
   preferParticipant?: boolean;
+  initialTab?: string;
+  initialSection?: string;
+  returnUrl?: string;
 }) {
   const t = useTranslations("handover");
   const t5 = useTranslations("handover.fiveStep");
@@ -200,7 +242,14 @@ export default function HandoverDetailWorkspace({
   const currentUserId = currentUser.data?.id ?? "";
   const isOrgManager = Boolean(currentUser.data?.roles?.includes("ADMIN"));
 
-  const initialTabFromUrl = useMemo(() => readInitialDetailTabFromUrl(), []);
+  const initialTabFromUrl = useMemo(
+    () => readInitialDetailTabFromUrl(initialTab, initialSection),
+    [initialTab, initialSection],
+  );
+  const safeReturnUrl = useMemo(
+    () => readSafeReturnUrlFromUrl(returnUrl),
+    [returnUrl],
+  );
   const [isAdvancedMode, setIsAdvancedMode] = useState(
     () => initialTabFromUrl !== null,
   );
@@ -218,7 +267,10 @@ export default function HandoverDetailWorkspace({
     useState<AutoBundlePreflightDto | null>(null);
   const [preflightError, setPreflightError] = useState<string | null>(null);
   const [preflightIsStale, setPreflightIsStale] = useState(false);
-  const [preflightWarningsAck, setPreflightWarningsAck] = useState(false);
+  const [acknowledgedPreflightHash, setAcknowledgedPreflightHash] = useState<
+    string | null
+  >(null);
+  const preflightRequestSeqRef = useRef(0);
 
   // Quick Action Feedback States
   const [quickActionError, setQuickActionError] = useState<string | null>(null);
@@ -599,15 +651,36 @@ export default function HandoverDetailWorkspace({
   const isQuickTransferring = quickTransferMutation.isPending;
   const isQuickAccepting = quickAcceptMutation.isPending;
 
+  const preflightWarningsAck = Boolean(
+    preflightResult?.preflightHash &&
+      !isRunningPreflight &&
+      acknowledgedPreflightHash === preflightResult.preflightHash,
+  );
+
+  const handlePreflightWarningsAckChange = (checked: boolean) => {
+    if (isRunningPreflight || !preflightResult?.preflightHash) {
+      setAcknowledgedPreflightHash(null);
+      return;
+    }
+    setAcknowledgedPreflightHash(
+      checked ? preflightResult.preflightHash : null,
+    );
+  };
+
   const runPreflightCheck = async () => {
+    const seq = (preflightRequestSeqRef.current += 1);
     setPreflightError(null);
     setPreflightIsStale(false);
-    setPreflightWarningsAck(false);
+    setAcknowledgedPreflightHash(null);
     try {
       const next = await preflightAutoBundleMutation.mutateAsync({ input: {} });
+      if (seq !== preflightRequestSeqRef.current) return;
       setPreflightResult(next);
+      setAcknowledgedPreflightHash(null);
     } catch (err) {
+      if (seq !== preflightRequestSeqRef.current) return;
       setPreflightResult(null);
+      setAcknowledgedPreflightHash(null);
       setPreflightError(
         extractHandoverErrorMessage(err, tPreflight("errorFallback")),
       );
@@ -619,12 +692,13 @@ export default function HandoverDetailWorkspace({
     setQuickActionError(null);
     setQuickActionSuccess(null);
     setPreflightResult(null);
+    setAcknowledgedPreflightHash(null);
     setIsPreflightModalOpen(true);
     void runPreflightCheck();
   };
 
   const handleConfirmAutoBundlePublish = async () => {
-    if (!handover || !preflightResult) return;
+    if (!handover || !preflightResult || isRunningPreflight) return;
     if (preflightResult.hardBlockers.length > 0) return;
     if (preflightResult.warnings.length > 0 && !preflightWarningsAck) return;
 
@@ -644,7 +718,7 @@ export default function HandoverDetailWorkspace({
       });
       setIsPreflightModalOpen(false);
       setPreflightResult(null);
-      setPreflightWarningsAck(false);
+      setAcknowledgedPreflightHash(null);
       setQuickActionSuccess(t5("autoBundleSuccessBanner"));
       setActiveTab("published");
       setSelectedStep(2);
@@ -666,7 +740,7 @@ export default function HandoverDetailWorkspace({
       ) {
         if (freshPreflight) {
           setPreflightResult(freshPreflight);
-          setPreflightWarningsAck(false);
+          setAcknowledgedPreflightHash(null);
         } else {
           await runPreflightCheck();
         }
@@ -679,7 +753,7 @@ export default function HandoverDetailWorkspace({
 
       if (freshPreflight) {
         setPreflightResult(freshPreflight);
-        setPreflightWarningsAck(false);
+        setAcknowledgedPreflightHash(null);
       }
       setPreflightError(
         extractHandoverErrorMessage(err, t("detail.autoBundleErrorFallback")),
@@ -855,16 +929,31 @@ export default function HandoverDetailWorkspace({
           </span>
         </nav>
 
-        <Link
-          href={listHref}
-          className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
-        >
-          <ChevronLeftIcon
-            className="size-3.5 rtl:rotate-180"
-            aria-hidden="true"
-          />
-          <span>{t("backToList")}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {safeReturnUrl && (
+            <Link
+              href={safeReturnUrl}
+              data-testid="handover-back-context-link"
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+            >
+              <ChevronLeftIcon
+                className="size-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+              <span>{common("backToContext")}</span>
+            </Link>
+          )}
+          <Link
+            href={listHref}
+            className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
+          >
+            <ChevronLeftIcon
+              className="size-3.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{t("backToList")}</span>
+          </Link>
+        </div>
       </div>
 
       {safeReceiptBanner && (
@@ -2439,7 +2528,7 @@ export default function HandoverDetailWorkspace({
             errorMessage={preflightResult ? null : preflightError}
             isStaleError={preflightIsStale}
             warningsAcknowledged={preflightWarningsAck}
-            onWarningsAcknowledgedChange={setPreflightWarningsAck}
+            onWarningsAcknowledgedChange={handlePreflightWarningsAckChange}
             onRerunPreflight={() => void runPreflightCheck()}
             onOpenFullDraft={() => {
               setIsPreflightModalOpen(false);

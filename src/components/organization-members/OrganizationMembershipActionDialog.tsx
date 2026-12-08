@@ -137,7 +137,7 @@ function KnowledgeHandoverReadinessCard({
 }) {
   const t = useTranslations("organizationMembers");
 
-  if (isLoading && !summary) {
+  if (isLoading && (!summary || isError)) {
     return (
       <section
         aria-label={t("knowledgeHandoverTitle")}
@@ -176,7 +176,7 @@ function KnowledgeHandoverReadinessCard({
     );
   }
 
-  if (isError && !summary) {
+  if (isError) {
     return (
       <section
         aria-label={t("knowledgeHandoverTitle")}

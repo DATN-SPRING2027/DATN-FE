@@ -284,6 +284,58 @@ describe("OrganizationMembershipActionDialog — Knowledge Handover Readiness", 
       screen.queryByRole("region", { name: "Knowledge Handover Readiness" }),
     ).not.toBeInTheDocument();
   });
+
+  it("FE-3: hides stale cached Knowledge Handover summary when refetch fails (isError + cached summary) while keeping Confirm fail-open", () => {
+    const onRetryKnowledgeHandover = vi.fn();
+    const onConfirm = vi.fn();
+    renderDialog({
+      target: { action: "suspend", membership: activeMembership },
+      knowledgeHandoverSummary: {
+        organizationId: orgId,
+        targetUserId: userId,
+        checkedAt: "2026-10-10T10:00:00.000Z",
+        counts: {
+          openAsDepartingCount: 0,
+          pendingSuccessorCount: 0,
+          openAsCoordinatorCount: 0,
+          openAsSuccessorCount: 0,
+          activeProjectCount: 1,
+          activeProjectsWithoutOpenHandoverCount: 0,
+          hiddenPrivateProjectCount: 0,
+        },
+        visibleProjects: [],
+        coordinatorRecoveryRefs: [],
+      },
+      knowledgeHandoverError: true,
+      onRetryKnowledgeHandover,
+      onConfirm,
+    });
+
+    const dialog = screen.getByRole("dialog");
+    const readiness = within(dialog).getByRole("region", {
+      name: "Knowledge Handover Readiness",
+    });
+    // Must show honest unverified state — NEVER the stale cached Ready badge!
+    expect(within(readiness).getByText("Unverified")).toBeVisible();
+    expect(within(readiness).queryByText("Ready")).not.toBeInTheDocument();
+    expect(
+      within(readiness).queryByText(/No open knowledge handovers/),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(readiness).getByRole("button", { name: "Retry check" }));
+    expect(onRetryKnowledgeHandover).toHaveBeenCalledTimes(1);
+
+    // Must remain fail-open for emergency access revocation
+    fireEvent.change(within(dialog).getByLabelText("Reason"), {
+      target: { value: "SECURITY_INCIDENT" },
+    });
+    const submitBtn = within(dialog).getByRole("button", {
+      name: "Suspend member",
+    });
+    expect(submitBtn).toBeEnabled();
+    fireEvent.click(submitBtn);
+    expect(onConfirm).toHaveBeenCalledWith("SECURITY_INCIDENT", undefined);
+  });
 });
 
 describe("parseMemberOffboardingHandoverSummary", () => {

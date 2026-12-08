@@ -268,7 +268,9 @@ export default function CreateHandoverModal({
     key: string;
   } | null>(null);
   const [bundleError, setBundleError] = useState<string | null>(null);
-  const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
+  const [acknowledgedPreflightKey, setAcknowledgedPreflightKey] = useState<
+    string | null
+  >(null);
   const [serverPreflightOverride, setServerPreflightOverride] =
     useState<AutoBundlePreflightDto | null>(null);
   const [isStalePreflightError, setIsStalePreflightError] = useState(false);
@@ -380,7 +382,7 @@ export default function CreateHandoverModal({
     if (!previewData) return;
     setServerPreflightOverride(null);
     setIsStalePreflightError(false);
-    setWarningsAcknowledged(false);
+    setAcknowledgedPreflightKey(null);
     const currentDeparting = departingUserId.trim();
     setSelectionOverride((prev) => {
       const baseTaskIds =
@@ -406,7 +408,7 @@ export default function CreateHandoverModal({
     if (!previewData) return;
     setServerPreflightOverride(null);
     setIsStalePreflightError(false);
-    setWarningsAcknowledged(false);
+    setAcknowledgedPreflightKey(null);
     const currentDeparting = departingUserId.trim();
     setSelectionOverride((prev) => {
       const baseTaskIds =
@@ -600,6 +602,34 @@ export default function CreateHandoverModal({
     (effectivePreflight?.hardBlockers.length ?? 0) > 0;
   const hasPreflightWarnings =
     !hasPreflightHardBlockers && (effectivePreflight?.warnings.length ?? 0) > 0;
+  const isPreflightBusy = isPreviewLoading || preflightMutation.isPending;
+  const currentPreflightAckKey = useMemo(() => {
+    if (!effectivePreflight) return null;
+    if (effectivePreflight.preflightHash) {
+      return `hash:${effectivePreflight.preflightHash}`;
+    }
+    const warningSignature = effectivePreflight.warnings
+      .map((issue) => `${issue.code}:${issue.count ?? 0}`)
+      .join(",");
+    return `local:${selectedTaskIds.join(",")}|${selectedSourceKeys.join(",")}|${successorUserId.trim()}|${warningSignature}`;
+  }, [
+    effectivePreflight,
+    selectedSourceKeys,
+    selectedTaskIds,
+    successorUserId,
+  ]);
+  const warningsAcknowledged = Boolean(
+    currentPreflightAckKey &&
+      !isPreflightBusy &&
+      acknowledgedPreflightKey === currentPreflightAckKey,
+  );
+  const handleWarningsAcknowledgedChange = (checked: boolean) => {
+    if (isPreflightBusy || !currentPreflightAckKey) {
+      setAcknowledgedPreflightKey(null);
+      return;
+    }
+    setAcknowledgedPreflightKey(checked ? currentPreflightAckKey : null);
+  };
 
   const effectiveCoordinator = assignedLeaderId || defaultCoordinator;
 
@@ -666,7 +696,7 @@ export default function CreateHandoverModal({
     setScopeFilter("ALL");
     if (!pendingBundle) {
       setBundleError(null);
-      setWarningsAcknowledged(false);
+      setAcknowledgedPreflightKey(null);
       setServerPreflightOverride(null);
       setIsStalePreflightError(false);
       setWizardStep(1);
@@ -681,7 +711,7 @@ export default function CreateHandoverModal({
     setSelectionOverride(null);
     setConflictHandover(null);
     setBundleError(null);
-    setWarningsAcknowledged(false);
+    setAcknowledgedPreflightKey(null);
     setServerPreflightOverride(null);
     setIsStalePreflightError(false);
     setScopeFilter("ALL");
@@ -722,7 +752,7 @@ export default function CreateHandoverModal({
     setAutoAddError(null);
     setServerPreflightOverride(null);
     setIsStalePreflightError(false);
-    setWarningsAcknowledged(false);
+    setAcknowledgedPreflightKey(null);
     if (invalidField === "successor") {
       setInvalidField(null);
       setValidationError(null);
@@ -732,7 +762,7 @@ export default function CreateHandoverModal({
   const resetWizardAfterSuccess = () => {
     setPendingBundle(null);
     setConflictHandover(null);
-    setWarningsAcknowledged(false);
+    setAcknowledgedPreflightKey(null);
     setServerPreflightOverride(null);
     setIsStalePreflightError(false);
     setWizardStep(1);
@@ -787,7 +817,7 @@ export default function CreateHandoverModal({
         }
         if (refreshedPreflight) {
           setServerPreflightOverride(refreshedPreflight);
-          setWarningsAcknowledged(false);
+          setAcknowledgedPreflightKey(null);
           setPendingBundle({
             ...intent,
             input: {
@@ -807,7 +837,7 @@ export default function CreateHandoverModal({
 
       if (freshPreflightFromError) {
         setServerPreflightOverride(freshPreflightFromError);
-        setWarningsAcknowledged(false);
+        setAcknowledgedPreflightKey(null);
       }
       if (isDefinitiveClientFailure(error)) setPendingBundle(null);
       setBundleError(extractHandoverErrorMessage(error, t5("bundleRetryError")));
@@ -976,7 +1006,7 @@ export default function CreateHandoverModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isPreflightBusy) return;
     if (hasPreflightHardBlockers) return;
     if (hasPreflightWarnings && !warningsAcknowledged) return;
     if (pendingBundle) {
@@ -1519,6 +1549,7 @@ export default function CreateHandoverModal({
               isLoading={isSubmitting && !isOpeningFullDraft}
               disabled={
                 Boolean(activeDuplicateHandover) ||
+                isPreflightBusy ||
                 hasPreflightHardBlockers ||
                 (hasPreflightWarnings && !warningsAcknowledged) ||
                 (Boolean(departingUserId) && !pendingBundle && !previewReady)
@@ -2339,70 +2370,76 @@ export default function CreateHandoverModal({
                   </div>
                 </dl>
               </div>
-
-              {/* G01 Readiness Preflight Summary & Warning Acknowledgment Gate */}
-              {(effectivePreflight || preflightMutation.isPending) && (
-                <HandoverPreflightPanel
-                  projectId={projectId}
-                  preflight={effectivePreflight}
-                  isLoading={isPreviewLoading || preflightMutation.isPending}
-                  isStaleError={isStalePreflightError}
-                  warningsAcknowledged={warningsAcknowledged}
-                  onWarningsAcknowledgedChange={setWarningsAcknowledged}
-                  onRerunPreflight={() => {
-                    if (pendingBundle) {
-                      void preflightMutation
-                        .mutateAsync({
-                          overrideHandoverId: pendingBundle.id,
-                          input: {
-                            taskIds: pendingBundle.input.taskIds,
-                            selectedSources:
-                              pendingBundle.input.selectedSources,
-                          },
-                        })
-                        .then((fresh) => {
-                          setServerPreflightOverride(fresh);
-                          setIsStalePreflightError(false);
-                          setWarningsAcknowledged(false);
-                          setPendingBundle((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  input: {
-                                    ...prev.input,
-                                    expectedPreflightHash: fresh.preflightHash,
-                                  },
-                                  key: generateIdempotencyKey(),
-                                }
-                              : null,
-                          );
-                        })
-                        .catch(() => {
-                          // Error displayed via activeAlertMessage if needed
-                        });
-                    } else {
-                      setServerPreflightOverride(null);
-                      setIsStalePreflightError(false);
-                      void departingPreviewQuery.refetch();
-                    }
-                  }}
-                  onOpenFullDraft={() => void handleOpenFullDraftInstead()}
-                  returnUrl={`/projects/${encodeURIComponent(projectId)}/handover`}
-                />
-              )}
-
-              {selectedSourcesOnlyTaskNotes && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-warning-200/90 bg-warning-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
-                  <AlertIcon
-                    className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
-                    aria-hidden="true"
-                  />
-                  <span>{tw("taskNotesOnlyHint")}</span>
-                </div>
-              )}
             </div>
           )}
         </fieldset>
+
+        {/* G01 Readiness Preflight Summary & Warning Acknowledgment Gate
+            Kept OUTSIDE the disabled fieldset so post-draft recovery (acknowledge warnings,
+            Recheck preflight, or Open Full Draft) stays interactive when pendingBundle is set. */}
+        {wizardStep === 3 && (
+          <div className="space-y-4">
+            {(effectivePreflight || preflightMutation.isPending) && (
+              <HandoverPreflightPanel
+                projectId={projectId}
+                preflight={effectivePreflight}
+                isLoading={isPreflightBusy || isSubmitting}
+                isStaleError={isStalePreflightError}
+                warningsAcknowledged={warningsAcknowledged}
+                onWarningsAcknowledgedChange={handleWarningsAcknowledgedChange}
+                onRerunPreflight={() => {
+                  setAcknowledgedPreflightKey(null);
+                  if (pendingBundle) {
+                    void preflightMutation
+                      .mutateAsync({
+                        overrideHandoverId: pendingBundle.id,
+                        input: {
+                          taskIds: pendingBundle.input.taskIds,
+                          selectedSources: pendingBundle.input.selectedSources,
+                        },
+                      })
+                      .then((fresh) => {
+                        setServerPreflightOverride(fresh);
+                        setIsStalePreflightError(false);
+                        setAcknowledgedPreflightKey(null);
+                        setPendingBundle((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                input: {
+                                  ...prev.input,
+                                  expectedPreflightHash: fresh.preflightHash,
+                                },
+                                key: generateIdempotencyKey(),
+                              }
+                            : null,
+                        );
+                      })
+                      .catch(() => {
+                        // Error displayed via activeAlertMessage if needed
+                      });
+                  } else {
+                    setServerPreflightOverride(null);
+                    setIsStalePreflightError(false);
+                    void departingPreviewQuery.refetch();
+                  }
+                }}
+                onOpenFullDraft={() => void handleOpenFullDraftInstead()}
+                returnUrl={`/projects/${encodeURIComponent(projectId)}/handover`}
+              />
+            )}
+
+            {selectedSourcesOnlyTaskNotes && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-warning-200/90 bg-warning-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+                <AlertIcon
+                  className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
+                  aria-hidden="true"
+                />
+                <span>{tw("taskNotesOnlyHint")}</span>
+              </div>
+            )}
+          </div>
+        )}
       </form>
     </HandoverDialogShell>
   );

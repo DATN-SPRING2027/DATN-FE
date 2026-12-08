@@ -117,6 +117,8 @@ export default function HandoverPreflightPanel({
               type="button"
               size="sm"
               variant="outline"
+              isLoading={isLoading}
+              disabled={isLoading}
               onClick={onRerunPreflight}
             >
               {t("rerunCta")}
@@ -369,16 +371,20 @@ export default function HandoverPreflightPanel({
           {!hasHardBlockers && (
             <label
               htmlFor={ackCheckboxId}
-              className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-warning-300/80 bg-white/90 px-3 py-2 text-xs font-medium text-gray-900 dark:border-warning-500/35 dark:bg-gray-900/80 dark:text-gray-100"
+              className={`flex items-start gap-2.5 rounded-lg border border-warning-300/80 bg-white/90 px-3 py-2 text-xs font-medium text-gray-900 dark:border-warning-500/35 dark:bg-gray-900/80 dark:text-gray-100 ${
+                isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+              }`}
             >
               <input
                 id={ackCheckboxId}
                 type="checkbox"
                 checked={warningsAcknowledged}
-                onChange={(event) =>
-                  onWarningsAcknowledgedChange(event.target.checked)
-                }
-                className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-brand-600 focus:ring-brand-500 dark:border-gray-600 dark:bg-gray-800"
+                disabled={isLoading}
+                onChange={(event) => {
+                  if (isLoading) return;
+                  onWarningsAcknowledgedChange(event.target.checked);
+                }}
+                className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-brand-600 focus:ring-brand-500 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-800"
               />
               <span>{t("acknowledgeWarningsLabel")}</span>
             </label>

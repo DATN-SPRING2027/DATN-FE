@@ -173,6 +173,8 @@ function KnowledgeUniverseContent() {
   const projects = activeProjectsQuery.projects;
 
   const urlProjectId = searchParams.get("projectId");
+  const urlUnitId = searchParams.get("unitId")?.trim() ?? "";
+  const hydratedUrlUnitRef = React.useRef<string>("");
   const rememberedProjectId = useClientStateStore((state) =>
     organizationId ? (state.selectedProjectByOrg[organizationId] ?? null) : null,
   );
@@ -1378,6 +1380,44 @@ function KnowledgeUniverseContent() {
     },
     [active, trees],
   );
+
+  React.useEffect(() => {
+    if (!projectId || !urlUnitId || trees.length === 0) return;
+    if (urlProjectId && urlProjectId !== projectId) return;
+    const hydrationKey = `${projectId}:${urlUnitId}`;
+    if (hydratedUrlUnitRef.current === hydrationKey) return;
+
+    const matchedVisible = allVisibleUnits.find(
+      (entry) => entry.unit.id === urlUnitId,
+    );
+    if (matchedVisible) {
+      hydratedUrlUnitRef.current = hydrationKey;
+      selectUnit(matchedVisible.unit, matchedVisible.ref);
+      return;
+    }
+
+    if (pageLoading) return;
+    const fallbackTree = trees[0];
+    if (!fallbackTree) return;
+    hydratedUrlUnitRef.current = hydrationKey;
+    setSelected({
+      unitId: urlUnitId,
+      projectId: fallbackTree.project_id || projectId,
+      treeVersion: fallbackTree.tree_version,
+      nodeId:
+        fallbackTree.nodes.find((n) => !n.parent_id)?.id ??
+        fallbackTree.nodes[0]?.id ??
+        "",
+    });
+  }, [
+    projectId,
+    urlProjectId,
+    urlUnitId,
+    trees,
+    allVisibleUnits,
+    pageLoading,
+    selectUnit,
+  ]);
 
   const back = React.useCallback(() => {
     if (selected) {

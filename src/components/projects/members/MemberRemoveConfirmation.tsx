@@ -83,7 +83,7 @@ export default function MemberRemoveConfirmation({
               {t("orgMembershipUnaffectedHint")}
             </p>
           </div>
-          {handoverCheckLoading && openHandovers.length === 0 && (
+          {handoverCheckLoading && (openHandovers.length === 0 || handoverCheckError) && (
             <p
               role="status"
               aria-live="polite"
@@ -92,7 +92,7 @@ export default function MemberRemoveConfirmation({
               {t("handoverCheckLoading")}
             </p>
           )}
-          {handoverCheckError && openHandovers.length === 0 && (
+          {handoverCheckError && !handoverCheckLoading && (
             <div
               role="status"
               aria-live="polite"
@@ -105,7 +105,7 @@ export default function MemberRemoveConfirmation({
               <span>{t("handoverCheckUnavailable")}</span>
             </div>
           )}
-          {openHandovers.length > 0 && (
+          {!handoverCheckError && openHandovers.length > 0 && (
             <div
               role="status"
               aria-live="polite"

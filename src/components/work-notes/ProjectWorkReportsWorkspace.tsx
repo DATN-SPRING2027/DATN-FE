@@ -1388,9 +1388,10 @@ export default function ProjectWorkReportsWorkspace({
   const deepLinkAccessLost = isAccessOrResourceUnavailableError(
     deepLinkReportQuery.error,
   );
-  const visibleDeepLinkReport = deepLinkAccessLost
-    ? undefined
-    : deepLinkReportQuery.data;
+  const visibleDeepLinkReport =
+    deepLinkAccessLost || deepLinkReportQuery.isError
+      ? undefined
+      : deepLinkReportQuery.data;
   const unavailableDeepLinkReport = Boolean(
     normalizedInitialReportId && (invalidDeepLinkReport || deepLinkAccessLost),
   );
@@ -1462,7 +1463,10 @@ export default function ProjectWorkReportsWorkspace({
     );
 
   const allScopeReports = useMemo(() => {
-    const raw = reportsData?.data ?? [];
+    const raw = (reportsData?.data ?? []).filter(
+      (item) =>
+        !(unavailableDeepLinkReport && item.id === normalizedInitialReportId),
+    );
     if (
       visibleDeepLinkReport &&
       !raw.some((item) => item.id === visibleDeepLinkReport.id)
@@ -1470,7 +1474,12 @@ export default function ProjectWorkReportsWorkspace({
       return [visibleDeepLinkReport, ...raw];
     }
     return raw;
-  }, [reportsData?.data, visibleDeepLinkReport]);
+  }, [
+    reportsData?.data,
+    visibleDeepLinkReport,
+    unavailableDeepLinkReport,
+    normalizedInitialReportId,
+  ]);
   const totalReportsCount =
     reportsData?.pagination.totalItems ?? allScopeReports.length;
 
@@ -1913,13 +1922,24 @@ export default function ProjectWorkReportsWorkspace({
     [sortedReports, currentTime],
   );
 
-  const selectedReport = useMemo(
-    () =>
+  const selectedReport = useMemo(() => {
+    if (
+      unavailableDeepLinkReport &&
+      selectedReportId === normalizedInitialReportId
+    ) {
+      return null;
+    }
+    return (
       sortedReports.find((r) => r.id === selectedReportId) ??
       sortedReports[0] ??
-      null,
-    [sortedReports, selectedReportId],
-  );
+      null
+    );
+  }, [
+    sortedReports,
+    selectedReportId,
+    unavailableDeepLinkReport,
+    normalizedInitialReportId,
+  ]);
 
   const settingsMutation = useWorkNotesMutation(
     (value: ReportFrequency) =>
@@ -2090,6 +2110,14 @@ export default function ProjectWorkReportsWorkspace({
         <button
           type="button"
           onClick={() => {
+            if (
+              periodFilter === "DEFAULT" &&
+              effectivePeriod &&
+              effectivePeriod !== "ALL" &&
+              effectivePeriod !== activePeriodKey
+            ) {
+              setPeriodFilter(effectivePeriod);
+            }
             setSelectedReportId(item.id);
             setMobileDetailOpen(true);
             if (editingReportId && editingReportId !== item.id) {

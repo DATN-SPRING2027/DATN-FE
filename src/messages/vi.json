@@ -7597,6 +7597,7 @@
         "SOURCE_NOT_ELIGIBLE": "Một hoặc nhiều nguồn đã chọn không đủ điều kiện phát hành bàn giao.",
         "SOURCE_VERSION_NOT_CURRENT": "Một hoặc nhiều nguồn đã có phiên bản mới hơn. Hãy làm mới và chọn phiên bản mới nhất.",
         "SOURCE_REVOKED": "Một hoặc nhiều nguồn đã chọn bị thu hồi và không thể phát hành.",
+        "SUCCESSOR_NOT_ACTIVE_PROJECT_MEMBER": "Người tiếp nhận được chỉ định không còn là thành viên hoạt động của dự án nên không thể tiếp nhận gói bàn giao này.",
         "CRITICAL_TASKS_MISSING_NOTES": "{count} công việc ưu tiên cao chưa có ghi chú bàn giao được xác nhận.",
         "TASKS_MISSING_NOTES": "{count} công việc đã chọn chưa có ghi chú bàn giao được xác nhận.",
         "SOURCES_EXCLUDED_FOR_RECIPIENT": "{count} nguồn đã chọn không khả dụng với người tiếp nhận và sẽ bị loại khỏi gói.",

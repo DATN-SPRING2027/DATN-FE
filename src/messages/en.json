@@ -7597,6 +7597,7 @@
         "SOURCE_NOT_ELIGIBLE": "One or more selected sources are not eligible for handover publication.",
         "SOURCE_VERSION_NOT_CURRENT": "One or more selected sources have a newer version. Refresh and re-select the latest version.",
         "SOURCE_REVOKED": "One or more selected sources have been revoked and cannot be published.",
+        "SUCCESSOR_NOT_ACTIVE_PROJECT_MEMBER": "The assigned successor is no longer an active member of this project and cannot accept this handover.",
         "CRITICAL_TASKS_MISSING_NOTES": "{count} high-priority task(s) do not have a confirmed handover note yet.",
         "TASKS_MISSING_NOTES": "{count} selected task(s) are missing a confirmed handover note.",
         "SOURCES_EXCLUDED_FOR_RECIPIENT": "{count} selected source(s) cannot be included for the recipient and will be excluded.",

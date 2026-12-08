@@ -1576,5 +1576,371 @@ describe("Wave 2 G01 / G02 / G04 / G07 Handover Frontend", () => {
         vi.unstubAllGlobals();
       }
     });
+
+    it("FE-1: keeps HandoverPreflightPanel acknowledgment checkbox and Recheck interactive after draft creation when autoBundle returns 409 with new warnings", async () => {
+      const createMutate = vi
+        .fn()
+        .mockResolvedValue({ data: { handoverId: HANDOVER_ID, version: 1 } });
+      const warningPreflight = makePreflight({
+        preflightHash: HASH_B,
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "CRITICAL_TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "1 high-priority task missing note",
+            count: 1,
+          },
+        ],
+        counts: {
+          selectedTaskCount: 1,
+          criticalOrHighMissingNotesCount: 1,
+          tasksWithNotesCount: 0,
+          tasksMissingNotesCount: 1,
+          selectedSourceCount: 1,
+          recipientReadableSourceCount: 1,
+          excludedSourceCount: 0,
+        },
+      });
+      const autoBundleMutate = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiError(
+            409,
+            "PREFLIGHT_WARNINGS_UNACKNOWLEDGED",
+            "Warnings require acknowledgment",
+            undefined,
+            false,
+            { preflight: warningPreflight },
+          ),
+        )
+        .mockResolvedValueOnce({ data: {} });
+      const preflightMutate = vi.fn().mockResolvedValue(warningPreflight);
+      const onCreated = vi.fn();
+
+      const cleanPreview: DepartingMemberPreviewDto = {
+        departingUserId: USER_A,
+        projectId: PROJECT_ID,
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "task-01",
+            key: "CNTM-101",
+            title: "Migrate session guard",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+            version: 2,
+            updatedAt: "2026-11-01T00:00:00.000Z",
+            hasConfirmedNote: true,
+            confirmedNoteCount: 1,
+          },
+        ],
+        sources: [
+          {
+            kind: "PROJECT_DOCUMENT",
+            id: "doc-01",
+            version: "1",
+            title: "Session Architecture",
+            summary: "Overview",
+            recipientReadable: true,
+            knowledgeIndexState: "INDEXED",
+          },
+        ],
+        preflight: makePreflight({
+          preflightHash: HASH_A,
+          readyToPublish: true,
+          warnings: [],
+        }),
+      };
+
+      vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue(
+        {
+          data: cleanPreview,
+          isPending: false,
+          isFetching: false,
+          isError: false,
+          refetch: vi.fn(),
+        } as never,
+      );
+      vi.mocked(useHandoversModule.useCreateHandoverMutation).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: createMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.usePreflightAutoBundleMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: preflightMutate,
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={onCreated}
+        />,
+      );
+
+      // Step 1 -> 2 -> 3
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      // Submit creates draft, then autoBundle returns 409 PREFLIGHT_WARNINGS_UNACKNOWLEDGED -> pendingBundle is set
+      fireEvent.click(screen.getByRole("button", { name: /create handover/i }));
+
+      const ackCheckbox = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      const recheckBtn = screen.getByRole("button", { name: /re-?check/i });
+      // FE-1: Both recovery controls MUST be enabled even though pendingBundle locks draft inputs!
+      expect(ackCheckbox).toBeEnabled();
+      expect(recheckBtn).toBeEnabled();
+
+      // Check acknowledgment and retry auto-bundle -> succeeds with HASH_B + acknowledgeWarnings: true
+      fireEvent.click(ackCheckbox);
+      const retryBtn = screen.getByRole("button", { name: /retry/i });
+      expect(retryBtn).toBeEnabled();
+      fireEvent.click(retryBtn);
+
+      await waitFor(() => {
+        expect(autoBundleMutate).toHaveBeenCalledTimes(2);
+        expect(autoBundleMutate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            overrideHandoverId: HANDOVER_ID,
+            input: expect.objectContaining({
+              expectedPreflightHash: HASH_B,
+              acknowledgeWarnings: true,
+            }),
+          }),
+        );
+      });
+      expect(onCreated).toHaveBeenCalledWith(HANDOVER_ID);
+    });
+
+    it("FE-2: disables acknowledgment while Recheck is loading and binds acknowledgment strictly to the active preflightHash", async () => {
+      const preflightA = makePreflight({
+        preflightHash: HASH_A,
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "1 task missing note",
+            count: 1,
+          },
+        ],
+      });
+      const preflightB = makePreflight({
+        preflightHash: HASH_B,
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "CRITICAL_TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "2 high-priority tasks missing notes",
+            count: 2,
+          },
+        ],
+      });
+
+      let resolveRecheck!: (value: AutoBundlePreflightDto) => void;
+      const preflightMutate = vi
+        .fn()
+        .mockResolvedValueOnce(preflightA)
+        .mockImplementationOnce(
+          () =>
+            new Promise<AutoBundlePreflightDto>((resolve) => {
+              resolveRecheck = resolve;
+            }),
+        );
+      const autoBundleMutate = vi.fn().mockResolvedValue({ data: {} });
+
+      let preflightIsPending = false;
+      vi.mocked(
+        useHandoversModule.usePreflightAutoBundleMutation,
+      ).mockImplementation(
+        () =>
+          ({
+            ...idleMutation(),
+            isPending: preflightIsPending,
+            mutateAsync: preflightMutate,
+          }) as never,
+      );
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+      vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+        data: {
+          detail: {
+            handover: makeHandover({ publishedRevisionId: null }),
+            publishedRevision: null,
+            capabilities: ["READ", "MANAGE"],
+            requiredPendingCount: 0,
+            canComplete: false,
+          } satisfies HandoverDetailDto,
+          etag: `"handover:${HANDOVER_ID}:1"`,
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as never);
+
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const renderWorkspace = () => (
+        <QueryClientProvider client={qc}>
+          <NextIntlClientProvider locale="en" messages={enMessages}>
+            <HandoverDetailWorkspace
+              projectId={PROJECT_ID}
+              handoverId={HANDOVER_ID}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      );
+      const view = render(renderWorkspace());
+
+      // Open Step 1 Auto-bundle preflight modal -> receives HASH_A
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /auto-aggregate & publish handover page now/i,
+        }),
+      );
+      const modal = screen.getByRole("dialog", {
+        name: /review readiness before publishing/i,
+      });
+      const ackBox = await within(modal).findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      const publishBtn = within(modal).getByRole("button", {
+        name: /^publish package$/i,
+      });
+
+      // Acknowledge HASH_A
+      fireEvent.click(ackBox);
+      expect(ackBox).toBeChecked();
+      expect(publishBtn).toBeEnabled();
+
+      // Trigger Recheck while loading -> checkbox and publish button MUST be disabled
+      preflightIsPending = true;
+      fireEvent.click(within(modal).getByRole("button", { name: /re-?check/i }));
+      view.rerender(renderWorkspace());
+
+      expect(
+        within(modal).getByRole("checkbox", {
+          name: /i have reviewed these readiness warnings/i,
+        }),
+      ).toBeDisabled();
+      expect(
+        within(modal).getByRole("button", { name: /^publish package$/i }),
+      ).toBeDisabled();
+
+      // Resolve Recheck with a DIFFERENT hash (HASH_B) -> prior acknowledgment MUST NOT apply!
+      preflightIsPending = false;
+      resolveRecheck(preflightB);
+      await waitFor(() => {
+        expect(
+          within(modal).getByText(/2 high-priority task\(s\) do not have/i),
+        ).toBeVisible();
+      });
+      view.rerender(renderWorkspace());
+
+      const freshAck = within(modal).getByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(freshAck).toBeEnabled();
+      expect(freshAck).not.toBeChecked();
+      expect(
+        within(modal).getByRole("button", { name: /^publish package$/i }),
+      ).toBeDisabled();
+    });
+
+    it("FE-4: restores Coordinator tab from ?section= and renders sanitized contextual Back link from ?returnUrl=", () => {
+      vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+        data: {
+          detail: {
+            handover: makeHandover(),
+            publishedRevision: {
+              id: "rev-1",
+              handoverId: HANDOVER_ID,
+              number: 1,
+              publishedAt: "2026-11-01T10:00:00.000Z",
+              publishedBy: USER_D,
+              isCurrent: true,
+              items: [],
+            },
+            capabilities: ["READ", "MANAGE"],
+            requiredPendingCount: 0,
+            canComplete: false,
+          } satisfies HandoverDetailDto,
+          etag: `"handover:${HANDOVER_ID}:4"`,
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as never);
+
+      const safeReturn = `/projects/${PROJECT_ID}/documents?documentId=doc-9`;
+      window.history.replaceState(
+        null,
+        "",
+        `/projects/${PROJECT_ID}/handover/${HANDOVER_ID}?section=tasks&returnUrl=${encodeURIComponent(safeReturn)}`,
+      );
+
+      const first = wrap(
+        <HandoverDetailWorkspace projectId={PROJECT_ID} handoverId={HANDOVER_ID} />,
+      );
+
+      // Coordinator opens directly on Task Transfers tab in Advanced Mode and renders safe Back link
+      expect(
+        screen.getByRole("heading", { name: /dispatch task handoff batch/i }),
+      ).toBeVisible();
+      expect(screen.getByTestId("handover-back-context-link")).toHaveAttribute(
+        "href",
+        safeReturn,
+      );
+      first.unmount();
+
+      // Unsafe external returnUrl must NOT render a contextual Back link, while ?section=sources opens Published Package
+      window.history.replaceState(
+        null,
+        "",
+        `/projects/${PROJECT_ID}/handover/${HANDOVER_ID}?section=sources&returnUrl=${encodeURIComponent("https://evil.example/phish")}`,
+      );
+      wrap(
+        <HandoverDetailWorkspace projectId={PROJECT_ID} handoverId={HANDOVER_ID} />,
+      );
+      expect(
+        screen.getByRole("button", { name: /published package/i }).className,
+      ).toContain("bg-brand-50");
+      expect(
+        screen.queryByTestId("handover-back-context-link"),
+      ).not.toBeInTheDocument();
+    });
   });
 });

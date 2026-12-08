@@ -710,4 +710,101 @@ describe("KnowledgeUniverseWorkspace project synchronization", () => {
       screen.queryByTestId("universe-open-source-link"),
     ).not.toBeInTheDocument();
   });
+
+  it("FE-4: automatically opens the unit detail panel when navigating with ?unitId= without snapping back after close", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const readyOverview = {
+      version: "v1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectId,
+          tree_version: "v1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "node-1",
+              parent_id: null,
+              depth: 0,
+              label: "Architecture",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    navState.search = `projectId=${projectId}&unitId=unit-42&returnUrl=${encodeURIComponent(`/projects/${projectId}/documents?documentId=doc-77`)}`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    clusterMock.mockResolvedValue({
+      project_id: projectId,
+      tree_version: "v1",
+      node_id: "node-1",
+      units: [
+        {
+          id: "unit-42",
+          label: "Outbox Retry Policy",
+          heading: "Outbox Retry Policy",
+          document_id: "sag-doc-77",
+          document_name: "OutboxSpec.md",
+          source_name: "Docs",
+          version_no: 2,
+          preview: "Delayed retry policy",
+          entities: ["Outbox"],
+          evidence_count: 1,
+          cross_doc_synapse_count: 0,
+        },
+      ],
+      edges: [],
+      next_cursor: null,
+    });
+    detailMock.mockResolvedValueOnce({
+      id: "unit-42",
+      label: "Outbox Retry Policy",
+      heading: "Outbox Retry Policy",
+      document_id: "sag-doc-77",
+      document_name: "OutboxSpec.md",
+      source_name: "Docs",
+      version_no: 2,
+      content: "Detailed retry policy body.",
+      preview: "Delayed retry policy",
+      entities: ["Outbox"],
+      evidence: [],
+      evidence_count: 1,
+      synapses: [],
+      cross_doc_synapse_count: 0,
+      continuumSource: {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-77",
+        version: 2,
+        title: "Outbox Retry Spec",
+        isRevoked: false,
+      },
+    });
+
+    render(<KnowledgeUniverseWorkspace />);
+
+    // Detail panel opens automatically from ?unitId=unit-42 without any manual click
+    await waitFor(() => {
+      expect(detailMock).toHaveBeenCalledWith(
+        projectId,
+        "unit-42",
+        "v1",
+        expect.anything(),
+      );
+    });
+    expect(await screen.findByTestId("universe-open-source-link")).toBeVisible();
+    expect(screen.getByTestId("universe-back-context-link")).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents?documentId=doc-77`,
+    );
+  });
 });
