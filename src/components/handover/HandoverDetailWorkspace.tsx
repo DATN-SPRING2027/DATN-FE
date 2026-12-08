@@ -504,10 +504,7 @@ export default function HandoverDetailWorkspace({
       })
     : null;
 
-  const {
-    sessionState: coordinatorQaSession,
-    updateSessionState: updateCoordinatorQaSession,
-  } = useScopedHandoverQaSession(
+  const coordinatorQaSession = useScopedHandoverQaSession(
     coordinatorQaScopeKey,
     hasCoordinatorQaAccess && !useParticipantView,
   );
@@ -2188,8 +2185,7 @@ export default function HandoverDetailWorkspace({
                         sourceTitles={sourceTitleMap}
                         sourceCount={publishedSourceCount}
                         hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
-                        sessionState={coordinatorQaSession}
-                        onSessionStateChange={updateCoordinatorQaSession}
+                        session={coordinatorQaSession}
                         onJumpSources={() => setActiveTab("published")}
                       />
                     )}
@@ -2222,8 +2218,7 @@ export default function HandoverDetailWorkspace({
                   sourceTitles={sourceTitleMap}
                   sourceCount={publishedSourceCount}
                   hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
-                  sessionState={coordinatorQaSession}
-                  onSessionStateChange={updateCoordinatorQaSession}
+                  session={coordinatorQaSession}
                   onJumpSources={() => {
                     setIsQaDrawerOpen(false);
                     openAdvancedTab("published");

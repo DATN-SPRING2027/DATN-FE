@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { MarkdownDocumentView } from "@/components/work-notes/MarkdownArtifactStrip";
@@ -80,16 +81,25 @@ function ChecklistItemEvidenceSection({
     handover.id,
   );
 
-  if (!canReceive && (isFormOpen || formError !== null)) {
+  const evidenceAccessRevoked = isAccessOrResourceUnavailableError(
+    evidenceQuery.error,
+  );
+  const evidenceUnavailable =
+    !canViewEvidence || evidenceQuery.isError || evidenceAccessRevoked;
+  const canSubmitHere = canReceive && !evidenceAccessRevoked;
+
+  if (!canSubmitHere && (isFormOpen || formError !== null)) {
     setIsFormOpen(false);
     setFormError(null);
   }
 
-  const evidenceList = evidenceQuery.data?.data ?? [];
+  const evidenceList = evidenceUnavailable
+    ? []
+    : (evidenceQuery.data?.data ?? []);
 
   const handleSubmitEvidence = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canReceive || submitEvMutation.isPending) return;
+    if (!canSubmitHere || submitEvMutation.isPending) return;
     setFormError(null);
     setSubmittedSuccess(false);
 
@@ -147,7 +157,7 @@ function ChecklistItemEvidenceSection({
           <h3 className="text-xs font-semibold text-gray-800 dark:text-gray-200">
             {tPub("evidenceSectionHeading")}
           </h3>
-          {evidenceQuery.data && (
+          {!evidenceUnavailable && evidenceQuery.data && (
             <span className="inline-flex items-center rounded-full bg-gray-200/80 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
               {t("evidenceCountBadge", {
                 count: String(evidenceList.length),
@@ -156,7 +166,7 @@ function ChecklistItemEvidenceSection({
           )}
         </div>
 
-        {canReceive && (
+        {canSubmitHere && (
           <Button
             type="button"
             size="sm"
@@ -191,7 +201,7 @@ function ChecklistItemEvidenceSection({
         </div>
       )}
 
-      {canReceive && isFormOpen && (
+      {canSubmitHere && isFormOpen && (
         <form
           onSubmit={handleSubmitEvidence}
           className="space-y-2.5 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
@@ -306,7 +316,7 @@ function ChecklistItemEvidenceSection({
           </p>
         )}
 
-      {canViewEvidence && evidenceList.length > 0 && (
+      {!evidenceUnavailable && evidenceList.length > 0 && (
         <ul className="space-y-2">
           {evidenceList.map((ev) => (
             <li
@@ -740,7 +750,8 @@ export default function HandoverKnowledgeChecklist({
               )}
 
               {(item.evidenceRequired ||
-                item.evidenceReview !== "NOT_REQUIRED") && (
+                item.evidenceReview !== "NOT_REQUIRED" ||
+                canReceive) && (
                 <ChecklistItemEvidenceSection
                   projectId={projectId}
                   handover={handover}

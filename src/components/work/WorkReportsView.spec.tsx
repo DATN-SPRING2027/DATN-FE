@@ -257,4 +257,40 @@ describe("WorkReportsView", () => {
     fireEvent.click(within(table).getByRole("button", { name: "AP-1" }));
     expect(onOpenItem).toHaveBeenCalledWith(sampleItems[0], expect.any(HTMLButtonElement));
   });
+
+  it("treats date-only preview tasks due today as due soon rather than overdue", () => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const todayDateOnly = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const yesterday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 1,
+    );
+    const yesterdayDateOnly = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
+
+    const previewItems: WorkItem[] = [
+      {
+        ...sampleItems[0],
+        id: "due-today",
+        key: "PR-1",
+        status: "IN_PROGRESS",
+        dueDate: todayDateOnly,
+      },
+      {
+        ...sampleItems[1],
+        id: "due-yesterday",
+        key: "PR-2",
+        status: "TODO",
+        dueDate: yesterdayDateOnly,
+      },
+    ];
+
+    renderView({ projectId: "preview", isPreview: true, items: previewItems });
+
+    const dueSoonCard = screen.getByText("Due soon").closest("div");
+    const overdueCard = screen.getByText("Overdue").closest("div");
+    expect(dueSoonCard).toHaveTextContent("1");
+    expect(overdueCard).toHaveTextContent("1");
+  });
 });

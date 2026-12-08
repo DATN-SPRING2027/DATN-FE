@@ -201,19 +201,20 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
 
   const openGlobalSearch = useCallback(
     (triggerElement?: HTMLElement | null) => {
+      if (isMobileSearchOpen && mobileInputRef.current) {
+        mobileInputRef.current.focus();
+        return;
+      }
       const desktopInput = inputRef.current;
       if (desktopInput && desktopInput.getClientRects().length > 0) {
+        setIsMobileSearchOpen(false);
         desktopInput.focus();
         setIsSearchOpen(true);
         return;
       }
-      if (mobileInputRef.current) {
-        mobileInputRef.current.focus();
-        return;
-      }
       openMobileSearch(triggerElement);
     },
-    [openMobileSearch],
+    [isMobileSearchOpen, openMobileSearch],
   );
 
   useEffect(() => {
@@ -242,10 +243,10 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
     if (isPlatformContext) {
       pushFeature({
         id: "feature-platform-console",
-        title: tr(t, "brandPlatformLabel", "Platform console"),
+        title: tr(t, "searchItems.platformConsoleTitle", "Platform console"),
         description: tr(
           t,
-          "searchItems.overviewDesc",
+          "searchItems.platformConsoleDesc",
           "Platform dashboard and operations console",
         ),
         category: tr(t, "searchItems.categoryWorkspace", "Workspace"),

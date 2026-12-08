@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { Link } from "@/i18n/navigation";
+import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Modal } from "@/components/ui/modal";
@@ -517,7 +518,22 @@ function AvailableItemCard({
             </form>
           )}
 
-          {showEvidenceList && evidenceQuery.data && (
+          {showEvidenceList && evidenceQuery.isError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+            >
+              {extractHandoverErrorMessage(
+                evidenceQuery.error,
+                tParticipant("evidenceLoadError"),
+              )}
+            </div>
+          )}
+
+          {showEvidenceList &&
+            !evidenceQuery.isError &&
+            !isAccessOrResourceUnavailableError(evidenceQuery.error) &&
+            evidenceQuery.data && (
             <div className="space-y-2.5">
               {evidenceQuery.data.data.map((ev) => (
                 <div

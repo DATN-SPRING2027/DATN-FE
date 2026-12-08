@@ -1432,6 +1432,8 @@
     "searchItems": {
       "overviewTitle": "Overview",
       "overviewDesc": "Organization dashboard, summary, and recent activity",
+      "platformConsoleTitle": "Platform console",
+      "platformConsoleDesc": "Platform dashboard and operations console",
       "projectsDesc": "Browse and manage organization project workspaces",
       "createProjectTitle": "Create project",
       "createProjectDesc": "Start a new project workspace in this organization",

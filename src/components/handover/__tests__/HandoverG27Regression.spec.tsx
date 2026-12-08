@@ -21,6 +21,11 @@ import type {
 import HandoverParticipantWorkspace from "../HandoverParticipantWorkspace";
 import HandoverKnowledgeChecklist from "../HandoverKnowledgeChecklist";
 import HandoverPublishedView from "../HandoverPublishedView";
+import HandoverQaDrawer from "../HandoverQaDrawer";
+import HandoverQaPanel, {
+  buildHandoverQaScopeKey,
+  useScopedHandoverQaSession,
+} from "../HandoverQaPanel";
 
 const askMutateAsyncMock = vi.fn();
 const ackMutateAsyncMock = vi.fn();
@@ -824,5 +829,370 @@ describe("G27 Regression Suite — Real Participant Q&A Persistence, Context Iso
     expect(
       screen.queryByRole("button", { name: /Confirm Understood/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("Scenario 12 (P1): discards stale in-flight Q&A response from a prior session generation after access revoke and re-grant in the same scopeKey", async () => {
+    const staleDeferred: {
+      resolve?: (value: { data: HandoverAnswerDto }) => void;
+    } = {};
+    askMutateAsyncMock.mockImplementationOnce(
+      () =>
+        new Promise<{ data: HandoverAnswerDto }>((resolve) => {
+          staleDeferred.resolve = resolve;
+        }),
+    );
+
+    const props = makeWorkspaceProps({
+      role: "SUCCESSOR",
+      capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+      currentUserId: USER_B,
+    });
+    const { rerender } = renderRealParticipantWorkspace(props);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    const textarea = screen.getByRole("textbox", { name: "Your question" });
+    fireEvent.change(textarea, { target: { value: "Stale question before revoke" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // Revoke access (published becomes false -> session wiped & generation incremented)
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverParticipantWorkspace {...props} published={false}>
+            <div />
+          </HandoverParticipantWorkspace>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    // Re-grant access in the EXACT SAME scopeKey (same user, org, project, handover, revision, assignmentVersion, role)
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverParticipantWorkspace {...props} published={true}>
+            <div />
+          </HandoverParticipantWorkspace>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    // Resolve the stale in-flight response from generation 1
+    staleDeferred.resolve?.(
+      makeAnswer("LEAKED_STALE_ANSWER_FROM_PRIOR_GENERATION"),
+    );
+
+    // Switch back to AI & Clarifications and verify stale answer was never written into history
+    fireEvent.click(
+      within(
+        screen.getByRole("tablist", { name: "Handover sections navigation" }),
+      ).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByText("LEAKED_STALE_ANSWER_FROM_PRIOR_GENERATION"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Stale question before revoke"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("Scenario 13 (P2): preserves in-flight turn lock across tab switches so returning mid-request never fires a second concurrent AI call", async () => {
+    const firstDeferred: {
+      resolve?: (value: { data: HandoverAnswerDto }) => void;
+    } = {};
+    askMutateAsyncMock.mockImplementationOnce(
+      () =>
+        new Promise<{ data: HandoverAnswerDto }>((resolve) => {
+          firstDeferred.resolve = resolve;
+        }),
+    );
+
+    const props = makeWorkspaceProps({
+      role: "SUCCESSOR",
+      capabilities: ["READ", "RECEIVE", "FOLLOW_UP"],
+      currentUserId: USER_B,
+    });
+    renderRealParticipantWorkspace(props);
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Handover sections navigation",
+    });
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    const textarea = screen.getByRole("textbox", { name: "Your question" });
+    fireEvent.change(textarea, { target: { value: "First in-flight question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // Switch away while first request is still pending, then return
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Tasks/ }));
+    fireEvent.click(
+      within(tablist).getByRole("tab", { name: /AI & Clarifications/ }),
+    );
+
+    // Pending question and busy state remain visible; second submit is strictly blocked
+    expect(screen.getByText("First in-flight question")).toBeVisible();
+    const returnedTextarea = screen.getByRole("textbox", {
+      name: "Your question",
+    });
+    fireEvent.change(returnedTextarea, {
+      target: { value: "Second concurrent question" },
+    });
+    expect(screen.getByRole("button", { name: "Ask AI" })).toBeDisabled();
+    fireEvent.submit(returnedTextarea.closest("form")!);
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // Once first turn resolves, its answer lands cleanly in history and unlocks the composer
+    firstDeferred.resolve?.(
+      makeAnswer("First answer resolved after tab round-trip"),
+    );
+    expect(
+      await screen.findByText("First answer resolved after tab round-trip"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ask AI" })).not.toBeDisabled();
+  });
+
+  it("Scenario 14 (P2): allows Successor B to submit optional evidence on an OPEN handover item with evidenceRequired=false", async () => {
+    const handover = makeHandover({ status: "OPEN" });
+    const optionalItemRev = makeRevision(handover, {
+      items: [
+        {
+          access: "AVAILABLE",
+          itemId: "item-optional-ev",
+          contentVersion: 1,
+          title: "Optional Runbook Verification",
+          body: "Verify staging runbook steps.",
+          requirement: "Optional verification notes.",
+          isRequired: false,
+          evidenceRequired: false,
+          contentReview: "CONTENT_APPROVED",
+          acknowledgement: "PENDING",
+          acknowledgementNote: null,
+          evidenceReview: "NOT_REQUIRED",
+          optionalExceptionAccepted: false,
+          sourceState: "CURRENT",
+          sources: [],
+          citations: [],
+        },
+      ],
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverKnowledgeChecklist
+            projectId={PROJECT_ID}
+            handover={handover}
+            publishedRevision={optionalItemRev}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={["READ", "RECEIVE"]}
+            currentUserId={USER_B}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    const evidenceBox = screen.getByTestId("checklist-evidence-item-optional-ev");
+    const submitTrigger = within(evidenceBox).getByRole("button", {
+      name: "Submit Evidence",
+    });
+    expect(submitTrigger).toBeVisible();
+
+    fireEvent.click(submitTrigger);
+    fireEvent.change(within(evidenceBox).getByLabelText("Verification result"), {
+      target: { value: "Ran optional dry-run successfully." },
+    });
+    fireEvent.click(
+      within(evidenceBox).getByRole("button", { name: "Submit Evidence" }),
+    );
+
+    await waitFor(() => {
+      expect(submitEvidenceMutateAsyncMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          itemId: "item-optional-ev",
+          input: expect.objectContaining({
+            resultText: "Ran optional dry-run successfully.",
+          }),
+        }),
+      );
+    });
+  });
+
+  it("Scenario 15 (P2): hides cached evidence list, links, count badge, and submit action when evidence refetch fails with 403 Forbidden", () => {
+    const handover = makeHandover({ status: "OPEN" });
+    const rev = makeRevision(handover);
+    const cachedEvidence: ItemEvidenceDetailDto = {
+      id: "ev-cached-403",
+      handoverId: handover.id,
+      itemId: "item-evidence-01",
+      assignmentVersion: 1,
+      revisionId: rev.id,
+      contentVersion: 2,
+      resultText: "CONFIDENTIAL_CACHED_EVIDENCE_TEXT",
+      links: ["https://secret.example.com/cached-runbook"],
+      submittedBy: USER_B,
+      createdAt: "2026-10-29T10:00:00.000Z",
+      review: "PENDING",
+      reviewNote: null,
+    };
+
+    evidenceQueryMock.mockReturnValue({
+      data: { data: [cachedEvidence] },
+      isPending: false,
+      isError: true,
+      error: new ApiError(403, "Forbidden", "Access revoked"),
+      refetch: vi.fn(),
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <HandoverKnowledgeChecklist
+            projectId={PROJECT_ID}
+            handover={handover}
+            publishedRevision={rev}
+            etag={`"handover:${handover.id}:${handover.version}"`}
+            capabilities={["READ", "RECEIVE"]}
+            currentUserId={USER_B}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    const evidenceBox = screen.getByTestId("checklist-evidence-item-evidence-01");
+    expect(within(evidenceBox).getByRole("alert")).toHaveTextContent(
+      "Access revoked",
+    );
+    expect(
+      within(evidenceBox).queryByText("CONFIDENTIAL_CACHED_EVIDENCE_TEXT"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(evidenceBox).queryByText("https://secret.example.com/cached-runbook"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(evidenceBox).queryByText("1 submitted"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(evidenceBox).queryByRole("button", { name: "Submit Evidence" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Scenario 16 (P2): Coordinator Q&A tab and HandoverQaDrawer share in-flight pending state and send lock cleanly", async () => {
+    const coordinatorDeferred: {
+      resolve?: (value: { data: HandoverAnswerDto }) => void;
+    } = {};
+    askMutateAsyncMock.mockImplementationOnce(
+      () =>
+        new Promise<{ data: HandoverAnswerDto }>((resolve) => {
+          coordinatorDeferred.resolve = resolve;
+        }),
+    );
+
+    const handover = makeHandover({ status: "OPEN" });
+    function CoordinatorDualSurfaceHarness() {
+      const scopeKey = buildHandoverQaScopeKey(handover, {
+        userId: USER_D,
+        organizationId: ORG_ID,
+        projectId: PROJECT_ID,
+        actorRole: "COORDINATOR",
+      });
+      const sharedSession = useScopedHandoverQaSession(scopeKey, true);
+      return (
+        <div>
+          <div data-testid="coordinator-tab-surface">
+            <HandoverQaPanel
+              projectId={PROJECT_ID}
+              organizationId={ORG_ID}
+              currentUserId={USER_D}
+              handover={handover}
+              actorRole="COORDINATOR"
+              variant="chat"
+              session={sharedSession}
+            />
+          </div>
+          <HandoverQaDrawer
+            isOpen
+            onClose={() => undefined}
+            title="Ask Package AI"
+            closeLabel="Close AI drawer"
+            projectId={PROJECT_ID}
+            organizationId={ORG_ID}
+            currentUserId={USER_D}
+            handover={handover}
+            actorRole="COORDINATOR"
+            session={sharedSession}
+          />
+        </div>
+      );
+    }
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <CoordinatorDualSurfaceHarness />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    const tabSurface = screen.getByTestId("coordinator-tab-surface");
+    const drawerDialog = screen.getByRole("dialog", { name: "Ask Package AI" });
+
+    // Submit from the Q&A tab
+    fireEvent.change(
+      within(tabSurface).getByRole("textbox", { name: "Your question" }),
+      { target: { value: "Coordinator readiness check" } },
+    );
+    fireEvent.click(within(tabSurface).getByRole("button", { name: "Ask AI" }));
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    // Drawer immediately reflects pending question and blocks a concurrent submit
+    expect(
+      within(drawerDialog).getByText("Coordinator readiness check"),
+    ).toBeVisible();
+    const drawerInput = within(drawerDialog).getByRole("textbox", {
+      name: "Your question",
+    });
+    fireEvent.change(drawerInput, {
+      target: { value: "Concurrent drawer prompt" },
+    });
+    expect(
+      within(drawerDialog).getByRole("button", { name: "Ask AI" }),
+    ).toBeDisabled();
+    fireEvent.submit(drawerInput.closest("form")!);
+    expect(askMutateAsyncMock).toHaveBeenCalledTimes(1);
+
+    coordinatorDeferred.resolve?.(
+      makeAnswer("Coordinator readiness verified."),
+    );
+    expect(
+      await within(drawerDialog).findByText("Coordinator readiness verified."),
+    ).toBeVisible();
+    expect(
+      within(tabSurface).getByText("Coordinator readiness verified."),
+    ).toBeVisible();
   });
 });

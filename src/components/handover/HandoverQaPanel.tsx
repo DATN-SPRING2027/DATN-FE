@@ -48,6 +48,35 @@ export interface HandoverQaSessionState {
   localError: string | null;
   lastFailedQuestion: string | null;
   lastConsumedPromptId?: number | null;
+  pendingQuestion: string | null;
+  isSubmitting: boolean;
+}
+
+export interface HandoverQaTurnToken {
+  scopeKey: string;
+  generation: number;
+  turnId: number;
+  question: string;
+}
+
+export interface HandoverQaSessionController {
+  scopeKey: string | null;
+  generation: number;
+  sessionState: HandoverQaSessionState;
+  beginTurn: (trimmedQuestion: string) => HandoverQaTurnToken | null;
+  completeTurn: (
+    token: HandoverQaTurnToken,
+    answer: HandoverAnswerDto,
+  ) => void;
+  failTurn: (
+    token: HandoverQaTurnToken,
+    errorMessage: string,
+    isAccessLost: boolean,
+  ) => void;
+  updateSessionState: (
+    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
+  ) => void;
+  resetSessionState: () => void;
 }
 
 export function createEmptyQaSessionState(): HandoverQaSessionState {
@@ -58,6 +87,8 @@ export function createEmptyQaSessionState(): HandoverQaSessionState {
     localError: null,
     lastFailedQuestion: null,
     lastConsumedPromptId: null,
+    pendingQuestion: null,
+    isSubmitting: false,
   };
 }
 
@@ -83,69 +114,248 @@ export function buildHandoverQaScopeKey(
 export function useScopedHandoverQaSession(
   scopeKey: string | null,
   enabled = true,
-): {
-  sessionState: HandoverQaSessionState;
-  updateSessionState: (
-    updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
-  ) => void;
-  resetSessionState: () => void;
-} {
+): HandoverQaSessionController {
   const effectiveScopeKey = enabled && scopeKey ? scopeKey : null;
   const [scopedSession, setScopedSession] = useState<{
     scopeKey: string | null;
+    generation: number;
+    activeTurnId: number | null;
     state: HandoverQaSessionState;
   }>(() => ({
     scopeKey: effectiveScopeKey,
+    generation: 1,
+    activeTurnId: null,
     state: createEmptyQaSessionState(),
   }));
 
-  const currentScopeKeyRef = useRef<string | null>(effectiveScopeKey);
+  const liveRef = useRef<{
+    scopeKey: string | null;
+    generation: number;
+    activeTurnId: number | null;
+    nextTurnId: number;
+  }>({
+    scopeKey: effectiveScopeKey,
+    generation: 1,
+    activeTurnId: null,
+    nextTurnId: 1,
+  });
 
   if (scopedSession.scopeKey !== effectiveScopeKey) {
-    setScopedSession({
+    setScopedSession((prev) => ({
       scopeKey: effectiveScopeKey,
+      generation: prev.generation + 1,
+      activeTurnId: null,
       state: createEmptyQaSessionState(),
-    });
+    }));
   }
 
-  useEffect(() => {
-    currentScopeKeyRef.current = effectiveScopeKey;
-  }, [effectiveScopeKey]);
+  const isScopeAligned =
+    effectiveScopeKey !== null && scopedSession.scopeKey === effectiveScopeKey;
+  const currentGeneration = scopedSession.generation;
 
-  const sessionState =
-    effectiveScopeKey !== null && scopedSession.scopeKey === effectiveScopeKey
-      ? scopedSession.state
-      : createEmptyQaSessionState();
+  useEffect(() => {
+    liveRef.current.scopeKey = scopedSession.scopeKey;
+    liveRef.current.generation = scopedSession.generation;
+    liveRef.current.activeTurnId = scopedSession.activeTurnId;
+  }, [
+    scopedSession.scopeKey,
+    scopedSession.generation,
+    scopedSession.activeTurnId,
+  ]);
+
+  const sessionState = isScopeAligned
+    ? scopedSession.state
+    : createEmptyQaSessionState();
+
+  const beginTurn = useCallback(
+    (trimmedQuestion: string): HandoverQaTurnToken | null => {
+      if (!effectiveScopeKey || !isScopeAligned) return null;
+      const live = liveRef.current;
+      if (
+        live.activeTurnId !== null &&
+        live.scopeKey === effectiveScopeKey &&
+        live.generation === currentGeneration
+      ) {
+        return null;
+      }
+      const turnId = live.nextTurnId++;
+      live.scopeKey = effectiveScopeKey;
+      live.generation = currentGeneration;
+      live.activeTurnId = turnId;
+      const token: HandoverQaTurnToken = {
+        scopeKey: effectiveScopeKey,
+        generation: currentGeneration,
+        turnId,
+        question: trimmedQuestion,
+      };
+      setScopedSession((prev) => {
+        if (
+          prev.scopeKey !== token.scopeKey ||
+          prev.generation !== token.generation ||
+          prev.activeTurnId !== null
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          activeTurnId: token.turnId,
+          state: {
+            ...prev.state,
+            question:
+              prev.state.question.trim() === trimmedQuestion
+                ? ""
+                : prev.state.question,
+            pendingQuestion: trimmedQuestion,
+            isSubmitting: true,
+            localError: null,
+            lastFailedQuestion: null,
+          },
+        };
+      });
+      return token;
+    },
+    [effectiveScopeKey, isScopeAligned, currentGeneration],
+  );
+
+  const completeTurn = useCallback(
+    (token: HandoverQaTurnToken, answer: HandoverAnswerDto) => {
+      const live = liveRef.current;
+      if (
+        live.scopeKey === token.scopeKey &&
+        live.generation === token.generation &&
+        live.activeTurnId === token.turnId
+      ) {
+        live.activeTurnId = null;
+      }
+      setScopedSession((prev) => {
+        if (
+          prev.scopeKey !== token.scopeKey ||
+          prev.generation !== token.generation ||
+          prev.activeTurnId !== token.turnId
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          activeTurnId: null,
+          state: {
+            ...prev.state,
+            history: [
+              { q: token.question, a: answer },
+              ...prev.state.history,
+            ].slice(0, MAX_HANDOVER_QA_HISTORY),
+            question:
+              prev.state.question.trim() === token.question
+                ? ""
+                : prev.state.question,
+            pendingQuestion: null,
+            isSubmitting: false,
+            localError: null,
+            lastFailedQuestion: null,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const failTurn = useCallback(
+    (
+      token: HandoverQaTurnToken,
+      errorMessage: string,
+      isAccessLost: boolean,
+    ) => {
+      const live = liveRef.current;
+      if (
+        live.scopeKey === token.scopeKey &&
+        live.generation === token.generation &&
+        live.activeTurnId === token.turnId
+      ) {
+        live.activeTurnId = null;
+        if (isAccessLost) {
+          live.generation += 1;
+        }
+      }
+      setScopedSession((prev) => {
+        if (
+          prev.scopeKey !== token.scopeKey ||
+          prev.generation !== token.generation ||
+          prev.activeTurnId !== token.turnId
+        ) {
+          return prev;
+        }
+        if (isAccessLost) {
+          return {
+            scopeKey: prev.scopeKey,
+            generation: prev.generation + 1,
+            activeTurnId: null,
+            state: {
+              ...createEmptyQaSessionState(),
+              localError: errorMessage,
+            },
+          };
+        }
+        return {
+          ...prev,
+          activeTurnId: null,
+          state: {
+            ...prev.state,
+            question: prev.state.question.trim()
+              ? prev.state.question
+              : token.question,
+            pendingQuestion: null,
+            isSubmitting: false,
+            localError: errorMessage,
+            lastFailedQuestion: token.question,
+          },
+        };
+      });
+    },
+    [],
+  );
 
   const updateSessionState = useCallback(
     (updater: (prev: HandoverQaSessionState) => HandoverQaSessionState) => {
       const capturedScopeKey = effectiveScopeKey;
-      if (!capturedScopeKey) return;
+      const capturedGeneration = currentGeneration;
+      if (!capturedScopeKey || !isScopeAligned) return;
       setScopedSession((prev) => {
-        if (currentScopeKeyRef.current !== capturedScopeKey) {
+        if (
+          prev.scopeKey !== capturedScopeKey ||
+          prev.generation !== capturedGeneration
+        ) {
           return prev;
         }
-        const base =
-          prev.scopeKey === capturedScopeKey
-            ? prev.state
-            : createEmptyQaSessionState();
         return {
-          scopeKey: capturedScopeKey,
-          state: updater(base),
+          ...prev,
+          state: updater(prev.state),
         };
       });
     },
-    [effectiveScopeKey],
+    [effectiveScopeKey, isScopeAligned, currentGeneration],
   );
 
   const resetSessionState = useCallback(() => {
-    setScopedSession({
-      scopeKey: currentScopeKeyRef.current,
+    liveRef.current.activeTurnId = null;
+    liveRef.current.generation += 1;
+    setScopedSession((prev) => ({
+      scopeKey: prev.scopeKey,
+      generation: prev.generation + 1,
+      activeTurnId: null,
       state: createEmptyQaSessionState(),
-    });
+    }));
   }, []);
 
-  return { sessionState, updateSessionState, resetSessionState };
+  return {
+    scopeKey: effectiveScopeKey,
+    generation: currentGeneration,
+    sessionState,
+    beginTurn,
+    completeTurn,
+    failTurn,
+    updateSessionState,
+    resetSessionState,
+  };
 }
 
 function parseAndCleanSectionText(
@@ -193,6 +403,7 @@ export default function HandoverQaPanel({
   variant = "card",
   onJumpNotes,
   onJumpSources,
+  session,
   sessionState,
   onSessionStateChange,
 }: {
@@ -209,6 +420,7 @@ export default function HandoverQaPanel({
   variant?: "card" | "chat";
   onJumpNotes?: () => void;
   onJumpSources?: () => void;
+  session?: HandoverQaSessionController;
   sessionState?: HandoverQaSessionState;
   onSessionStateChange?: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -228,44 +440,55 @@ export default function HandoverQaPanel({
     actorRole,
   });
 
-  const isControlled = Boolean(sessionState && onSessionStateChange);
-  const {
-    sessionState: uncontrolledSessionState,
-    updateSessionState: updateUncontrolledSession,
-  } = useScopedHandoverQaSession(scopeKey, !isControlled);
+  const hasController = Boolean(session);
+  const hasLegacyControlledState =
+    !hasController && Boolean(sessionState && onSessionStateChange);
+  const uncontrolledSession = useScopedHandoverQaSession(
+    scopeKey,
+    !hasController && !hasLegacyControlledState,
+  );
+  const activeController = hasController ? session! : uncontrolledSession;
 
-  const activeSession = isControlled
+  const activeSession = hasLegacyControlledState
     ? sessionState!
-    : uncontrolledSessionState;
+    : activeController.sessionState;
 
   const updateSession = (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
   ) => {
-    if (isControlled) {
+    if (hasLegacyControlledState) {
       onSessionStateChange!(updater);
       return;
     }
-    updateUncontrolledSession(updater);
+    activeController.updateSessionState(updater);
+  };
+
+  const resetSession = () => {
+    if (hasLegacyControlledState) {
+      legacyGenerationRef.current += 1;
+      legacyInFlightRef.current = false;
+      onSessionStateChange!(() => createEmptyQaSessionState());
+      return;
+    }
+    activeController.resetSessionState();
   };
 
   const activeScopeRef = useRef(scopeKey);
+  const legacyGenerationRef = useRef(1);
+  const legacyInFlightRef = useRef(false);
   const isDeparting = actorRole === "DEPARTING";
   const isCoordinator = actorRole === "COORDINATOR";
-  const questionInFlight = useRef(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [scopedPendingQuestion, setScopedPendingQuestion] = useState<{
-    scopeKey: string;
-    text: string;
-  } | null>(null);
-  const pendingQuestion =
-    scopedPendingQuestion?.scopeKey === scopeKey
-      ? scopedPendingQuestion.text
-      : null;
+  const isSubmitting = activeSession.isSubmitting;
+  const pendingQuestion = activeSession.pendingQuestion;
   const lastQueuedPromptIdRef = useRef<number | null>(null);
   const submitQuestionRef = useRef<(raw: string) => Promise<void>>(async () => {});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (activeScopeRef.current !== scopeKey) {
+      legacyGenerationRef.current += 1;
+      legacyInFlightRef.current = false;
+    }
     activeScopeRef.current = scopeKey;
     lastQueuedPromptIdRef.current = null;
   }, [scopeKey]);
@@ -311,20 +534,95 @@ export default function HandoverQaPanel({
 
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
-    if (!trimmed || !handover.publishedRevisionId || questionInFlight.current) {
+    if (!trimmed || !handover.publishedRevisionId) {
       return;
     }
     const conversationHistory = buildConversationHistoryPayload();
-    questionInFlight.current = true;
-    setIsSubmitting(true);
-    const requestScopeKey = scopeKey;
-    setScopedPendingQuestion({ scopeKey: requestScopeKey, text: trimmed });
-    updateSession((prev) => ({
-      ...prev,
-      question: prev.question.trim() === trimmed ? "" : prev.question,
-      localError: null,
-      lastFailedQuestion: null,
-    }));
+
+    if (hasLegacyControlledState) {
+      if (legacyInFlightRef.current || activeSession.isSubmitting) return;
+      legacyInFlightRef.current = true;
+      const requestScopeKey = scopeKey;
+      const requestGeneration = legacyGenerationRef.current;
+      onSessionStateChange!((prev) => ({
+        ...prev,
+        question: prev.question.trim() === trimmed ? "" : prev.question,
+        pendingQuestion: trimmed,
+        isSubmitting: true,
+        localError: null,
+        lastFailedQuestion: null,
+      }));
+      try {
+        const res = await askMutation.mutateAsync({
+          revisionId: handover.publishedRevisionId,
+          assignmentVersion: handover.assignmentVersion,
+          question: trimmed,
+          ...(conversationHistory.length > 0
+            ? { history: conversationHistory }
+            : {}),
+        });
+        if (
+          activeScopeRef.current !== requestScopeKey ||
+          legacyGenerationRef.current !== requestGeneration
+        ) {
+          return;
+        }
+        onSessionStateChange!((prev) => ({
+          ...prev,
+          history: [{ q: trimmed, a: res.data }, ...prev.history].slice(
+            0,
+            MAX_HANDOVER_QA_HISTORY,
+          ),
+          question: prev.question.trim() === trimmed ? "" : prev.question,
+          pendingQuestion: null,
+          isSubmitting: false,
+          localError: null,
+          lastFailedQuestion: null,
+        }));
+      } catch (err) {
+        if (
+          activeScopeRef.current !== requestScopeKey ||
+          legacyGenerationRef.current !== requestGeneration
+        ) {
+          return;
+        }
+        if (isAccessOrResourceUnavailableError(err)) {
+          legacyGenerationRef.current += 1;
+          onSessionStateChange!(() => ({
+            ...createEmptyQaSessionState(),
+            localError: extractHandoverErrorMessage(
+              err,
+              t("answerErrorFallback"),
+            ),
+          }));
+        } else {
+          onSessionStateChange!((prev) => ({
+            ...prev,
+            question: prev.question.trim() ? prev.question : trimmed,
+            pendingQuestion: null,
+            isSubmitting: false,
+            localError: extractHandoverErrorMessage(
+              err,
+              t("answerErrorFallback"),
+            ),
+            lastFailedQuestion: trimmed,
+          }));
+        }
+      } finally {
+        if (
+          activeScopeRef.current === requestScopeKey &&
+          legacyGenerationRef.current === requestGeneration
+        ) {
+          legacyInFlightRef.current = false;
+        }
+      }
+      return;
+    }
+
+    const token = activeController.beginTurn(trimmed);
+    if (!token) {
+      return;
+    }
 
     try {
       const res = await askMutation.mutateAsync({
@@ -335,43 +633,12 @@ export default function HandoverQaPanel({
           ? { history: conversationHistory }
           : {}),
       });
-      if (activeScopeRef.current !== requestScopeKey) return;
-      updateSession((prev) => ({
-        ...prev,
-        history: [{ q: trimmed, a: res.data }, ...prev.history].slice(
-          0,
-          MAX_HANDOVER_QA_HISTORY,
-        ),
-        question: prev.question.trim() === trimmed ? "" : prev.question,
-        localError: null,
-        lastFailedQuestion: null,
-      }));
+      activeController.completeTurn(token, res.data);
     } catch (err) {
-      if (activeScopeRef.current !== requestScopeKey) return;
-      if (isAccessOrResourceUnavailableError(err)) {
-        updateSession(() => ({
-          ...createEmptyQaSessionState(),
-          localError: extractHandoverErrorMessage(
-            err,
-            t("answerErrorFallback"),
-          ),
-        }));
-      } else {
-        updateSession((prev) => ({
-          ...prev,
-          question: prev.question.trim() ? prev.question : trimmed,
-          localError: extractHandoverErrorMessage(
-            err,
-            t("answerErrorFallback"),
-          ),
-          lastFailedQuestion: trimmed,
-        }));
-      }
-    } finally {
-      questionInFlight.current = false;
-      setIsSubmitting(false);
-      setScopedPendingQuestion((prev) =>
-        prev?.scopeKey === requestScopeKey ? null : prev,
+      activeController.failTurn(
+        token,
+        extractHandoverErrorMessage(err, t("answerErrorFallback")),
+        isAccessOrResourceUnavailableError(err),
       );
     }
   };
@@ -383,7 +650,6 @@ export default function HandoverQaPanel({
       queuedPrompt.scopeKey !== scopeKey ||
       !handover.publishedRevisionId ||
       isSubmitting ||
-      questionInFlight.current ||
       lastQueuedPromptIdRef.current === queuedPrompt.id ||
       activeSession.lastConsumedPromptId === queuedPrompt.id
     ) {
@@ -747,13 +1013,7 @@ export default function HandoverQaPanel({
             {history.length > 0 && (
               <button
                 type="button"
-                onClick={() =>
-                  updateSession((prev) => ({
-                    ...prev,
-                    history: [],
-                    expandedSections: {},
-                  }))
-                }
+                onClick={resetSession}
                 className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               >
                 {t5("qaClearHistory")}
@@ -930,7 +1190,7 @@ export default function HandoverQaPanel({
               </label>
               <textarea
                 id={inputId}
-                rows={1}
+                rows={compact ? 2 : 1}
                 value={question}
                 onChange={(e) => {
                   const nextValue = e.target.value;
@@ -993,13 +1253,7 @@ export default function HandoverQaPanel({
           {history.length > 0 && (
             <button
               type="button"
-              onClick={() =>
-                updateSession((prev) => ({
-                  ...prev,
-                  history: [],
-                  expandedSections: {},
-                }))
-              }
+              onClick={resetSession}
               className="shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
             >
               {t5("qaClearHistory")}

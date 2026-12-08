@@ -531,4 +531,72 @@ describe("AppHeader", () => {
         .some((link) => link.getAttribute("href") === "/projects/proj-alpha/settings"),
     ).toBe(false);
   });
+
+  it("keeps Ctrl/Cmd+K focus inside an open mobile search modal even if desktop search becomes visible", () => {
+    mockSessionFetch(["MEMBER"]);
+    renderHeader();
+
+    const openSearchBtn = screen.getByRole("button", { name: "Open search" });
+    fireEvent.click(openSearchBtn);
+
+    const dialog = screen.getByRole("dialog", { name: "Global search" });
+    const mobileInput = within(dialog).getByRole("textbox", {
+      name: "searchPlaceholder",
+    });
+    const desktopInput = screen
+      .getAllByPlaceholderText("searchPlaceholder")
+      .find((el) => !dialog.contains(el)) as HTMLInputElement;
+    expect(desktopInput).toBeTruthy();
+
+    // Simulate viewport resizing to desktop while the mobile search modal is still open
+    vi.spyOn(desktopInput, "getClientRects").mockReturnValue([
+      { width: 384, height: 36 } as DOMRect,
+    ] as unknown as DOMRectList);
+
+    const closeBtn = within(dialog).getByRole("button", { name: "Close search" });
+    closeBtn.focus();
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(mobileInput).toHaveFocus();
+    expect(desktopInput).not.toHaveFocus();
+  });
+
+  it("uses dedicated platform console description instead of organization overview description in platform search", async () => {
+    vi.spyOn(global, "fetch").mockImplementation(async (url) => {
+      if (String(url).endsWith("/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "op-1",
+            name: "Platform Admin",
+            email: "admin@continuum.ai",
+            context: "PLATFORM",
+          }),
+        );
+      }
+      return new Response("{}");
+    });
+
+    renderHeader();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "Go to platform console" }),
+      ).toHaveAttribute("href", "/platform");
+    });
+
+    const searchInput = screen.getByPlaceholderText("searchPlaceholder");
+    fireEvent.focus(searchInput);
+
+    const resultsRegion = screen.getByRole("region", {
+      name: "System features",
+    });
+    expect(
+      within(resultsRegion).getByText("Platform dashboard and operations console"),
+    ).toBeVisible();
+    expect(
+      within(resultsRegion).queryByText(
+        "Organization dashboard, summary, and recent activity",
+      ),
+    ).not.toBeInTheDocument();
+  });
 });

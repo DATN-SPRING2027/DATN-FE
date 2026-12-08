@@ -3978,7 +3978,9 @@ export default function WorkWorkspace({
           itemCount={
             !isOutOfScopeWorkView(view) &&
             (!isRealProject || visibleTasks !== undefined)
-              ? visibleItems.length
+              ? view === "reports"
+                ? itemsWithPermissions.length
+                : visibleItems.length
               : undefined
           }
           hideProjectBanner={hideProjectBanner}
@@ -4257,7 +4259,7 @@ export default function WorkWorkspace({
           ) : view ==="reports"? (
             <WorkReportsView
               projectId={projectId}
-              items={visibleItems}
+              items={itemsWithPermissions}
               people={projectPeople}
               isPreview={!isRealProject}
               onOpenItem={openWorkItem}

@@ -1432,6 +1432,8 @@
     "searchItems": {
       "overviewTitle": "Tổng quan",
       "overviewDesc": "Bảng điều khiển tổ chức, tóm tắt và hoạt động gần đây",
+      "platformConsoleTitle": "Bảng điều khiển hệ thống",
+      "platformConsoleDesc": "Bảng điều khiển quản trị và vận hành nền tảng",
       "projectsDesc": "Duyệt và quản lý các không gian làm việc dự án trong tổ chức",
       "createProjectTitle": "Tạo dự án",
       "createProjectDesc": "Khởi tạo không gian làm việc dự án mới trong tổ chức này",

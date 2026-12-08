@@ -94,12 +94,36 @@ function countByKey(
   return map;
 }
 
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parsePreviewDueTimestamp(raw: string): number {
+  const trimmed = raw.trim();
+  const match = DATE_ONLY_PATTERN.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    // Date-only deadlines remain on time through the end of that calendar day.
+    return new Date(year, month, day, 23, 59, 59, 999).getTime();
+  }
+  return Date.parse(trimmed);
+}
+
 function computePreviewSummary(
   items: readonly WorkItem[],
 ): BackendProjectTaskSummary {
-  const now = Date.now();
+  const nowDate = new Date();
+  const now = nowDate.getTime();
   const sevenDaysAgo = now - SEVEN_DAYS_MS;
-  const sevenDaysAhead = now + SEVEN_DAYS_MS;
+  const endOfSevenDaysAhead = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate() + 7,
+    23,
+    59,
+    59,
+    999,
+  ).getTime();
 
   const statusCounts = new Map<string, number>();
   const priorityCounts = new Map<string, number>();
@@ -128,11 +152,15 @@ function computePreviewSummary(
     if (!Number.isNaN(createdTs) && createdTs >= sevenDaysAgo && createdTs <= now) {
       createdLast7Days += 1;
     }
-    if (item.dueDate && item.status !== "DONE") {
-      const dueTs = Date.parse(item.dueDate);
+    if (
+      item.dueDate &&
+      item.status !== "DONE" &&
+      (item.status as string) !== "CANCELLED"
+    ) {
+      const dueTs = parsePreviewDueTimestamp(item.dueDate);
       if (!Number.isNaN(dueTs)) {
         if (dueTs < now) overdue += 1;
-        else if (dueTs <= sevenDaysAhead) dueNext7Days += 1;
+        else if (dueTs <= endOfSevenDaysAhead) dueNext7Days += 1;
       }
     }
   }

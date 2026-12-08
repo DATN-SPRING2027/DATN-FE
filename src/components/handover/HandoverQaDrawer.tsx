@@ -8,6 +8,7 @@ import HandoverQaPanel, {
   buildHandoverQaScopeKey,
   useScopedHandoverQaSession,
   type HandoverQaActorRole,
+  type HandoverQaSessionController,
   type HandoverQaSessionState,
 } from "./HandoverQaPanel";
 
@@ -49,6 +50,7 @@ export default function HandoverQaDrawer({
   sourceTitles,
   sourceCount,
   hasOnlyTaskNoteSources,
+  session,
   sessionState,
   onSessionStateChange,
   onJumpSources,
@@ -65,6 +67,7 @@ export default function HandoverQaDrawer({
   sourceTitles?: Record<string, string>;
   sourceCount?: number;
   hasOnlyTaskNoteSources?: boolean;
+  session?: HandoverQaSessionController;
   sessionState?: HandoverQaSessionState;
   onSessionStateChange?: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -86,16 +89,14 @@ export default function HandoverQaDrawer({
     projectId,
     actorRole,
   });
-  const isControlled = Boolean(sessionState && onSessionStateChange);
-  const {
-    sessionState: fallbackSessionState,
-    updateSessionState: updateFallbackSessionState,
-  } = useScopedHandoverQaSession(scopeKey, !isControlled);
-
-  const currentSession = isControlled ? sessionState! : fallbackSessionState;
-  const handleSessionChange = isControlled
-    ? onSessionStateChange!
-    : updateFallbackSessionState;
+  const hasController = Boolean(session);
+  const isLegacyControlled =
+    !hasController && Boolean(sessionState && onSessionStateChange);
+  const fallbackSession = useScopedHandoverQaSession(
+    scopeKey,
+    !hasController && !isLegacyControlled,
+  );
+  const activeSessionController = hasController ? session : fallbackSession;
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
@@ -217,8 +218,11 @@ export default function HandoverQaDrawer({
             sourceTitles={sourceTitles}
             sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
-            sessionState={currentSession}
-            onSessionStateChange={handleSessionChange}
+            session={isLegacyControlled ? undefined : activeSessionController}
+            sessionState={isLegacyControlled ? sessionState : undefined}
+            onSessionStateChange={
+              isLegacyControlled ? onSessionStateChange : undefined
+            }
             onJumpSources={onJumpSources}
           />
         </div>

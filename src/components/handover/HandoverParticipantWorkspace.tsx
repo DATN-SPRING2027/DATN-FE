@@ -131,10 +131,7 @@ export default function HandoverParticipantWorkspace({
     projectId,
     actorRole: qaActorRole,
   });
-  const {
-    sessionState: qaSessionState,
-    updateSessionState: updateQaSessionState,
-  } = useScopedHandoverQaSession(qaScopeKey, showQaPanel);
+  const qaSession = useScopedHandoverQaSession(qaScopeKey, showQaPanel);
 
   if (queuedPrompt && (queuedPrompt.scopeKey !== qaScopeKey || !showQaPanel)) {
     setQueuedPrompt(null);
@@ -390,8 +387,7 @@ export default function HandoverParticipantWorkspace({
           sourceCount={view.sources.length}
           hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
           queuedPrompt={queuedPrompt}
-          qaSessionState={qaSessionState}
-          onQaSessionStateChange={updateQaSessionState}
+          qaSession={qaSession}
           onJumpNotes={isSuccessor ? () => selectSection("notes") : undefined}
           onJumpSources={() => selectSection("sources")}
         />

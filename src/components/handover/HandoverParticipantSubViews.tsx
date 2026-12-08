@@ -24,6 +24,7 @@ import {
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverKnowledgeChecklist from "./HandoverKnowledgeChecklist";
 import HandoverQaPanel, {
+  type HandoverQaSessionController,
   type HandoverQaSessionState,
 } from "./HandoverQaPanel";
 import HandoverSourcesCard from "./HandoverSourcesCard";
@@ -327,6 +328,7 @@ export function HandoverQaSubView({
   sourceCount,
   hasOnlyTaskNoteSources,
   queuedPrompt,
+  qaSession,
   qaSessionState,
   onQaSessionStateChange,
   onJumpNotes,
@@ -345,6 +347,7 @@ export function HandoverQaSubView({
   sourceCount: number;
   hasOnlyTaskNoteSources: boolean;
   queuedPrompt: { id: number; text: string; scopeKey: string } | null;
+  qaSession?: HandoverQaSessionController;
   qaSessionState?: HandoverQaSessionState;
   onQaSessionStateChange?: (
     updater: (prev: HandoverQaSessionState) => HandoverQaSessionState,
@@ -368,6 +371,7 @@ export function HandoverQaSubView({
             sourceCount={sourceCount}
             hasOnlyTaskNoteSources={hasOnlyTaskNoteSources}
             queuedPrompt={queuedPrompt}
+            session={qaSession}
             sessionState={qaSessionState}
             onSessionStateChange={onQaSessionStateChange}
             onJumpNotes={onJumpNotes}
