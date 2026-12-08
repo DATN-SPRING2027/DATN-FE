@@ -20,15 +20,29 @@ import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
 import { Modal } from "@/components/ui/modal";
 import {
   AlertIcon,
+  ArrowUpRightIcon,
   ChatIcon,
   CheckCircleIcon,
   CheckLineIcon,
+  ChevronLeftIcon,
   CloseLineIcon,
   DocsIcon,
+  HandShakeIcon,
   InfoIcon,
   PaperPlaneIcon,
+  SparkleIcon,
   TrashBinIcon,
 } from "@/icons";
+import { Link } from "@/i18n/navigation";
+import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
+import {
+  buildAiChatHref,
+  buildDocumentHref,
+  buildHandoverHref,
+  buildWorkReportHref,
+  sanitizeReturnUrl,
+} from "@/lib/navigation/context-links";
+import { useHandoversQuery } from "@/lib/queries/handovers/useHandovers";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import {
   useProjectMembersQuery,
@@ -58,11 +72,13 @@ import WorkNoteComposer from "./WorkNoteComposer";
 import type { EditorSourceIdentity } from "@/lib/queries/work-notes/work-note-agent.api";
 import {
   computeFileSha256,
+  deriveKnowledgeAvailability,
   useDocumentKnowledgeChunksQuery,
   useDocumentKnowledgeStatusQuery,
   useDocumentQuery,
   useDocumentsQuery,
   useWorkNotesMutation,
+  useWorkReportsQuery,
   workNoteKeys,
   workNotesApi,
   type DocumentActivityAction,
@@ -632,17 +648,46 @@ const STATUS_DOT_CLASSES: Record<DocumentStatus, string> = {
   ARCHIVED: "bg-gray-400 dark:bg-gray-500",
 };
 
+function canDocumentControlKnowledge(
+  doc: ProjectDocumentSummary,
+  latestApprovedVersion = 0,
+): boolean {
+  if (typeof doc.permissions.canControlKnowledge === "boolean") {
+    return doc.permissions.canControlKnowledge;
+  }
+  const hasApproved =
+    doc.status === "APPROVED" ||
+    (typeof doc.approvedVersion === "number" && doc.approvedVersion >= 1) ||
+    latestApprovedVersion >= 1;
+  return (
+    hasApproved &&
+    Boolean(doc.permissions.canConfigure || doc.permissions.canReview)
+  );
+}
+
 export default function ProjectDocumentsWorkspace({
   projectId,
   initialDocumentId,
+  initialVersion,
+  returnUrl,
 }: {
   projectId: string;
   initialDocumentId?: string;
+  initialVersion?: number;
+  returnUrl?: string;
 }) {
   const t = useTranslations("workNotes.documents");
   const common = useTranslations("workNotes");
+  const commonT = useTranslations("common");
   const format = useFormatter();
   const queryClient = useQueryClient();
+  const safeReturnUrl = sanitizeReturnUrl(returnUrl, "");
+  const normalizedInitialVersion =
+    typeof initialVersion === "number" &&
+    Number.isInteger(initialVersion) &&
+    initialVersion >= 1
+      ? initialVersion
+      : null;
 
   const [filter, setFilter] = useState<DocumentStatus | "ALL">("ALL");
   const [page, setPage] = useState(1);
@@ -749,10 +794,14 @@ export default function ProjectDocumentsWorkspace({
     { page: 1, pageSize: 100 },
   );
   const [autoOpenedDocId, setAutoOpenedDocId] = useState<string | null>(null);
+  const rawInitialDocId = initialDocumentId?.trim() ?? "";
   const normalizedInitialDocId =
-    initialDocumentId && /^[a-f0-9]{24}$/i.test(initialDocumentId.trim())
-      ? initialDocumentId.trim()
+    rawInitialDocId && /^[a-f0-9]{24}$/i.test(rawInitialDocId)
+      ? rawInitialDocId
       : "";
+  const invalidInitialDocId = Boolean(
+    rawInitialDocId && !normalizedInitialDocId,
+  );
   const shouldAutoOpenInitialDoc =
     Boolean(normalizedInitialDocId) &&
     autoOpenedDocId !== normalizedInitialDocId;
@@ -770,10 +819,26 @@ export default function ProjectDocumentsWorkspace({
       setAutoOpenedDocId(normalizedInitialDocId);
       setSelected(candidate);
       setReplacementNote(candidate.description ?? "");
+      if (
+        normalizedInitialVersion !== null &&
+        normalizedInitialVersion !== candidate.version
+      ) {
+        setSelectedVersionNumber(normalizedInitialVersion);
+      }
     } else if (detail.isError) {
       setAutoOpenedDocId(normalizedInitialDocId);
     }
   }
+
+  const hasSelectedApprovedVersion = Boolean(
+    selected &&
+      (selected.status === "APPROVED" ||
+        (typeof selected.approvedVersion === "number" &&
+          selected.approvedVersion >= 1) ||
+        (typeof detail.data?.approvedVersion === "number" &&
+          detail.data.approvedVersion >= 1) ||
+        detail.data?.versions.some((v) => v.status === "APPROVED")),
+  );
 
   const knowledgeStatusQuery = useDocumentKnowledgeStatusQuery(
     projectId,
@@ -781,9 +846,11 @@ export default function ProjectDocumentsWorkspace({
     Boolean(
       selected &&
       !isReplacingVersion &&
-      (selected.status === "APPROVED" ||
+      (hasSelectedApprovedVersion ||
         selected.knowledgeSync ||
+        selected.activeApprovedKnowledgeSync ||
         detail.data?.knowledgeSync ||
+        detail.data?.activeApprovedKnowledgeSync ||
         syncedDocIds[documentId]),
     ),
   );
@@ -792,10 +859,23 @@ export default function ProjectDocumentsWorkspace({
     knowledgeStatusQuery.data ??
     detail.data?.knowledgeSync ??
     selected?.knowledgeSync;
+  const detailActiveApprovedSync =
+    knowledgeStatusQuery.data?.activeApprovedKnowledgeSync ??
+    detail.data?.activeApprovedKnowledgeSync ??
+    selected?.activeApprovedKnowledgeSync;
   const detailPipelineForChunks = useMemo(() => {
     const status = detail.data?.status ?? selected?.status;
-    return status ? resolvePipelineDisplay(status, detailLiveSync) : null;
-  }, [detail.data?.status, detailLiveSync, selected?.status]);
+    if (!status) return null;
+    if (status !== "APPROVED" && detailActiveApprovedSync) {
+      return resolvePipelineDisplay("APPROVED", detailActiveApprovedSync);
+    }
+    return resolvePipelineDisplay(status, detailLiveSync);
+  }, [
+    detail.data?.status,
+    detailActiveApprovedSync,
+    detailLiveSync,
+    selected?.status,
+  ]);
 
   const knowledgeChunksQuery = useDocumentKnowledgeChunksQuery(
     projectId,
@@ -962,6 +1042,30 @@ export default function ProjectDocumentsWorkspace({
   const detailAccessLost = isAccessOrResourceUnavailableError(detail.error);
   const visibleList = listAccessLost ? undefined : list.data;
   const current = detailAccessLost ? undefined : detail.data;
+  const unavailableInitialDoc = Boolean(
+    rawInitialDocId &&
+      !selected &&
+      (invalidInitialDocId ||
+        (autoOpenedDocId === normalizedInitialDocId &&
+          (detailAccessLost || detail.isError))),
+  );
+
+  const linkedReportsQuery = useWorkReportsQuery(projectId, {
+    documentId: current?.id ?? "",
+    enabled: Boolean(current?.id && !isReplacingVersion && !detailAccessLost),
+  });
+  const linkedHandoversQuery = useHandoversQuery(
+    projectId,
+    {
+      sourceKind: "PROJECT_DOCUMENT",
+      sourceId: current?.id ?? "",
+    },
+    {
+      enabled: Boolean(current?.id && !isReplacingVersion && !detailAccessLost),
+    },
+  );
+  const linkedReports = linkedReportsQuery.data?.data ?? [];
+  const linkedHandovers = linkedHandoversQuery.data?.data ?? [];
 
   const reviewableDocuments = useMemo(
     () => (visibleList?.data ?? []).filter((doc) => doc.permissions.canReview),
@@ -2092,7 +2196,7 @@ export default function ProjectDocumentsWorkspace({
   function trapDialogFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab") return;
     const nodes = dialogRef.current?.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), input:not([disabled]):not(.sr-only), select:not([disabled]), textarea:not([disabled])",
+      "button:not([disabled]), a[href], input:not([disabled]):not(.sr-only), select:not([disabled]), textarea:not([disabled])",
     );
     if (!nodes?.length) return;
     const first = nodes[0];
@@ -2163,6 +2267,32 @@ export default function ProjectDocumentsWorkspace({
             : null
         }
       />
+
+      {safeReturnUrl && (
+        <div className="mb-3">
+          <Link
+            href={safeReturnUrl}
+            data-testid="documents-back-context-link"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+          >
+            <ChevronLeftIcon
+              className="h-3.5 w-3.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{commonT("backToContext")}</span>
+          </Link>
+        </div>
+      )}
+
+      {unavailableInitialDoc && (
+        <div
+          role="status"
+          data-testid="document-unavailable-banner"
+          className="mb-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200"
+        >
+          {t("documentUnavailable")}
+        </div>
+      )}
 
       <input
         ref={batchFileInputRef}
@@ -2431,10 +2561,18 @@ export default function ProjectDocumentsWorkspace({
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-gray-900">
                   {visibleList.data.map((document) => {
-                    const pipeline = resolvePipelineDisplay(
-                      document.status,
-                      document.knowledgeSync,
-                    );
+                    const hasApprovedLiveSync =
+                      document.status !== "APPROVED" &&
+                      Boolean(document.activeApprovedKnowledgeSync);
+                    const pipeline = hasApprovedLiveSync
+                      ? resolvePipelineDisplay(
+                          "APPROVED",
+                          document.activeApprovedKnowledgeSync,
+                        )
+                      : resolvePipelineDisplay(
+                          document.status,
+                          document.knowledgeSync,
+                        );
                     const isRowBusy = busyRowId === document.id;
                     const isOwner = Boolean(
                       cachedCurrentUser?.id &&
@@ -2442,8 +2580,20 @@ export default function ProjectDocumentsWorkspace({
                         document.createdBy.toLowerCase(),
                     );
                     const canControlPipeline =
-                      document.status === "APPROVED" &&
-                      (isProjectLeader || isOwner);
+                      canDocumentControlKnowledge(document);
+                    const rowAvailability = deriveKnowledgeAvailability({
+                      reviewVerdict: document.status,
+                      knowledgeAvailability: document.knowledgeAvailability,
+                      knowledgeSync: document.knowledgeSync,
+                      activeApprovedKnowledgeSync:
+                        document.activeApprovedKnowledgeSync,
+                      currentVersion: document.version,
+                      approvedVersion: document.approvedVersion,
+                      canControlKnowledge: canControlPipeline,
+                    });
+                    const isRowRevoked =
+                      pipeline.phase === "revoked" ||
+                      rowAvailability.indexState === "REVOKED";
                     const rowCanDelete = Boolean(
                       document.permissions.canDelete ||
                       isProjectLeader ||
@@ -2458,9 +2608,10 @@ export default function ProjectDocumentsWorkspace({
                       document.status === "APPROVED",
                     );
                     const rowCanRevoke = Boolean(
-                      isProjectLeader &&
-                      document.status === "APPROVED" &&
-                      (pipeline.phase === "ready" ||
+                      canControlPipeline &&
+                      !isRowRevoked &&
+                      (rowAvailability.canRevoke ||
+                        pipeline.phase === "ready" ||
                         pipeline.phase === "paused" ||
                         pipeline.phase === "processing"),
                     );
@@ -2696,16 +2847,33 @@ export default function ProjectDocumentsWorkspace({
                                 </p>
                               )}
 
-                            {(pipeline.phase === "failed" ||
-                              pipeline.phase === "unavailable") &&
-                              pipeline.errorMessage && (
-                                <p
-                                  className="mt-1 line-clamp-1 text-[11px] text-rose-600 dark:text-rose-400"
-                                  title={pipeline.errorMessage}
-                                >
-                                  {pipeline.errorMessage}
-                                </p>
-                              )}
+                            {((pipeline.phase === "unavailable" &&
+                              pipeline.errorMessage) ||
+                              (pipeline.phase === "failed" &&
+                                !document.knowledgeAvailability
+                                  ?.sanitizedErrorCode &&
+                                !document.knowledgeSync?.knowledgeAvailability
+                                  ?.sanitizedErrorCode &&
+                                !document.knowledgeSync?.lastError &&
+                                pipeline.errorMessage)) && (
+                              <p
+                                className="mt-1 line-clamp-1 text-[11px] text-rose-600 dark:text-rose-400"
+                                title={pipeline.errorMessage}
+                              >
+                                {pipeline.errorMessage}
+                              </p>
+                            )}
+
+                            <div className="mt-1.5">
+                              <KnowledgeAvailabilityBadge
+                                availability={{
+                                  ...rowAvailability,
+                                  canRetry: false,
+                                }}
+                                variant="compact"
+                                showReviewPill={false}
+                              />
+                            </div>
                           </div>
                         </td>
 
@@ -2808,10 +2976,9 @@ export default function ProjectDocumentsWorkspace({
                               )}
 
                             {canControlPipeline &&
+                              !isRowRevoked &&
                               (pipeline.phase === "failed" ||
-                                (isProjectLeader &&
-                                  (pipeline.phase === "not_started" ||
-                                    pipeline.phase === "revoked"))) && (
+                                pipeline.phase === "not_started") && (
                                 <button
                                   type="button"
                                   disabled={isRowBusy}
@@ -3967,7 +4134,10 @@ export default function ProjectDocumentsWorkspace({
                     </section>
 
                     {/* 2. Explicit Processing Pipeline & % Card (Visible to BOTH Member & Leader) */}
-                    {!isViewingHistoricalVersion && (
+                    {(!isViewingHistoricalVersion ||
+                      (viewedVersion !== null &&
+                        latestApprovedVersion > 0 &&
+                        viewedVersion.version === latestApprovedVersion)) && (
                       <section
                         aria-labelledby="detail-pipeline-heading"
                         className="space-y-3 rounded-xl border border-gray-200/90 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900/70"
@@ -3975,21 +4145,55 @@ export default function ProjectDocumentsWorkspace({
                         {(() => {
                           const liveSync =
                             knowledgeStatusQuery.data ?? current.knowledgeSync;
-                          const pipeline = resolvePipelineDisplay(
-                            current.status,
-                            liveSync,
-                          );
+                          const activeApprovedSync =
+                            knowledgeStatusQuery.data
+                              ?.activeApprovedKnowledgeSync ??
+                            current.activeApprovedKnowledgeSync;
+                          const effectiveApprovedVersion =
+                            knowledgeStatusQuery.data?.approvedVersion ??
+                            current.approvedVersion ??
+                            (latestApprovedVersion > 0
+                              ? latestApprovedVersion
+                              : null);
+                          const hasApprovedWhileDraft =
+                            current.status !== "APPROVED" &&
+                            Boolean(activeApprovedSync);
+                          const pipeline = hasApprovedWhileDraft
+                            ? resolvePipelineDisplay(
+                                "APPROVED",
+                                activeApprovedSync,
+                              )
+                            : resolvePipelineDisplay(current.status, liveSync);
                           const isBusy =
                             syncKnowledge.isPending ||
                             controlKnowledge.isPending;
-                          const isOwner = Boolean(
-                            cachedCurrentUser?.id &&
-                            cachedCurrentUser.id.toLowerCase() ===
-                              current.createdBy.toLowerCase(),
+                          const canControl = canDocumentControlKnowledge(
+                            current,
+                            latestApprovedVersion,
                           );
-                          const canControl =
-                            current.status === "APPROVED" &&
-                            (isProjectLeader || isOwner);
+                          const detailAvailability =
+                            deriveKnowledgeAvailability({
+                              reviewVerdict: current.status,
+                              knowledgeAvailability:
+                                liveSync?.knowledgeAvailability ??
+                                current.knowledgeAvailability,
+                              knowledgeSync: liveSync,
+                              activeApprovedKnowledgeSync: activeApprovedSync,
+                              currentVersion: current.version,
+                              approvedVersion: effectiveApprovedVersion,
+                              canControlKnowledge: canControl,
+                            });
+                          const isDetailRevoked =
+                            pipeline.phase === "revoked" ||
+                            detailAvailability.indexState === "REVOKED";
+                          const detailCanRetry = Boolean(
+                            canControl &&
+                              !isDetailRevoked &&
+                              current.status === "APPROVED" &&
+                              (detailAvailability.canRetry ||
+                                pipeline.phase === "failed" ||
+                                pipeline.phase === "not_started"),
+                          );
 
                           const steps = [
                             { idx: 1, label: t("pipelineStepQueued") },
@@ -4076,10 +4280,10 @@ export default function ProjectDocumentsWorkspace({
 
                                   {canControl && (
                                     <div className="flex items-center gap-1">
-                                      {(pipeline.phase === "failed" ||
-                                        (isProjectLeader &&
-                                          (pipeline.phase === "not_started" ||
-                                            pipeline.phase === "revoked"))) && (
+                                      {!isDetailRevoked &&
+                                        current.status === "APPROVED" &&
+                                        (pipeline.phase === "failed" ||
+                                          pipeline.phase === "not_started") && (
                                         <button
                                           type="button"
                                           disabled={isBusy}
@@ -4172,7 +4376,9 @@ export default function ProjectDocumentsWorkspace({
                                         </button>
                                       )}
 
-                                      {isProjectLeader &&
+                                      {canControl &&
+                                        !isDetailRevoked &&
+                                        current.status === "APPROVED" &&
                                         pipeline.phase === "ready" && (
                                           <button
                                             type="button"
@@ -4194,7 +4400,8 @@ export default function ProjectDocumentsWorkspace({
                                           </button>
                                         )}
 
-                                      {isProjectLeader &&
+                                      {canControl &&
+                                        !isDetailRevoked &&
                                         (pipeline.phase === "ready" ||
                                           pipeline.phase === "paused") && (
                                           <button
@@ -4290,21 +4497,65 @@ export default function ProjectDocumentsWorkspace({
                                 })}
                               </div>
 
-                              {(pipeline.phase === "failed" ||
+                              <KnowledgeAvailabilityBadge
+                                availability={{
+                                  ...detailAvailability,
+                                  canRetry: detailCanRetry,
+                                }}
+                                variant="detailed"
+                                onRetry={
+                                  detailCanRetry
+                                    ? () => {
+                                        if (
+                                          pipeline.phase === "failed" &&
+                                          liveSync?.sagDocumentId
+                                        ) {
+                                          void handleDetailPipelineControl(
+                                            "REPROCESS",
+                                          );
+                                        } else {
+                                          void handleDetailPipelineControl(
+                                            "SYNC",
+                                          );
+                                        }
+                                      }
+                                    : undefined
+                                }
+                                isRetrying={isBusy}
+                              />
+
+                              {detailAvailability.activeIndexedVersion !==
+                                null &&
+                                current.version >
+                                  detailAvailability.activeIndexedVersion && (
+                                  <p
+                                    role="status"
+                                    data-testid="document-version-split-notice"
+                                    className="rounded-lg border border-brand-200/80 bg-brand-50/60 px-3 py-2 text-xs text-brand-800 tabular-nums dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200"
+                                  >
+                                    {t("versionSplitLiveNotice", {
+                                      activeVersion:
+                                        detailAvailability.activeIndexedVersion,
+                                      currentVersion: current.version,
+                                      status: t(`status.${current.status}`),
+                                    })}
+                                  </p>
+                                )}
+
+                              {(Boolean(pipelineControlError) ||
                                 pipeline.phase === "unavailable" ||
-                                Boolean(pipelineControlError)) && (
+                                (pipeline.phase === "failed" &&
+                                  !detailAvailability.sanitizedErrorCode)) && (
                                 <p className="rounded-lg border border-rose-200/80 bg-rose-50/60 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                                   {pipelineControlError ||
-                                    pipeline.errorMessage ||
-                                    t(
-                                      pipeline.phase === "unavailable"
-                                        ? pipeline.stageKey
-                                        : "pipelineFailedHint",
-                                    )}
+                                    (pipeline.phase === "unavailable"
+                                      ? pipeline.errorMessage ||
+                                        t(pipeline.stageKey)
+                                      : t("pipelineFailedHint"))}
                                 </p>
                               )}
 
-                              {confirmingRevokeSag && isProjectLeader && (
+                              {confirmingRevokeSag && canControl && (
                                 <div className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-800/80">
                                   <span className="font-medium text-gray-700 dark:text-gray-200">
                                     {t("aiRevokeConfirmPrompt")}
@@ -4681,8 +4932,114 @@ export default function ProjectDocumentsWorkspace({
                       )}
                   </div>
 
-                  {/* Right Column (~40%): Version History & Review Timeline */}
+                  {/* Right Column (~40%): Related Context, Version History & Review Timeline */}
                   <aside className="space-y-4 lg:col-span-5">
+                    {(() => {
+                      const currentDocReturnUrl = buildDocumentHref({
+                        projectId,
+                        documentId: current.id,
+                        version: viewedVersion?.version,
+                      });
+                      const askAiHref = buildAiChatHref({
+                        projectId,
+                        prompt: t("askAiChatPrompt", { title: current.title }),
+                        returnUrl: currentDocReturnUrl,
+                      });
+                      return (
+                        <section
+                          aria-labelledby="detail-related-context-heading"
+                          data-testid="document-related-context"
+                          className="space-y-3 rounded-xl border border-gray-200/90 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/60"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3
+                              id="detail-related-context-heading"
+                              className="text-xs font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400"
+                            >
+                              {t("relatedContextHeading")}
+                            </h3>
+                            <Link
+                              href={askAiHref}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/70 px-2.5 py-1 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                            >
+                              <SparkleIcon
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>{t("askAiChat")}</span>
+                            </Link>
+                          </div>
+
+                          {linkedReports.length > 0 && (
+                            <div className="space-y-1.5">
+                              <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                                {t("linkedReportsLabel")}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {linkedReports.map((rep) => (
+                                  <Link
+                                    key={rep.id}
+                                    href={buildWorkReportHref({
+                                      projectId,
+                                      reportId: rep.id,
+                                      returnUrl: currentDocReturnUrl,
+                                    })}
+                                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+                                  >
+                                    <DocsIcon
+                                      className="h-3 w-3 shrink-0 text-gray-400"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="truncate">
+                                      {rep.title?.trim() || rep.memberName}
+                                    </span>
+                                    <ArrowUpRightIcon
+                                      className="h-3 w-3 shrink-0 opacity-60"
+                                      aria-hidden="true"
+                                    />
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {linkedHandovers.length > 0 && (
+                            <div className="space-y-1.5">
+                              <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                                {t("linkedHandoversLabel")}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {linkedHandovers.map((handover) => (
+                                  <Link
+                                    key={handover.id}
+                                    href={buildHandoverHref({
+                                      projectId,
+                                      handoverId: handover.id,
+                                      section: "sources",
+                                      returnUrl: currentDocReturnUrl,
+                                    })}
+                                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+                                  >
+                                    <HandShakeIcon
+                                      className="h-3 w-3 shrink-0 text-gray-400"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="truncate">
+                                      {handover.title}
+                                    </span>
+                                    <ArrowUpRightIcon
+                                      className="h-3 w-3 shrink-0 opacity-60"
+                                      aria-hidden="true"
+                                    />
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })()}
+
                     <section
                       aria-labelledby="detail-version-history-heading"
                       className="rounded-xl border border-gray-200/90 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/60"

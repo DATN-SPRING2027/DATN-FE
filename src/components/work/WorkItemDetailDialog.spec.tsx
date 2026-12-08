@@ -3,6 +3,22 @@ import { describe, expect, it, vi } from "vitest";
 import WorkItemDetailDialog from "./WorkItemDetailDialog";
 import type { WorkItem } from "./work-types";
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock("next-intl", () => ({
   useLocale: () => "de-DE",
   useTranslations: () => (key: string) => key,

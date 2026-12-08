@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/loading/AsyncStatus";
 import {
   AlertIcon,
+  ArrowUpRightIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   CloseIcon,
@@ -21,12 +22,20 @@ import {
   PlusIcon,
   TrashBinIcon,
 } from "@/icons";
+import { Link } from "@/i18n/navigation";
+import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import {
+  buildTaskHref,
+  buildWorkNotesHref,
+} from "@/lib/navigation/context-links";
+import {
+  deriveKnowledgeAvailability,
   useTaskNotesQuery,
   useWorkNotesMutation,
   workNoteKeys,
   workNotesApi,
+  type TaskNote,
   type TaskNoteInput,
 } from "@/lib/queries/work-notes/useWorkNotes";
 import WorkNoteAiChatSources from "./WorkNoteAiChatSources";
@@ -163,6 +172,21 @@ function TaskNotesContent({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [removingNoteId, setRemovingNoteId] = useState<string | null>(null);
   const [approvingNoteId, setApprovingNoteId] = useState<string | null>(null);
+  const [retryingNoteId, setRetryingNoteId] = useState<string | null>(null);
+  const [retryErrorByNoteId, setRetryErrorByNoteId] = useState<
+    Record<string, string>
+  >({});
+
+  const currentTaskReturnUrl = buildTaskHref({
+    projectId,
+    taskKey,
+    taskId,
+  });
+  const allTaskNotesHref = buildWorkNotesHref({
+    projectId,
+    taskId,
+    returnUrl: currentTaskReturnUrl,
+  });
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
@@ -199,6 +223,40 @@ function TaskNotesContent({
       // Handled via query refetch/state
     } finally {
       setApprovingNoteId(null);
+    }
+  }
+
+  async function handleRetryNoteIndex(targetNote: TaskNote) {
+    setRetryingNoteId(targetNote.id);
+    setRetryErrorByNoteId((prev) => {
+      if (!(targetNote.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[targetNote.id];
+      return next;
+    });
+    try {
+      if (targetNote.knowledgeSync?.sagDocumentId) {
+        await workNotesApi.controlTaskNoteKnowledge(
+          projectId,
+          targetNote.id,
+          "REPROCESS",
+        );
+      } else {
+        await workNotesApi.syncTaskNoteToSag(projectId, targetNote.id);
+      }
+      await Promise.all(
+        noteInvalidationKeys.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+    } catch (error) {
+      setRetryErrorByNoteId((prev) => ({
+        ...prev,
+        [targetNote.id]:
+          error instanceof Error ? error.message : t("retryIndexError"),
+      }));
+    } finally {
+      setRetryingNoteId(null);
     }
   }
 
@@ -418,15 +476,25 @@ function TaskNotesContent({
           </p>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant={isNewNoteActive ? "outline" : "primary"}
-          startIcon={<PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={handleOpenNewNote}
-        >
-          {t("newNote")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={allTaskNotesHref}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+          >
+            <span>{t("viewAllTaskNotes")}</span>
+            <ArrowUpRightIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </Link>
+
+          <Button
+            type="button"
+            size="sm"
+            variant={isNewNoteActive ? "outline" : "primary"}
+            startIcon={<PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={handleOpenNewNote}
+          >
+            {t("newNote")}
+          </Button>
+        </div>
       </div>
 
       {visibleNotes !== undefined &&
@@ -914,33 +982,101 @@ function TaskNotesContent({
                       </div>
                     )}
 
-                  {(note.reviewStatus ?? "PENDING_REVIEW") === "APPROVED" && (
-                    <div className="mt-2.5">
-                      <CompactPipelineProgressCell
-                        status="APPROVED"
-                        knowledgeSync={note.knowledgeSync}
-                      />
-                    </div>
-                  )}
+                  {(() => {
+                    const effectiveReviewStatus =
+                      note.reviewStatus ?? "PENDING_REVIEW";
+                    const canControlNote = Boolean(
+                      note.permissions.canControlKnowledge ??
+                        (note.permissions.canConfigure ||
+                          note.permissions.canReview),
+                    );
+                    const noteAvailability = deriveKnowledgeAvailability({
+                      reviewVerdict: effectiveReviewStatus,
+                      knowledgeAvailability: note.knowledgeAvailability,
+                      knowledgeSync: note.knowledgeSync,
+                      currentVersion: note.currentVersionNumber ?? 1,
+                      canControlKnowledge: canControlNote,
+                    });
+                    const showRetry =
+                      noteAvailability.canRetry &&
+                      noteAvailability.indexState !== "REVOKED" &&
+                      effectiveReviewStatus === "APPROVED";
+                    const retryError = retryErrorByNoteId[note.id];
 
-                  {/* View details / Hide details toggle + Quick Approve */}
+                    return (
+                      <div className="mt-2.5 space-y-1.5">
+                        <KnowledgeAvailabilityBadge
+                          availability={{
+                            ...noteAvailability,
+                            canRetry: showRetry,
+                          }}
+                          variant={
+                            noteAvailability.sanitizedErrorCode
+                              ? "detailed"
+                              : "compact"
+                          }
+                          showReviewPill={false}
+                          onRetry={
+                            showRetry
+                              ? () => void handleRetryNoteIndex(note)
+                              : undefined
+                          }
+                          isRetrying={retryingNoteId === note.id}
+                        />
+                        {effectiveReviewStatus === "APPROVED" &&
+                          noteAvailability.indexState === "INDEXING" && (
+                            <CompactPipelineProgressCell
+                              status="APPROVED"
+                              knowledgeSync={note.knowledgeSync}
+                            />
+                          )}
+                        {retryError && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-error-600 dark:text-error-400"
+                          >
+                            {retryError}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* View details / Hide details toggle + Open in Task Notes + Quick Approve */}
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() => toggleNoteDetails(note.id)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
-                    >
-                      <span>
-                        {isExpanded ? t("hideDetails") : t("viewDetails")}
-                      </span>
-                      <ChevronDownIcon
-                        className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                          isExpanded ? "rotate-180" : ""
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleNoteDetails(note.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+                      >
+                        <span>
+                          {isExpanded ? t("hideDetails") : t("viewDetails")}
+                        </span>
+                        <ChevronDownIcon
+                          className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      <Link
+                        href={buildWorkNotesHref({
+                          projectId,
+                          noteId: note.id,
+                          returnUrl: currentTaskReturnUrl,
+                        })}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:text-brand-300"
+                      >
+                        <span>{t("openInTaskNotes")}</span>
+                        <ArrowUpRightIcon
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </div>
 
                     {note.permissions.canReview &&
                       (note.reviewStatus ?? "PENDING_REVIEW") ===

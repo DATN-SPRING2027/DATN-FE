@@ -14,6 +14,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
+import {
+  buildTaskHref,
+  buildWorkReportHref,
+} from "@/lib/navigation/context-links";
 import { cn } from "@/utils";
 import {
   useRunWorkReportVerificationMutation,
@@ -28,6 +33,7 @@ export interface WorkReportDriftPanelProps {
   reportId: string;
   reportStatus: string;
   summary?: WorkReportVerificationSummary;
+  returnUrl?: string;
 }
 
 function verdictPillClass(verdict: DriftClaimItem["verdict"] | "HIDDEN_BLOCKER") {
@@ -48,10 +54,13 @@ export default function WorkReportDriftPanel({
   reportId,
   reportStatus,
   summary,
+  returnUrl,
 }: Readonly<WorkReportDriftPanelProps>) {
   const t = useTranslations("workNotes.reports.ai");
   const locale = useLocale();
   const language: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
+  const resolvedReturnUrl =
+    returnUrl ?? buildWorkReportHref({ projectId, reportId });
   const [userRequestedLoad, setUserRequestedLoad] = useState(false);
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
 
@@ -369,9 +378,17 @@ export default function WorkReportDriftPanel({
                       >
                         {t("claimVerdict.HIDDEN_BLOCKER")}
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-gray-900 dark:text-white">
+                      <Link
+                        href={buildTaskHref({
+                          projectId,
+                          taskKey: hb.taskKey,
+                          taskId: hb.taskId,
+                          returnUrl: resolvedReturnUrl,
+                        })}
+                        className="font-mono text-[11px] font-semibold text-brand-700 underline decoration-brand-400/60 underline-offset-2 transition-colors hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-brand-300 dark:hover:text-brand-200"
+                      >
                         [{hb.taskKey}]
-                      </span>
+                      </Link>
                       <span className="font-medium text-gray-800 dark:text-gray-200">
                         {hb.title}
                       </span>
@@ -409,10 +426,19 @@ export default function WorkReportDriftPanel({
                       >
                         {t(`claimVerdict.${claim.verdict}`)}
                       </span>
-                      {claim.matchedTaskKey && (
-                        <span className="rounded border border-gray-200 bg-white px-1.5 py-0.2 font-mono text-[10.5px] font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
-                          [{claim.matchedTaskKey}] {claim.matchedTaskStatus}
-                        </span>
+                      {(claim.matchedTaskKey || claim.matchedTaskId) && (
+                        <Link
+                          href={buildTaskHref({
+                            projectId,
+                            taskKey: claim.matchedTaskKey,
+                            taskId: claim.matchedTaskId,
+                            returnUrl: resolvedReturnUrl,
+                          })}
+                          className="rounded border border-brand-200/80 bg-white px-1.5 py-0.2 font-mono text-[10.5px] font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-brand-500/35 dark:bg-gray-900 dark:text-brand-300 dark:hover:bg-brand-500/15"
+                        >
+                          [{claim.matchedTaskKey ?? claim.matchedTaskId}]{" "}
+                          {claim.matchedTaskStatus}
+                        </Link>
                       )}
                       {typeof claim.similarityScore === "number" && (
                         <span className="ms-auto font-mono text-[10px] tabular-nums text-gray-400">
@@ -452,10 +478,18 @@ export default function WorkReportDriftPanel({
                         {claim.explanation}
                       </p>
                     </div>
-                    {claim.matchedTaskKey && (
-                      <span className="shrink-0 rounded border border-emerald-200 bg-emerald-50/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                        [{claim.matchedTaskKey}]
-                      </span>
+                    {(claim.matchedTaskKey || claim.matchedTaskId) && (
+                      <Link
+                        href={buildTaskHref({
+                          projectId,
+                          taskKey: claim.matchedTaskKey,
+                          taskId: claim.matchedTaskId,
+                          returnUrl: resolvedReturnUrl,
+                        })}
+                        className="shrink-0 rounded border border-emerald-200 bg-emerald-50/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100/80 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                      >
+                        [{claim.matchedTaskKey ?? claim.matchedTaskId}]
+                      </Link>
                     )}
                   </div>
                 ))}

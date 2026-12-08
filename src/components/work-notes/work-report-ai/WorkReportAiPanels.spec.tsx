@@ -9,6 +9,22 @@ import WorkReportDriftBadge from "./WorkReportDriftBadge";
 import WorkReportDriftPanel from "./WorkReportDriftPanel";
 import WorkReportPeriodPulseDrawer from "./WorkReportPeriodPulseDrawer";
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
   apiClient: vi.fn(),
@@ -658,5 +674,184 @@ describe("Work Report AI UI components", () => {
     expect(
       screen.getByLabelText("Task evidence unavailable for verification"),
     ).toBeVisible();
+  });
+
+  it("renders clickable task and report links with returnUrl in WorkReportDriftPanel and WorkReportPeriodPulseDrawer", async () => {
+    const returnUrl = `/projects/${projectId}/work-reports?reportId=${reportId}`;
+    const expectedEncodedReturn = encodeURIComponent(returnUrl);
+
+    api.mockImplementation(async (path) => {
+      if (path.endsWith("/ai/verification")) {
+        return {
+          verification: {
+            reportId,
+            reportVersion: 2,
+            status: "COMPLETED",
+            overallVerdict: "NEEDS_ATTENTION",
+            counts: {
+              verified: 1,
+              statusConflict: 1,
+              hiddenBlocker: 1,
+              lowEvidence: 0,
+            },
+            hiddenBlockers: [
+              {
+                taskId: "task-hb-1",
+                taskKey: "CNT-301",
+                title: "Database pool exhaustion",
+                status: "BLOCKED",
+                reason: "Pool limit hit",
+                staleDays: 4,
+              },
+            ],
+            claims: [
+              {
+                id: "claim-1",
+                claimText: "Wrapped up webhook retry worker",
+                verdict: "STATUS_CONFLICT",
+                similarityScore: 0.88,
+                explanation: "Task is still IN_PROGRESS",
+                matchedTaskId: "task-fc-1",
+                matchedTaskKey: "CNT-302",
+                matchedTaskStatus: "IN_PROGRESS",
+              },
+              {
+                id: "claim-2",
+                claimText: "Shipped JWT key rotation",
+                verdict: "VERIFIED",
+                similarityScore: 0.96,
+                explanation: "Task marked DONE",
+                matchedTaskId: "task-vc-1",
+                matchedTaskKey: "CNT-303",
+                matchedTaskStatus: "DONE",
+              },
+            ],
+            verifiedAt: "2026-12-07T12:00:00.000Z",
+          },
+        } as never;
+      }
+      if (path.includes("/ai/period-pulse")) {
+        return {
+          projectId,
+          periodStart: "2026-12-01T00:00:00.000Z",
+          periodEnd: "2026-12-07T23:59:59.000Z",
+          mode: "SYMBOLIC_FALLBACK",
+          embeddingBackend: "LOCAL_HASHED_NGRAM",
+          coverage: {
+            totalReports: 2,
+            submittedCount: 2,
+            approvedCount: 1,
+            pendingReviewCount: 1,
+            overdueOrDraftCount: 0,
+            verifiedReportsCount: 2,
+          },
+          blockerClusters: [
+            {
+              id: "cluster-1",
+              clusterTitle: "Staging OAuth callback failures",
+              severity: "HIGH",
+              memberCount: 2,
+              memberIds: ["m1", "m2"],
+              memberNames: ["Minh", "Lan"],
+              affectedMembers: [
+                { memberId: "m1", memberName: "Minh" },
+                { memberId: "m2", memberName: "Lan" },
+              ],
+              relatedTasks: [
+                {
+                  taskId: "task-cl-1",
+                  taskKey: "CNT-401",
+                  title: "Fix OAuth callback redirect",
+                  status: "BLOCKED",
+                },
+              ],
+            },
+          ],
+          driftHighlights: [
+            {
+              reportId: "rep-drift-9",
+              memberId: "m1",
+              memberName: "Minh",
+              statusConflictCount: 1,
+              hiddenBlockerCount: 1,
+              lowEvidenceCount: 0,
+            },
+          ],
+          summaryMarkdown: "### Team Pulse",
+          leaderDraftSeed: {
+            title: "Leader Summary",
+            contentMarkdown: "## Summary",
+          },
+          generatedAt: "2026-12-07T12:00:00.000Z",
+        } as never;
+      }
+      return { verification: null } as never;
+    });
+
+    const { unmount } = renderWithProviders(
+      <WorkReportDriftPanel
+        projectId={projectId}
+        reportId={reportId}
+        reportStatus="PENDING_REVIEW"
+        returnUrl={returnUrl}
+        summary={{
+          reportVersion: 2,
+          status: "COMPLETED",
+          overallVerdict: "NEEDS_ATTENTION",
+          counts: {
+            verified: 1,
+            statusConflict: 1,
+            hiddenBlocker: 1,
+            lowEvidence: 0,
+          },
+          verifiedTaskIds: ["task-vc-1"],
+        }}
+      />,
+    );
+
+    const hiddenBlockerLink = await screen.findByRole("link", {
+      name: /CNT-301/i,
+    });
+    expect(hiddenBlockerLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/work/CNT-301?returnUrl=${expectedEncodedReturn}`,
+    );
+
+    const conflictTaskLink = screen.getByRole("link", { name: /CNT-302/i });
+    expect(conflictTaskLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/work/CNT-302?returnUrl=${expectedEncodedReturn}`,
+    );
+
+    const verifiedTaskLink = screen.getByRole("link", { name: /CNT-303/i });
+    expect(verifiedTaskLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/work/CNT-303?returnUrl=${expectedEncodedReturn}`,
+    );
+
+    unmount();
+
+    // Verify PeriodPulseDrawer task & report links
+    renderWithProviders(
+      <WorkReportPeriodPulseDrawer
+        projectId={projectId}
+        periodStart="2026-12-01T00:00:00.000Z"
+        isOpen={true}
+        returnUrl={returnUrl}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const pulseTaskLink = await screen.findByRole("link", { name: /CNT-401/i });
+    expect(pulseTaskLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/work/CNT-401?returnUrl=${expectedEncodedReturn}`,
+    );
+
+    const driftReportLink = screen.getByRole("link", { name: /Minh/i });
+    expect(driftReportLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/work-reports?reportId=rep-drift-9&returnUrl=${expectedEncodedReturn}`,
+    );
   });
 });

@@ -19,6 +19,22 @@ import ProjectDocumentsWorkspace, {
   resolvePipelineDisplay,
 } from "./ProjectDocumentsWorkspace";
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
   apiClient: vi.fn(),
@@ -1583,4 +1599,322 @@ it("maps RECEIVE+loading to Receiving file, settles DATA_READY at 100%, keeps Me
       "951a2b3c4d5e6f7a8b9c0d92",
     ]),
   );
+});
+
+it("shows G04 dual badge with v1 Indexed vs v2 Draft split, enforces permissions.canControlKnowledge, and renders G07 back/AI/related links", async () => {
+  const docSplit: ProjectDocument = {
+    ...document,
+    id: "751a2b3c4d5e6f7a8b9c0d55",
+    title: "Payment Outbox Architecture",
+    version: 2,
+    approvedVersion: 1,
+    status: "DRAFT",
+    knowledgeSync: {
+      documentId: "751a2b3c4d5e6f7a8b9c0d55",
+      version: 2,
+      status: "NOT_SYNCED",
+    },
+    activeApprovedKnowledgeSync: {
+      documentId: "751a2b3c4d5e6f7a8b9c0d55",
+      version: 1,
+      status: "COMPLETED",
+      knowledgeReady: true,
+      searchReady: true,
+      progress: 100,
+      sagDocumentId: "sag-doc-v1",
+      syncedAt: "2026-10-25T10:00:00.000Z",
+    },
+    knowledgeAvailability: {
+      reviewVerdict: "DRAFT",
+      indexState: "INDEXED",
+      currentVersion: 2,
+      approvedVersion: 1,
+      activeIndexedVersion: 1,
+      pendingVersion: 2,
+      progress: 100,
+      lastAttemptAt: "2026-10-25T10:00:00.000Z",
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: "PUBLISHED",
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: false,
+    },
+    permissions: {
+      canCreate: true,
+      canEdit: true,
+      canSubmit: true,
+      canReview: false,
+      canConfigure: false,
+      // Explicitly false even though user is creator/owner (regular MEMBER)
+      canControlKnowledge: false,
+    },
+    versions: [
+      {
+        version: 1,
+        status: "APPROVED",
+        createdAt: "2026-10-24T09:00:00.000Z",
+        editedBy: "851a2b3c4d5e6f7a8b9c0d21",
+        file: {
+          name: "payment-outbox-v1.pdf",
+          contentType: "application/pdf",
+          size: 10240,
+        },
+      },
+      {
+        version: 2,
+        status: "DRAFT",
+        createdAt: "2026-10-25T12:00:00.000Z",
+        editedBy: "851a2b3c4d5e6f7a8b9c0d21",
+        file: {
+          name: "payment-outbox-v2.pdf",
+          contentType: "application/pdf",
+          size: 12048,
+        },
+      },
+    ],
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path === `/capture/projects/${projectId}/documents?page=1&pageSize=50`) {
+      return {
+        data: [docSplit],
+        pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/documents/${docSplit.id}`) {
+      return docSplit as never;
+    }
+    if (path.includes(`/documents/${docSplit.id}/knowledge-status`)) {
+      return {
+        documentId: docSplit.id,
+        projectId,
+        version: 1,
+        approvedVersion: 1,
+        knowledgeSync: docSplit.activeApprovedKnowledgeSync,
+        activeApprovedKnowledgeSync: docSplit.activeApprovedKnowledgeSync,
+        knowledgeAvailability: docSplit.knowledgeAvailability,
+        permissions: { canControlKnowledge: false },
+      } as never;
+    }
+    if (path.includes(`/documents/${docSplit.id}/knowledge-chunks`)) {
+      return {
+        documentId: docSplit.id,
+        projectId,
+        sagDocumentId: "sag-doc-v1",
+        totalChunks: 0,
+        chunks: [],
+      } as never;
+    }
+    if (path.includes(`/work-reports?`) && path.includes(`documentId=${docSplit.id}`)) {
+      return {
+        data: [
+          {
+            id: "rep-linked-1",
+            projectId,
+            memberId: "u-1",
+            memberName: "Alex",
+            frequency: "WEEKLY",
+            periodStart: "2026-10-20T00:00:00.000Z",
+            periodEnd: "2026-10-26T00:00:00.000Z",
+            dueAt: "2026-10-26T23:59:59.000Z",
+            status: "APPROVED",
+            title: "Sprint 11 Outbox Summary",
+            content: "Details",
+            createdAt: "2026-10-26T00:00:00.000Z",
+            updatedAt: "2026-10-26T00:00:00.000Z",
+            reviewHistory: [],
+            permissions: {
+              canCreate: false,
+              canEdit: false,
+              canSubmit: false,
+              canReview: false,
+              canConfigure: false,
+            },
+          },
+        ],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes(`/projects/${projectId}/handovers?`)) {
+      return {
+        data: [
+          {
+            id: "ho-linked-1",
+            projectId,
+            title: "Payments Handover Pack",
+            status: "PUBLISHED",
+          },
+        ],
+        pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectDocumentsWorkspace
+          projectId={projectId}
+          initialDocumentId={docSplit.id}
+          initialVersion={1}
+          returnUrl={`/ai-chat?projectId=${projectId}`}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // Safe contextual Back link from returnUrl
+  const backLink = await screen.findByTestId("documents-back-context-link");
+  expect(backLink).toHaveAttribute("href", `/ai-chat?projectId=${projectId}`);
+
+  // Version split badge + live split notice inside detail modal
+  const modal = await screen.findByRole("dialog");
+  expect(
+    await within(modal).findByTestId("document-version-split-notice"),
+  ).toHaveTextContent(/v1 remains live in AI Search while v2/i);
+  expect(
+    within(modal).getAllByTestId("knowledge-version-split").length,
+  ).toBeGreaterThanOrEqual(1);
+
+  // Regular member with canControlKnowledge: false MUST NOT see Revoke/Pause/Reprocess controls
+  expect(
+    within(modal).queryByRole("button", { name: /Revoke/i }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(modal).queryByRole("button", { name: /Reprocess/i }),
+  ).not.toBeInTheDocument();
+
+  // Related Context card shows Ask in AI Chat + real linked Work Report + real linked Handover
+  const relatedCard = await within(modal).findByTestId(
+    "document-related-context",
+  );
+  const askAiLink = within(relatedCard).getByRole("link", {
+    name: /Ask in AI Chat/i,
+  });
+  expect(askAiLink.getAttribute("href")).toContain(`/ai-chat?projectId=${projectId}`);
+  expect(askAiLink.getAttribute("href")).toContain("prompt=");
+
+  const linkedReportLink = await within(relatedCard).findByRole("link", {
+    name: /Sprint 11 Outbox Summary/i,
+  });
+  expect(linkedReportLink.getAttribute("href")).toContain(
+    `/projects/${projectId}/work-reports?reportId=rep-linked-1`,
+  );
+
+  const linkedHandoverLink = await within(relatedCard).findByRole("link", {
+    name: /Payments Handover Pack/i,
+  });
+  expect(linkedHandoverLink.getAttribute("href")).toContain(
+    `/projects/${projectId}/handover/ho-linked-1`,
+  );
+});
+
+it("suppresses raw provider lastError in table rows and detail modal on FAILED, rendering only the single sanitized KnowledgeAvailabilityBadge error", async () => {
+  const rawProviderSecret =
+    "InternalS3SocketError: ECONNREFUSED 10.0.0.42:9000 bucket=prod-private";
+  const failedDoc: ProjectDocument = {
+    ...document,
+    id: "751a2b3c4d5e6f7a8b9c0d66",
+    title: "Failed Storage Spec",
+    version: 1,
+    approvedVersion: 1,
+    status: "APPROVED",
+    knowledgeSync: {
+      documentId: "751a2b3c4d5e6f7a8b9c0d66",
+      version: 1,
+      status: "FAILED",
+      lastError: rawProviderSecret,
+      error: {
+        code: "SAG_STORAGE_ERROR",
+        message: rawProviderSecret,
+      },
+    },
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "FAILED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: "2026-10-25T10:00:00.000Z",
+      attemptCount: 2,
+      nextAttemptAt: null,
+      outboxStatus: "FAILED",
+      sanitizedErrorCode: "SAG_STORAGE_ERROR",
+      canRetry: true,
+      canRevoke: true,
+    },
+    permissions: {
+      ...document.permissions,
+      canReview: true,
+      canControlKnowledge: true,
+    },
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path === `/capture/projects/${projectId}/documents?page=1&pageSize=50`) {
+      return {
+        data: [failedDoc],
+        pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/documents/${failedDoc.id}`) {
+      return failedDoc as never;
+    }
+    if (path.includes(`/documents/${failedDoc.id}/knowledge-status`)) {
+      return failedDoc.knowledgeSync as never;
+    }
+    if (path.includes(`/documents/${failedDoc.id}/knowledge-chunks`)) {
+      return {
+        documentId: failedDoc.id,
+        projectId,
+        totalChunks: 0,
+        chunks: [],
+      } as never;
+    }
+    if (path.includes(`/work-reports?`) || path.includes(`/handovers?`)) {
+      return {
+        data: [],
+        pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectDocumentsWorkspace
+          projectId={projectId}
+          initialDocumentId={failedDoc.id}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  const modal = await screen.findByRole("dialog");
+
+  // Single sanitized error rendered by KnowledgeAvailabilityBadge
+  const errorMessages = await within(modal).findAllByTestId(
+    "knowledge-error-message",
+  );
+  expect(errorMessages).toHaveLength(1);
+  expect(errorMessages[0]).toHaveTextContent(
+    messages.knowledgeAvailability.errors.SAG_STORAGE_ERROR,
+  );
+
+  // Raw provider lastError MUST NEVER appear anywhere in table row or detail modal
+  expect(screen.queryByText(rawProviderSecret)).not.toBeInTheDocument();
+  expect(
+    within(modal).queryByText(messages.workNotes.documents.pipelineFailedHint),
+  ).not.toBeInTheDocument();
 });

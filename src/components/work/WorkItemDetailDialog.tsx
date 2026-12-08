@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -12,10 +13,31 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from"react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { useLocale, useTranslations } from"next-intl";
 import { tr } from "@/i18n/tr";
-import { CloseLineIcon, TaskIcon } from"@/icons";
+import { Link } from "@/i18n/navigation";
+import {
+  ArrowUpRightIcon,
+  CloseLineIcon,
+  DocsIcon,
+  HandShakeIcon,
+  SparkleIcon,
+  TaskIcon,
+} from"@/icons";
 import { Modal } from"@/components/ui/modal";
+import {
+  buildAiChatHref,
+  buildHandoverHref,
+  buildTaskHref,
+  buildWorkNotesHref,
+  buildWorkReportHref,
+} from "@/lib/navigation/context-links";
+import { useHandoversQuery } from "@/lib/queries/handovers/useHandovers";
+import {
+  isWorkNoteId,
+  useWorkReportsQuery,
+} from "@/lib/queries/work-notes/useWorkNotes";
 import { PREVIEW_PEOPLE } from"./work-preview-data";
 import { WorkDatePickerCell } from "./WorkDatePicker";
 import { MonoIcon, MonoIssueTypeIcon } from"./WorkMonoIcons";
@@ -94,6 +116,176 @@ async function copyCommandToClipboard(text: string): Promise<boolean> {
     }
   }
   return false;
+}
+
+function TaskRelatedRelationships({
+  projectId,
+  taskId,
+  returnUrl,
+}: Readonly<{
+  projectId: string;
+  taskId: string;
+  returnUrl: string;
+}>) {
+  const t = useTranslations("work");
+  const reportsQuery = useWorkReportsQuery(projectId, {
+    taskId,
+    enabled: isWorkNoteId(projectId) && isWorkNoteId(taskId),
+  });
+  const handoversQuery = useHandoversQuery(
+    projectId,
+    { taskId },
+    { enabled: isWorkNoteId(projectId) && isWorkNoteId(taskId) },
+  );
+
+  const reports = reportsQuery.data?.data ?? [];
+  const handovers = handoversQuery.data?.data ?? [];
+
+  if (reports.length === 0 && handovers.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2.5 space-y-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+      {reports.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+            {tr(t, "linkedWorkReportsLabel", "Work reports")}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {reports.map((report) => (
+              <Link
+                key={report.id}
+                href={buildWorkReportHref({
+                  projectId,
+                  reportId: report.id,
+                  returnUrl,
+                })}
+                className="inline-flex max-w-full items-center gap-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-[11px] font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+              >
+                <DocsIcon className="h-3 w-3 shrink-0 text-gray-400" aria-hidden="true" />
+                <span className="truncate">
+                  {report.title?.trim() || report.memberName}
+                </span>
+                <ArrowUpRightIcon className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {handovers.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+            {tr(t, "linkedHandoversLabel", "Handovers")}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {handovers.map((handover) => (
+              <Link
+                key={handover.id}
+                href={buildHandoverHref({
+                  projectId,
+                  handoverId: handover.id,
+                  section: "tasks",
+                  returnUrl,
+                })}
+                className="inline-flex max-w-full items-center gap-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-[11px] font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+              >
+                <HandShakeIcon className="h-3 w-3 shrink-0 text-gray-400" aria-hidden="true" />
+                <span className="truncate">{handover.title}</span>
+                <ArrowUpRightIcon className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskRelatedContextCard({
+  projectId,
+  taskId,
+  taskKey,
+  taskTitle,
+  isPreview,
+}: Readonly<{
+  projectId?: string;
+  taskId: string;
+  taskKey: string;
+  taskTitle: string;
+  isPreview: boolean;
+}>) {
+  const t = useTranslations("work");
+  const queryClient = useContext(QueryClientContext);
+
+  if (!projectId) {
+    return null;
+  }
+
+  const returnUrl = buildTaskHref({
+    projectId,
+    taskKey,
+    taskId,
+  });
+  const notesHref = buildWorkNotesHref({
+    projectId,
+    taskId,
+    returnUrl,
+  });
+  const aiPrompt = tr(
+    t,
+    "askAiAboutTaskPrompt",
+    `Help me review context, notes, and blockers for task ${taskKey}: ${taskTitle}.`,
+    { key: taskKey, title: taskTitle },
+  );
+  const aiHref = buildAiChatHref({
+    projectId,
+    prompt: aiPrompt,
+    returnUrl,
+  });
+  const canQueryRelationships = Boolean(
+    queryClient && !isPreview && isWorkNoteId(projectId) && isWorkNoteId(taskId),
+  );
+
+  return (
+    <section
+      aria-label={tr(t, "relatedContextTitle", "Related context")}
+      data-testid="work-item-related-context"
+      className="rounded-md border border-gray-200 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900"
+    >
+      <h3 className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+        {tr(t, "relatedContextTitle", "Related context")}
+      </h3>
+
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <Link
+          href={notesHref}
+          className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+        >
+          <DocsIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{tr(t, "viewTaskNotes", "View Task Notes")}</span>
+          <ArrowUpRightIcon className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+        </Link>
+
+        <Link
+          href={aiHref}
+          className="inline-flex items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50/70 px-2.5 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+        >
+          <SparkleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{tr(t, "askAiAboutTask", "Ask in AI Chat")}</span>
+        </Link>
+      </div>
+
+      {canQueryRelationships && (
+        <TaskRelatedRelationships
+          projectId={projectId}
+          taskId={taskId}
+          returnUrl={returnUrl}
+        />
+      )}
+    </section>
+  );
 }
 
 function DevelopmentGitCliCard({
@@ -794,7 +986,7 @@ export default function WorkItemDetailDialog({
     );
     const scopeRoot = activeAlertDialog ?? dialogRef.current;
     const focusable = scopeRoot?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
     );
     if (!focusable?.length) return;
     const first = focusable[0];
@@ -2516,6 +2708,15 @@ export default function WorkItemDetailDialog({
                     </dl>
                   )}
                 </section>
+
+                {/* Subtask Related Context Card */}
+                <TaskRelatedContextCard
+                  projectId={projectId}
+                  taskId={activeSubtask.id}
+                  taskKey={activeSubtask.key}
+                  taskTitle={activeSubtask.summary}
+                  isPreview={isPreview}
+                />
 
                 {/* Subtask Development Git Card */}
                 <DevelopmentGitCliCard
@@ -4652,6 +4853,15 @@ export default function WorkItemDetailDialog({
                   </dl>
                 )}
               </section>
+
+              {/* Related Context Card */}
+              <TaskRelatedContextCard
+                projectId={projectId}
+                taskId={item.id}
+                taskKey={item.key}
+                taskTitle={item.title}
+                isPreview={isPreview}
+              />
 
               {/* Development Git CLI Card */}
               <DevelopmentGitCliCard

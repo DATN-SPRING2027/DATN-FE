@@ -9,6 +9,22 @@ const { sourceQueryMock } = vi.hoisted(() => ({
   sourceQueryMock: vi.fn(),
 }));
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock("@/lib/queries/ai-chat/useAiChat", () => ({
   useAiChatProjectSourcesQuery: (...args: unknown[]) =>
     sourceQueryMock(...args),
@@ -202,14 +218,66 @@ describe("AiChatSourcesPanel", () => {
     const closeButton = screen.getAllByRole("button", {
       name: "Close project sources",
     })[1];
-    const refreshButton = screen.getByRole("button", {
-      name: "Refresh source status",
+    const sourceLink = screen.getByRole("link", {
+      name: "Open document Architecture specification",
     });
 
     expect(closeButton).toHaveFocus();
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
 
-    expect(refreshButton).toHaveFocus();
+    expect(sourceLink).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: false });
+    expect(closeButton).toHaveFocus();
+  });
+
+  it("links each source to Project Documents with approvedVersion and AiChat returnUrl", () => {
+    renderPanel();
+    const sourceLink = screen.getByRole("link", {
+      name: "Open document Architecture specification",
+    });
+    expect(sourceLink).toHaveAttribute(
+      "href",
+      "/projects/project-1/documents?documentId=doc-1&version=1&returnUrl=%2Fai-chat%3FprojectId%3Dproject-1",
+    );
+  });
+
+  it("omits document links in All-Projects mode when source lacks a concrete projectId", () => {
+    sourceQueryMock.mockReturnValue({
+      data: {
+        ...response,
+        data: [
+          {
+            ...readySource,
+            projectId: undefined,
+            projectCode: undefined,
+          },
+        ],
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <AiChatSourcesPanel
+          organizationId="org-1"
+          projectId="all"
+          projectName="All projects"
+          onClose={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("Architecture specification")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: "Open document Architecture specification",
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("displays the project badge when source items include projectCode in All-Projects mode", () => {

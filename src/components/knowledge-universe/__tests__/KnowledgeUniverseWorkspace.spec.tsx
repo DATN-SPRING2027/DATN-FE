@@ -102,6 +102,7 @@ vi.mock("@/lib/queries/knowledge-universe/knowledge-universe.api", () => ({
   knowledgeUniverseApi: {
     overview: overviewMock,
     cluster: clusterMock,
+    unit: detailMock,
     detail: detailMock,
     search: searchMock,
   },
@@ -517,5 +518,196 @@ describe("KnowledgeUniverseWorkspace project synchronization", () => {
     } finally {
       document.removeEventListener("keydown", documentCtrlKListener);
     }
+  });
+
+  it("renders authorized Open Source, Ask in AI Chat, Open Project Documents, and revoked/unavailable hints in the unit detail panel", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const readyOverview = {
+      version: "v1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectId,
+          tree_version: "v1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "leaf-1",
+              parent_id: null,
+              depth: 0,
+              label: "Payments Architecture",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: ["Outbox"],
+            },
+          ],
+        },
+      ],
+    };
+
+    const clusterPayload = {
+      project_id: projectId,
+      tree_version: "v1",
+      node_id: "leaf-1",
+      total: 1,
+      next_cursor: null,
+      units: [
+        {
+          id: "unit-42",
+          document_id: "doc-77",
+          label: "Outbox Retry Policy",
+          kind: "FACT",
+          heading: "Retry Rules",
+          preview: "Outbox retries use exponential backoff with dead-letter recovery.",
+          document_name: "payments-spec.pdf",
+          page_from: 3,
+          page_to: 3,
+          source_id: "src-42",
+          entities: ["Outbox"],
+          evidence_count: 1,
+        },
+      ],
+      edges: [],
+    };
+
+    const baseDetail = {
+      id: "unit-42",
+      document_id: "doc-77",
+      project_id: projectId,
+      label: "Outbox Retry Policy",
+      kind: "FACT",
+      heading: "Retry Rules",
+      content: "Outbox retries use exponential backoff with dead-letter recovery.",
+      preview: "Outbox retries use exponential backoff with dead-letter recovery.",
+      document_name: "payments-spec.pdf",
+      source_name: "payments-spec.pdf",
+      page_from: 3,
+      page_to: 3,
+      source_id: "src-42",
+      entities: ["Outbox"],
+      evidence_count: 1,
+      synapses: [],
+    };
+
+    // 1. Authorized PROJECT_DOCUMENT source + safe ?returnUrl=
+    navState.search = `projectId=${projectId}&returnUrl=%2Fprojects%2F${projectId}%2Fdocuments`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    clusterMock.mockResolvedValue(clusterPayload);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      continuumSource: {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-77",
+        version: 2,
+        title: "Payments Spec",
+        isRevoked: false,
+      },
+    });
+
+    const first = render(<KnowledgeUniverseWorkspace />);
+
+    const backLink = await screen.findByTestId("universe-back-context-link");
+    expect(backLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents`,
+    );
+
+    // Open local unit drawer with '/' and select the unit
+    const openSlash = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      document.body.dispatchEvent(openSlash);
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    const openSourceDoc = await screen.findByTestId(
+      "universe-open-source-link",
+    );
+    expect(openSourceDoc).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents?documentId=doc-77&version=2&returnUrl=%2Fknowledge%3FprojectId%3D${projectId}%26unitId%3Dunit-42`,
+    );
+    expect(screen.getByTestId("universe-ask-ai-link").getAttribute("href")).toContain(
+      `/ai-chat?projectId=${projectId}`,
+    );
+    expect(
+      screen.getByTestId("universe-open-documents-link").getAttribute("href"),
+    ).toContain(`/projects/${projectId}/documents`);
+    first.unmount();
+
+    // 2. Revoked source -> hides Open Source link, redacts heading, shows revoked hint
+    navState.search = `projectId=${projectId}`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      label: "",
+      heading: "",
+      document_name: "",
+      source_name: "",
+      continuumSource: {
+        kind: "WORK_REPORT",
+        id: "rep-99",
+        title: "",
+        isRevoked: true,
+      },
+    });
+
+    const second = render(<KnowledgeUniverseWorkspace />);
+    await screen.findByTestId("neural-atlas-scene");
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+      );
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    expect(
+      await screen.findByTestId("universe-source-revoked-hint"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("universe-open-source-link"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "sourceRevokedTitle" }),
+    ).toBeVisible();
+    second.unmount();
+
+    // 3. Missing continuumSource (unauthorized / legacy) -> graceful unavailable hint
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      continuumSource: undefined,
+    });
+
+    render(<KnowledgeUniverseWorkspace />);
+    await screen.findByTestId("neural-atlas-scene");
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+      );
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    expect(
+      await screen.findByTestId("universe-source-unavailable-hint"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("universe-open-source-link"),
+    ).not.toBeInTheDocument();
   });
 });

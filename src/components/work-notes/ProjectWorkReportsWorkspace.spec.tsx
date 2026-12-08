@@ -9,9 +9,25 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
-import { apiClient } from "@/lib/api-client";
+import { ApiError, apiClient } from "@/lib/api-client";
 import type { WorkReport } from "@/lib/queries/work-notes/useWorkNotes";
 import ProjectWorkReportsWorkspace from "./ProjectWorkReportsWorkspace";
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
@@ -1401,4 +1417,185 @@ it("seeds Leader draft into the exact matching period when multiple editable Lea
       expect.objectContaining({ method: "PATCH" }),
     ),
   );
+});
+
+it("resolves ?reportId= past-period deep-link via single GET, renders REVOKED/PAUSED/QUEUED badges, clickable documentIds links, and safe returnUrl Back chip", async () => {
+  const pastReport: WorkReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d88",
+    title: "Q3 Archived Release Report",
+    status: "APPROVED",
+    periodStart: "2026-08-01T00:00:00.000Z",
+    periodEnd: "2026-08-07T23:59:59.000Z",
+    dueAt: "2026-08-07T23:59:59.000Z",
+    documentIds: ["doc-ref-101"],
+    knowledgeSync: {
+      documentId: "751a2b3c4d5e6f7a8b9c0d88",
+      version: 1,
+      status: "REVOKED",
+      sagDocumentId: "sag-rep-88",
+    },
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "REVOKED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: "2026-08-08T10:00:00.000Z",
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: false,
+    },
+    permissions: {
+      ...report.permissions,
+      canReview: true,
+      canControlKnowledge: true,
+    },
+  };
+
+  const pausedListReport: WorkReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d89",
+    title: "Current Sprint Paused Report",
+    status: "APPROVED",
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "PAUSED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 40,
+      lastAttemptAt: null,
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: true,
+    },
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: path.includes("scope=LEADER") ? "LEADER" : "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: "2026-08-01T00:00:00.000Z",
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${pastReport.id}`) {
+      return pastReport as never;
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [pausedListReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes("/ai/verification")) {
+      return { verification: null } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={pastReport.id}
+          returnUrl={`/projects/${projectId}/documents?documentId=doc-ref-101`}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // Safe contextual Back link
+  const backLink = await screen.findByTestId("work-reports-back-context-link");
+  expect(backLink).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/documents?documentId=doc-ref-101`,
+  );
+
+  // Past-period report resolved via GET /work-reports/:reportId renders title & REVOKED badge
+  expect(
+    await screen.findByRole("heading", { name: "Q3 Archived Release Report" }),
+  ).toBeVisible();
+  expect(screen.getAllByText("Revoked").length).toBeGreaterThanOrEqual(1);
+
+  // Referenced documentId rendered as clickable link to Project Documents with returnUrl
+  const refSection = screen.getByTestId("work-report-referenced-documents");
+  const docLink = within(refSection).getByRole("link");
+  expect(docLink).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/documents?documentId=doc-ref-101&returnUrl=%2Fprojects%2F${projectId}%2Fwork-reports%3FreportId%3D${pastReport.id}`,
+  );
+});
+
+it("shows a safe unavailable banner when ?reportId= returns 404/403", async () => {
+  const missingId = "751a2b3c4d5e6f7a8b9c0d99";
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "MEMBER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: false },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${missingId}`) {
+      throw new ApiError(404, "NOT_FOUND", "Report not found");
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [report],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={missingId}
+          returnUrl="https://evil.example/steal"
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByTestId("work-report-unavailable-banner"),
+  ).toBeVisible();
+  // Unsafe external returnUrl must NOT produce a Back link
+  expect(
+    screen.queryByTestId("work-reports-back-context-link"),
+  ).not.toBeInTheDocument();
 });

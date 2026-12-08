@@ -18,7 +18,10 @@ import { getLocalTimeZone } from "@/lib/date-format";
 import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
 import {
   AlertIcon,
+  ArrowUpRightIcon,
   CalenderIcon,
+  ChevronLeftIcon,
+  DocsIcon,
   FileIcon,
   GroupIcon,
   LockIcon,
@@ -26,10 +29,17 @@ import {
   SearchIcon,
   UserCircleIcon,
 } from "@/icons";
+import { Link } from "@/i18n/navigation";
+import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
 import {
   ApiError,
   isAccessOrResourceUnavailableError,
 } from "@/lib/api-client";
+import {
+  buildDocumentHref,
+  buildWorkReportHref,
+  sanitizeReturnUrl,
+} from "@/lib/navigation/context-links";
 import { authKeys } from "@/lib/queries/auth/auth.keys";
 import type { CurrentUserResponse } from "@/lib/queries/auth/useAuth";
 import type { ProjectLeader } from "@/lib/queries/projects/useProjectLeaders";
@@ -37,10 +47,13 @@ import type { ProjectMemberPage } from "@/lib/queries/projects/useProjectMembers
 import type { ProjectList } from "@/lib/queries/projects/useProjects";
 import { cn } from "@/utils";
 import {
+  deriveKnowledgeAvailability,
   isKnowledgeSyncActive,
+  isWorkNoteId,
   useWorkNotesMutation,
   useWorkReportKnowledgeChunksQuery,
   useWorkReportKnowledgeStatusQuery,
+  useWorkReportQuery,
   useWorkReportSettingsQuery,
   useWorkReportsQuery,
   workNoteKeys,
@@ -219,17 +232,11 @@ function resolveEffectiveStatus(
 }
 
 function canReportControlKnowledge(report: WorkReport): boolean {
-  if (report.status !== "APPROVED") {
-    return Boolean(
-      report.permissions.canControlKnowledge ??
-        (report.permissions.canConfigure || report.permissions.canReview),
-    );
+  if (typeof report.permissions.canControlKnowledge === "boolean") {
+    return report.permissions.canControlKnowledge;
   }
   return Boolean(
-    report.permissions.canControlKnowledge ??
-      (report.permissions.canConfigure ||
-        report.permissions.canReview ||
-        report.permissions.canEdit),
+    report.permissions.canConfigure || report.permissions.canReview,
   );
 }
 
@@ -732,6 +739,18 @@ function WorkReportReadingPane({
     isApproved && Boolean(report.knowledgeSync || manualSyncTriggered),
   );
   const liveSync = statusQuery.data ?? report.knowledgeSync;
+  const liveAvailability = deriveKnowledgeAvailability({
+    reviewVerdict: effectiveStatus,
+    knowledgeAvailability:
+      liveSync?.knowledgeAvailability ?? report.knowledgeAvailability,
+    knowledgeSync: liveSync,
+    currentVersion: versionNo,
+    canControlKnowledge: canReportControlKnowledge(report),
+  });
+  const reportReturnUrl = buildWorkReportHref({
+    projectId,
+    reportId: report.id,
+  });
 
   const shouldLoadChunks =
     isApproved &&
@@ -944,6 +963,16 @@ function WorkReportReadingPane({
               status={effectiveStatus}
               label={t(`status.${effectiveStatus}`)}
             />
+
+            {(isApproved ||
+              Boolean(report.knowledgeAvailability) ||
+              Boolean(liveSync)) && (
+              <KnowledgeAvailabilityBadge
+                availability={{ ...liveAvailability, canRetry: false }}
+                variant="compact"
+                showReviewPill={false}
+              />
+            )}
 
             {report.reportScope && report.reportScope !== activeScope && (
               <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10.5px] font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
@@ -1162,7 +1191,46 @@ function WorkReportReadingPane({
               reportId={report.id}
               reportStatus={report.status}
               summary={report.aiVerification}
+              returnUrl={reportReturnUrl}
             />
+
+            {report.documentIds && report.documentIds.length > 0 && (
+              <section
+                aria-label={t("referencedDocumentsHeading")}
+                data-testid="work-report-referenced-documents"
+                className="max-w-[72ch] rounded-xl border border-gray-200/90 bg-gray-50/50 px-3.5 py-2.5 dark:border-gray-800 dark:bg-gray-950/40"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <DocsIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t("referencedDocumentsHeading")}</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {report.documentIds.map((docId) => (
+                      <Link
+                        key={docId}
+                        href={buildDocumentHref({
+                          projectId,
+                          documentId: docId,
+                          returnUrl: reportReturnUrl,
+                        })}
+                        className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-brand-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-brand-300 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/15"
+                      >
+                        <span>
+                          {t("referencedDocumentChip", {
+                            code: docId.slice(-6).toUpperCase(),
+                          })}
+                        </span>
+                        <ArrowUpRightIcon
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
 
             <MarkdownArtifactStrip
               variant="editorial"
@@ -1244,6 +1312,8 @@ function WorkReportReadingPane({
         <KnowledgeTelemetryDock
           status={effectiveStatus}
           knowledgeSync={liveSync}
+          knowledgeAvailability={liveAvailability}
+          version={versionNo}
           file={report.file}
           storageReference={report.storageReference}
           reviewHistoryCount={reviewHistoryEntries.length}
@@ -1268,6 +1338,7 @@ function WorkReportReadingPane({
         file={report.file}
         storageReference={report.storageReference}
         knowledgeSync={liveSync}
+        knowledgeAvailability={liveAvailability}
         chunksData={chunksQuery.data}
         isChunksPending={chunksQuery.isPending}
         reviewHistory={reviewHistoryEntries}
@@ -1289,14 +1360,40 @@ function WorkReportReadingPane({
 
 export default function ProjectWorkReportsWorkspace({
   projectId,
+  initialReportId,
+  returnUrl,
 }: {
   projectId: string;
+  initialReportId?: string;
+  returnUrl?: string;
 }) {
   const t = useTranslations("workNotes.reports");
   const tg = useTranslations("workNotes.governance");
   const common = useTranslations("workNotes");
+  const commonT = useTranslations("common");
   const format = useFormatter();
   const queryClient = useQueryClient();
+
+  const normalizedInitialReportId = initialReportId?.trim() || "";
+  const safeReturnUrl = sanitizeReturnUrl(returnUrl, "");
+  const invalidDeepLinkReport = Boolean(
+    normalizedInitialReportId &&
+      (!isWorkNoteId(projectId) || !isWorkNoteId(normalizedInitialReportId)),
+  );
+  const deepLinkReportQuery = useWorkReportQuery(
+    projectId,
+    normalizedInitialReportId,
+    Boolean(normalizedInitialReportId && !invalidDeepLinkReport),
+  );
+  const deepLinkAccessLost = isAccessOrResourceUnavailableError(
+    deepLinkReportQuery.error,
+  );
+  const visibleDeepLinkReport = deepLinkAccessLost
+    ? undefined
+    : deepLinkReportQuery.data;
+  const unavailableDeepLinkReport = Boolean(
+    normalizedInitialReportId && (invalidDeepLinkReport || deepLinkAccessLost),
+  );
 
   const [agentReportId, setAgentReportId] = useState<string | null>(null);
   const [agentReportSeed, setAgentReportSeed] = useState<{
@@ -1313,11 +1410,15 @@ export default function ProjectWorkReportsWorkspace({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedReportId, setSelectedReportId] = useState("");
+  const [selectedReportId, setSelectedReportId] = useState(
+    normalizedInitialReportId,
+  );
   const [editingReportId, setEditingReportId] = useState("");
   const [pendingReportId, setPendingReportId] = useState("");
   const [isFocusReader, setIsFocusReader] = useState(false);
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(
+    Boolean(normalizedInitialReportId),
+  );
   const [selectedBulkIds, setSelectedBulkIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -1360,10 +1461,16 @@ export default function ProjectWorkReportsWorkspace({
         memberSettingsData?.permissions.canConfigure,
     );
 
-  const allScopeReports = useMemo(
-    () => reportsData?.data ?? [],
-    [reportsData?.data],
-  );
+  const allScopeReports = useMemo(() => {
+    const raw = reportsData?.data ?? [];
+    if (
+      visibleDeepLinkReport &&
+      !raw.some((item) => item.id === visibleDeepLinkReport.id)
+    ) {
+      return [visibleDeepLinkReport, ...raw];
+    }
+    return raw;
+  }, [reportsData?.data, visibleDeepLinkReport]);
   const totalReportsCount =
     reportsData?.pagination.totalItems ?? allScopeReports.length;
 
@@ -1539,8 +1646,28 @@ export default function ProjectWorkReportsWorkspace({
     ) {
       return periodFilter;
     }
+    if (
+      periodFilter === "DEFAULT" &&
+      normalizedInitialReportId &&
+      selectedReportId === normalizedInitialReportId
+    ) {
+      const target =
+        visibleDeepLinkReport ??
+        allScopeReports.find((item) => item.id === normalizedInitialReportId);
+      if (target) {
+        return target.periodStart;
+      }
+    }
     return activePeriodKey ?? periods[0]?.key ?? "ALL";
-  }, [periodFilter, periods, activePeriodKey]);
+  }, [
+    periodFilter,
+    periods,
+    activePeriodKey,
+    normalizedInitialReportId,
+    selectedReportId,
+    visibleDeepLinkReport,
+    allScopeReports,
+  ]);
 
   const periodReports = useMemo(() => {
     if (effectivePeriod === "ALL") return allScopeReports;
@@ -1928,11 +2055,17 @@ export default function ProjectWorkReportsWorkspace({
     const isChecked = selectedBulkIds.has(item.id);
     const avatarTone = getReportAvatarTone(item.memberId || item.memberName);
 
+    const displayMemberName = resolveReportMemberName(
+      item,
+      memberDirectory,
+      common("documents.authorActor"),
+    );
+
     return (
       <div
         key={item.id}
         className={cn(
-          "flex items-center transition-colors",
+          "flex items-start transition-colors",
           isSelected
             ? "bg-brand-50/60 shadow-[inset_2px_0_0_0_var(--color-brand-500)] dark:bg-brand-500/12"
             : isChecked
@@ -1941,19 +2074,13 @@ export default function ProjectWorkReportsWorkspace({
         )}
       >
         {canBulkSelect && (
-          <div className="ps-3.5">
+          <div className="pt-3.5 ps-3.5">
             <input
               type="checkbox"
               checked={isChecked}
               onChange={() => toggleSelectReport(item.id)}
               aria-label={tg("selectItemAria", {
-                title:
-                  reportTitle ||
-                  resolveReportMemberName(
-                    item,
-                    memberDirectory,
-                    common("documents.authorActor"),
-                  ),
+                title: reportTitle || displayMemberName,
               })}
               className="h-3.5 w-3.5 cursor-pointer rounded border-gray-300 accent-brand-500 text-brand-600 focus:ring-brand-500/20"
             />
@@ -1970,29 +2097,25 @@ export default function ProjectWorkReportsWorkspace({
             }
           }}
           className={cn(
-            "flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 pe-3.5 text-start",
+            "flex min-w-0 flex-1 items-start gap-2.5 py-2.5 pe-3.5 text-start",
             canBulkSelect ? "ps-2.5" : "ps-3.5",
           )}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ring-1 ring-inset",
-                avatarTone,
-              )}
-            >
-              {initialsFromName(
-                resolveReportMemberName(
-                  item,
-                  memberDirectory,
-                  common("documents.authorActor"),
-                ),
-              )}
-            </span>
-            <div className="min-w-0">
+          <span
+            className={cn(
+              "mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ring-1 ring-inset",
+              avatarTone,
+            )}
+          >
+            {initialsFromName(displayMemberName)}
+          </span>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
               <div
+                title={displayMemberName}
                 className={cn(
-                  "truncate text-xs",
+                  "min-w-0 flex-1 truncate text-xs",
                   isSelected
                     ? "font-semibold text-brand-950 dark:text-white"
                     : hasContent ||
@@ -2002,61 +2125,79 @@ export default function ProjectWorkReportsWorkspace({
                       : "text-gray-500 dark:text-gray-400",
                 )}
               >
-                {resolveReportMemberName(
-                  item,
-                  memberDirectory,
-                  common("documents.authorActor"),
-                )}
+                {displayMemberName}
                 {item.permissions.canEdit ? ` ${t("youSuffix")}` : ""}
               </div>
-              {(reportTitle || effectivePeriod === "ALL") && (
-                <div className="truncate text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
-                  {effectivePeriod === "ALL"
-                    ? `${format.dateTime(new Date(item.periodStart), {
-                        dateStyle: "short",
-                        timeZone: "UTC",
-                      })}${reportTitle ? ` · ${reportTitle}` : ""}`
-                    : reportTitle}
-                </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <WorkReportDriftBadge summary={item.aiVerification} />
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClasses(
+                    effectiveStatus,
+                    hasContent,
+                  )}`}
+                />
+              </div>
+            </div>
+
+            {(reportTitle || effectivePeriod === "ALL") && (
+              <div className="truncate text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                {effectivePeriod === "ALL"
+                  ? `${format.dateTime(new Date(item.periodStart), {
+                      dateStyle: "short",
+                      timeZone: "UTC",
+                    })}${reportTitle ? ` · ${reportTitle}` : ""}`
+                  : reportTitle}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {effectiveStatus === "DRAFT" && hasContent ? (
+                <MiniProgressDots
+                  filled={coreFilled}
+                  label={t("sectionsProgress", { filled: coreFilled })}
+                />
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 dark:text-gray-300">
+                  {effectiveStatus === "APPROVED" && item.knowledgeSync && (
+                    <>
+                      {isKnowledgeSyncActive(item.knowledgeSync) ? (
+                        <UploadProgressArcIcon className="h-3 w-3 shrink-0 animate-spin text-brand-500" />
+                      ) : item.knowledgeSync.status === "FAILED" ||
+                        item.knowledgeSync.status === "INDEX_FAILED" ? (
+                        <UploadAlertCircleIcon className="h-3 w-3 shrink-0 text-rose-500" />
+                      ) : item.knowledgeSync.knowledgeReady ||
+                        item.knowledgeSync.searchReady ||
+                        item.knowledgeSync.status === "KNOWLEDGE_READY" ||
+                        item.knowledgeSync.status === "SEARCH_READY" ||
+                        item.knowledgeSync.status === "COMPLETED" ? (
+                        <UploadIndexReadyIcon className="h-3 w-3 shrink-0 text-emerald-500" />
+                      ) : null}
+                    </>
+                  )}
+                  <span>{t(`status.${effectiveStatus}`)}</span>
+                </span>
+              )}
+              {(effectiveStatus === "APPROVED" ||
+                Boolean(item.knowledgeAvailability) ||
+                Boolean(item.knowledgeSync)) && (
+                <KnowledgeAvailabilityBadge
+                  availability={{
+                    ...deriveKnowledgeAvailability({
+                      reviewVerdict: effectiveStatus,
+                      knowledgeAvailability: item.knowledgeAvailability,
+                      knowledgeSync: item.knowledgeSync,
+                      currentVersion: item.currentVersionNumber ?? 1,
+                      canControlKnowledge: canReportControlKnowledge(item),
+                    }),
+                    canRetry: false,
+                  }}
+                  variant="compact"
+                  showReviewPill={false}
+                />
               )}
             </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <WorkReportDriftBadge summary={item.aiVerification} />
-            {effectiveStatus === "DRAFT" && hasContent ? (
-              <MiniProgressDots
-                filled={coreFilled}
-                label={t("sectionsProgress", { filled: coreFilled })}
-              />
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 dark:text-gray-300">
-                {effectiveStatus === "APPROVED" && item.knowledgeSync && (
-                  <>
-                    {isKnowledgeSyncActive(item.knowledgeSync) ? (
-                      <UploadProgressArcIcon className="h-3 w-3 shrink-0 animate-spin text-brand-500" />
-                    ) : item.knowledgeSync.status === "FAILED" ||
-                      item.knowledgeSync.status === "INDEX_FAILED" ? (
-                      <UploadAlertCircleIcon className="h-3 w-3 shrink-0 text-rose-500" />
-                    ) : item.knowledgeSync.knowledgeReady ||
-                      item.knowledgeSync.searchReady ||
-                      item.knowledgeSync.status === "KNOWLEDGE_READY" ||
-                      item.knowledgeSync.status === "SEARCH_READY" ||
-                      item.knowledgeSync.status === "COMPLETED" ? (
-                      <UploadIndexReadyIcon className="h-3 w-3 shrink-0 text-emerald-500" />
-                    ) : null}
-                  </>
-                )}
-                <span>{t(`status.${effectiveStatus}`)}</span>
-              </span>
-            )}
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClasses(
-                effectiveStatus,
-                hasContent,
-              )}`}
-            />
           </div>
         </button>
       </div>
@@ -2066,6 +2207,55 @@ export default function ProjectWorkReportsWorkspace({
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pt-3 pb-36 sm:px-6 lg:px-8">
       <WorkNotesPageHeader projectId={projectId} active="reports" />
+
+      {safeReturnUrl && (
+        <div className="mb-3">
+          <Link
+            href={safeReturnUrl}
+            data-testid="work-reports-back-context-link"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+          >
+            <ChevronLeftIcon
+              className="h-3.5 w-3.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{commonT("backToContext")}</span>
+          </Link>
+        </div>
+      )}
+
+      {unavailableDeepLinkReport && (
+        <div
+          role="status"
+          data-testid="work-report-unavailable-banner"
+          className="mb-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200"
+        >
+          {t("reportUnavailable")}
+        </div>
+      )}
+
+      {normalizedInitialReportId &&
+        !unavailableDeepLinkReport &&
+        deepLinkReportQuery.isError &&
+        !visibleDeepLinkReport && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+          >
+            <span>
+              {deepLinkReportQuery.error instanceof Error
+                ? deepLinkReportQuery.error.message
+                : t("reportUnavailable")}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void deepLinkReportQuery.refetch()}
+            >
+              {common("retry")}
+            </Button>
+          </div>
+        )}
 
       <div className="space-y-3">
         {/* PAST-OVERDUE STRIP */}
@@ -2819,6 +3009,10 @@ export default function ProjectWorkReportsWorkspace({
           effectivePeriod !== "ALL" ? effectivePeriod : activePeriodKey
         }
         actorRole={actorRole}
+        returnUrl={buildWorkReportHref({
+          projectId,
+          reportId: selectedReport?.id,
+        })}
         onSeedLeaderDraft={(seed) => {
           setLeaderSeedNotice(null);
           setPendingLeaderSeed(seed);

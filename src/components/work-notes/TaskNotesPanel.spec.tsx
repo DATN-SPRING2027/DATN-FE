@@ -469,3 +469,162 @@ it("never renders an auto-approve toggle, shows independent review guidance, and
     ),
   );
 });
+
+it("renders dual KnowledgeAvailabilityBadge (Not Eligible vs role-gated Retry on FAILED) and Task Notes context links with returnUrl", async () => {
+  const pendingNote = {
+    ...note,
+    id: "751a2b3c4d5e6f7a8b9c0d91",
+    title: "Pending auth review note",
+    status: "CONFIRMED" as const,
+    reviewStatus: "PENDING_REVIEW" as const,
+    knowledgeAvailability: {
+      reviewVerdict: "PENDING_REVIEW",
+      indexState: "NOT_ELIGIBLE",
+      currentVersion: 1,
+      approvedVersion: null,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: null,
+      attemptCount: 0,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: false,
+    },
+  };
+  const failedRetryableNote = {
+    ...note,
+    id: "751a2b3c4d5e6f7a8b9c0d92",
+    title: "Failed leader-retryable note",
+    status: "CONFIRMED" as const,
+    reviewStatus: "APPROVED" as const,
+    knowledgeSync: {
+      status: "FAILED",
+      sagDocumentId: "sag-note-92",
+      error: { code: "SAG_PARSE_FAILED", message: "parse failed" },
+    },
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "FAILED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: "2026-10-24T11:00:00.000Z",
+      attemptCount: 2,
+      nextAttemptAt: null,
+      outboxStatus: "DEAD_LETTER",
+      sanitizedErrorCode: "SAG_PARSE_FAILED",
+      canRetry: true,
+      canRevoke: true,
+    },
+    permissions: {
+      ...note.permissions,
+      canControlKnowledge: true,
+    },
+  };
+  const failedMemberNote = {
+    ...note,
+    id: "751a2b3c4d5e6f7a8b9c0d93",
+    title: "Failed member-readonly note",
+    status: "CONFIRMED" as const,
+    reviewStatus: "APPROVED" as const,
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "FAILED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: null,
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: "DEAD_LETTER",
+      sanitizedErrorCode: "SAG_TIMEOUT",
+      canRetry: false,
+      canRevoke: false,
+    },
+    permissions: {
+      ...note.permissions,
+      canControlKnowledge: false,
+    },
+  };
+
+  api.mockImplementation(async (path, options) => {
+    if (
+      path === `/capture/projects/${projectId}/tasks/${taskId}/notes?page=1&pageSize=100`
+    ) {
+      return {
+        data: [pendingNote, failedRetryableNote, failedMemberNote],
+        pagination: { page: 1, pageSize: 100, totalItems: 3, totalPages: 1 },
+      } as never;
+    }
+    if (
+      path ===
+        `/capture/projects/${projectId}/work-notes/${failedRetryableNote.id}/knowledge-control` &&
+      options?.method === "POST"
+    ) {
+      return {
+        documentId: failedRetryableNote.id,
+        version: 1,
+        status: "QUEUED_OUTBOX",
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${options?.method ?? "GET"} ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <TaskNotesPanel
+          projectId={projectId}
+          taskId={taskId}
+          taskKey="CNT-42"
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // Header "View all Task Notes" link carries taskId + returnUrl back to the task
+  const viewAllLink = await screen.findByRole("link", {
+    name: /View all Task Notes/i,
+  });
+  expect(viewAllLink).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/work-notes?taskId=${taskId}&returnUrl=%2Fprojects%2F${projectId}%2Fwork%2FCNT-42`,
+  );
+
+  // Per-note "Open in Task Notes" link carries noteId + returnUrl (wait for query to resolve)
+  const openLinks = await screen.findAllByRole("link", {
+    name: /Open in Task Notes/i,
+  });
+  expect(openLinks[0]).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/work-notes?noteId=${pendingNote.id}&returnUrl=%2Fprojects%2F${projectId}%2Fwork%2FCNT-42`,
+  );
+
+  // Explicit Not Eligible badge on PENDING_REVIEW note
+  expect(screen.getByText("Not eligible for AI")).toBeVisible();
+
+  // Only the canRetry: true note renders a Retry indexing button (not the canRetry: false note)
+  const retryButtons = screen.getAllByRole("button", { name: "Retry indexing" });
+  expect(retryButtons).toHaveLength(1);
+
+  fireEvent.click(retryButtons[0]!);
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      `/capture/projects/${projectId}/work-notes/${failedRetryableNote.id}/knowledge-control`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "REPROCESS" }),
+      }),
+    ),
+  );
+});

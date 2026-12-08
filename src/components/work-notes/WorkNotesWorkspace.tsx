@@ -24,15 +24,22 @@ import Button from "@/components/ui/button/Button";
 import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
 import {
   ArrowRightIcon,
+  ChevronLeftIcon,
   CloseLineIcon,
   SearchIcon,
   TaskIcon,
 } from "@/icons";
 import { Link } from "@/i18n/navigation";
+import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
+import {
+  buildTaskHref,
+  sanitizeReturnUrl,
+} from "@/lib/navigation/context-links";
 import { cn } from "@/utils";
 import WorkNotesPageHeader from "./WorkNotesPageHeader";
 import {
+  deriveKnowledgeAvailability,
   isWorkNoteId,
   type TaskNote,
   type TaskNoteReviewStatus,
@@ -40,6 +47,7 @@ import {
   useProjectTaskNotesQuery,
   useTaskNoteKnowledgeChunksQuery,
   useTaskNoteKnowledgeStatusQuery,
+  useTaskNotesQuery,
   useWorkNotesMutation,
   workNoteKeys,
   workNotesApi,
@@ -115,19 +123,10 @@ function getEffectiveReviewStatus(note: TaskNote): TaskNoteReviewStatus {
 }
 
 function canNoteControlKnowledge(note: TaskNote): boolean {
-  if (getEffectiveReviewStatus(note) !== "APPROVED") {
-    return Boolean(
-      note.permissions.canControlKnowledge ??
-        (note.permissions.canReview || note.permissions.canConfigure),
-    );
+  if (typeof note.permissions.canControlKnowledge === "boolean") {
+    return note.permissions.canControlKnowledge;
   }
-  return Boolean(
-    note.permissions.canControlKnowledge ??
-      (note.permissions.canConfigure ||
-        note.permissions.canDelete ||
-        note.permissions.canEdit ||
-        note.permissions.canReview),
-  );
+  return Boolean(note.permissions.canConfigure || note.permissions.canReview);
 }
 
 function canNotePurgeArtifact(note: TaskNote): boolean {
@@ -339,6 +338,14 @@ function TaskNoteLiveStudioPane({
     isApproved && Boolean(note.knowledgeSync || manualSyncTriggered),
   );
   const liveSync = statusQuery.data ?? note.knowledgeSync;
+  const liveAvailability = deriveKnowledgeAvailability({
+    reviewVerdict: effectiveStatus,
+    knowledgeAvailability:
+      liveSync?.knowledgeAvailability ?? note.knowledgeAvailability,
+    knowledgeSync: liveSync,
+    currentVersion: versionNo,
+    canControlKnowledge: canNoteControlKnowledge(note),
+  });
 
   const shouldLoadChunks =
     isApproved &&
@@ -602,11 +609,11 @@ function TaskNoteLiveStudioPane({
   const resolvedReviewer =
     note.reviewerName ||
     (note.reviewedBy ? authorDirectory.get(note.reviewedBy) : undefined);
-  const encodedProjectId = encodeURIComponent(projectId);
-  const targetTaskSegment = encodeURIComponent(
-    note.taskKey?.trim() || note.taskId,
-  );
-  const taskHref = `/projects/${encodedProjectId}/work/${targetTaskSegment}`;
+  const taskHref = buildTaskHref({
+    projectId,
+    taskKey: note.taskKey,
+    taskId: note.taskId,
+  });
   const canDownloadR2 = isApproved && Boolean(note.file);
 
   return (
@@ -658,6 +665,12 @@ function TaskNoteLiveStudioPane({
             <ApprovalStatusBadge
               status={effectiveStatus}
               label={t(`taskNotes.status.${effectiveStatus}`)}
+            />
+
+            <KnowledgeAvailabilityBadge
+              availability={{ ...liveAvailability, canRetry: false }}
+              variant="compact"
+              showReviewPill={false}
             />
 
             {isDeepLinked && (
@@ -821,6 +834,8 @@ function TaskNoteLiveStudioPane({
         <KnowledgeTelemetryDock
           status={effectiveStatus}
           knowledgeSync={liveSync}
+          knowledgeAvailability={liveAvailability}
+          version={versionNo}
           file={note.file}
           storageReference={note.storageReference}
           reviewHistoryCount={reviewHistoryEntries.length}
@@ -845,6 +860,7 @@ function TaskNoteLiveStudioPane({
         file={note.file}
         storageReference={note.storageReference}
         knowledgeSync={liveSync}
+        knowledgeAvailability={liveAvailability}
         chunksData={chunksQuery.data}
         isChunksPending={chunksQuery.isPending}
         reviewHistory={reviewHistoryEntries}
@@ -926,6 +942,18 @@ function TaskNoteQueueRow({
     [note.contentMarkdown, note.accomplishments, note.approach, note.reason],
   );
 
+  const rowAvailability = useMemo(
+    () =>
+      deriveKnowledgeAvailability({
+        reviewVerdict: effectiveStatus,
+        knowledgeAvailability: note.knowledgeAvailability,
+        knowledgeSync: note.knowledgeSync,
+        currentVersion: versionNo,
+        canControlKnowledge: canNoteControlKnowledge(note),
+      }),
+    [effectiveStatus, note, versionNo],
+  );
+
   const pipeline = useMemo(
     () =>
       effectiveStatus === "APPROVED"
@@ -988,11 +1016,22 @@ function TaskNoteQueueRow({
             </h3>
           </div>
 
-          <ApprovalStatusBadge
-            status={effectiveStatus}
-            label={t(`taskNotes.status.${effectiveStatus}`)}
-            className="shrink-0"
-          />
+          <div className="flex shrink-0 items-center gap-1">
+            <ApprovalStatusBadge
+              status={effectiveStatus}
+              label={t(`taskNotes.status.${effectiveStatus}`)}
+              className="shrink-0"
+            />
+            {(effectiveStatus === "APPROVED" ||
+              Boolean(note.knowledgeAvailability)) && (
+              <KnowledgeAvailabilityBadge
+                availability={{ ...rowAvailability, canRetry: false }}
+                variant="compact"
+                showReviewPill={false}
+                className="shrink-0"
+              />
+            )}
+          </div>
         </div>
 
         {/* Single Quiet Metadata & Signal Line */}
@@ -1162,20 +1201,34 @@ export default function WorkNotesWorkspace({
 }) {
   const t = useTranslations("workNotes");
   const tg = useTranslations("workNotes.governance");
+  const commonT = useTranslations("common");
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const deepLinkNoteId = useSearchParams().get("noteId");
+  const searchParams = useSearchParams();
+  const deepLinkNoteId = searchParams.get("noteId");
+  const deepLinkTaskId = searchParams.get("taskId")?.trim() || null;
+  const safeReturnUrl = sanitizeReturnUrl(searchParams.get("returnUrl"), "");
   const query = useProjectTaskNotesQuery(projectId, page);
   const deepLinkQuery = useProjectTaskNoteQuery(
     projectId,
     deepLinkNoteId ?? "",
   );
+  const deepLinkTaskNotesQuery = useTaskNotesQuery(
+    projectId,
+    deepLinkTaskId && isWorkNoteId(deepLinkTaskId) ? deepLinkTaskId : "",
+  );
   const listAccessLost = isAccessOrResourceUnavailableError(query.error);
   const deepLinkAccessLost = isAccessOrResourceUnavailableError(
     deepLinkQuery.error,
   );
+  const deepLinkTaskAccessLost = isAccessOrResourceUnavailableError(
+    deepLinkTaskNotesQuery.error,
+  );
   const visibleList = listAccessLost ? undefined : query.data;
   const visibleDeepLink = deepLinkAccessLost ? undefined : deepLinkQuery.data;
+  const visibleDeepLinkTaskNotes = deepLinkTaskAccessLost
+    ? undefined
+    : deepLinkTaskNotesQuery.data;
   const invalidDeepLink = Boolean(
     deepLinkNoteId &&
       (!isWorkNoteId(projectId) || !isWorkNoteId(deepLinkNoteId)),
@@ -1185,7 +1238,9 @@ export default function WorkNotesWorkspace({
   );
 
   const [search, setSearch] = useState("");
-  const [selectedTaskId, setSelectedTaskId] = useState("ALL");
+  const [selectedTaskId, setSelectedTaskId] = useState(
+    deepLinkTaskId ?? "ALL",
+  );
   const [selectedAuthorId, setSelectedAuthorId] = useState("ALL");
   const [selectedReviewStatus, setSelectedReviewStatus] =
     useState<ReviewFilterTab>("ALL");
@@ -1222,14 +1277,24 @@ export default function WorkNotesWorkspace({
 
   const allLoadedNotes = useMemo(() => {
     const raw = visibleList?.data ?? [];
-    if (
-      visibleDeepLink &&
-      !raw.some((item) => item.id === visibleDeepLink.id)
-    ) {
-      return [visibleDeepLink, ...raw];
+    const seen = new Set<string>();
+    const merged: TaskNote[] = [];
+    const pushIfNew = (item: TaskNote) => {
+      if (seen.has(item.id)) return;
+      seen.add(item.id);
+      merged.push(item);
+    };
+    if (visibleDeepLink) {
+      pushIfNew(visibleDeepLink);
     }
-    return raw;
-  }, [visibleList?.data, visibleDeepLink]);
+    for (const item of visibleDeepLinkTaskNotes?.data ?? []) {
+      pushIfNew(item);
+    }
+    for (const item of raw) {
+      pushIfNew(item);
+    }
+    return merged;
+  }, [visibleList?.data, visibleDeepLink, visibleDeepLinkTaskNotes?.data]);
 
   const authorDirectory = useMemo(() => {
     const map = new Map<string, string>();
@@ -1276,6 +1341,23 @@ export default function WorkNotesWorkspace({
     }
     return [...map.values()];
   }, [allLoadedNotes, t]);
+
+  const effectiveTaskOptions = useMemo(() => {
+    if (
+      selectedTaskId !== "ALL" &&
+      !taskOptions.some((opt) => opt.taskId === selectedTaskId)
+    ) {
+      const suffix = selectedTaskId.slice(-4).toUpperCase() || "TASK";
+      return [
+        {
+          taskId: selectedTaskId,
+          label: t("taskNotes.taskCodeFallback", { code: suffix }),
+        },
+        ...taskOptions,
+      ];
+    }
+    return taskOptions;
+  }, [selectedTaskId, taskOptions, t]);
 
   const authorOptions = useMemo(() => {
     const map = new Map<string, { authorId: string; authorName: string }>();
@@ -1613,6 +1695,22 @@ export default function WorkNotesWorkspace({
     <main className="mx-auto w-full max-w-7xl px-4 pt-3 pb-36 sm:px-6 lg:px-8">
       <WorkNotesPageHeader projectId={projectId} active="tasks" />
 
+      {safeReturnUrl && (
+        <div className="mb-3">
+          <Link
+            href={safeReturnUrl}
+            data-testid="work-notes-back-context-link"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+          >
+            <ChevronLeftIcon
+              className="h-3.5 w-3.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{commonT("backToContext")}</span>
+          </Link>
+        </div>
+      )}
+
       {unavailableDeepLink && (
         <div
           role="status"
@@ -1821,7 +1919,7 @@ export default function WorkNotesWorkspace({
               )}
             >
               <option value="ALL">{t("taskNotes.allTasks")}</option>
-              {taskOptions.map((option) => (
+              {effectiveTaskOptions.map((option) => (
                 <option key={option.taskId} value={option.taskId}>
                   {option.label}
                 </option>

@@ -1674,4 +1674,37 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
       ),
     ).toBeNull();
   });
+
+  it("pre-fills the composer from ?prompt= without auto-sending and renders only safe ?returnUrl= back links", () => {
+    useSearchParamsMock.mockReturnValue(
+      new URLSearchParams(
+        "projectId=proj-core&prompt=Summarize+document+constraints&returnUrl=%2Fprojects%2Fproj-core%2Fdocuments%3FdocumentId%3Ddoc-9",
+      ),
+    );
+
+    const { unmount } = renderWorkspace();
+
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    expect(composer).toHaveValue("Summarize document constraints");
+    expect(streamAiChatAskMock).not.toHaveBeenCalled();
+
+    const backLink = screen.getByTestId("ai-chat-back-context-link");
+    expect(backLink).toHaveAttribute(
+      "href",
+      "/projects/proj-core/documents?documentId=doc-9",
+    );
+
+    unmount();
+
+    // Unsafe external returnUrl must be rejected by sanitizeReturnUrl
+    useSearchParamsMock.mockReturnValue(
+      new URLSearchParams(
+        "projectId=proj-core&returnUrl=https%3A%2F%2Fevil.example%2Fphish",
+      ),
+    );
+    renderWorkspace();
+    expect(
+      screen.queryByTestId("ai-chat-back-context-link"),
+    ).not.toBeInTheDocument();
+  });
 });

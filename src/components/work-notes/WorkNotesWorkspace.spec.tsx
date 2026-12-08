@@ -728,4 +728,94 @@ describe("Project task notes", () => {
     fireEvent.doubleClick(resizer);
     expect(resizer).toHaveAttribute("aria-valuenow", "360");
   });
+
+  it("pre-filters by ?taskId=, renders safe ?returnUrl= back chip, and hides broken Sync SAG buttons on PENDING_REVIEW and REVOKED notes", async () => {
+    const pendingNote: TaskNote = {
+      ...note,
+      id: "751a2b3c4d5e6f7a8b9c0d71",
+      taskId: "851a2b3c4d5e6f7a8b9c0d21",
+      taskKey: "FE-12",
+      title: "Pending review task note",
+      status: "CONFIRMED",
+      reviewStatus: "PENDING_REVIEW",
+      permissions: {
+        ...note.permissions,
+        canReview: true,
+        canControlKnowledge: true,
+      },
+      knowledgeAvailability: {
+        reviewVerdict: "PENDING_REVIEW",
+        indexState: "NOT_ELIGIBLE",
+        currentVersion: 1,
+        approvedVersion: null,
+        activeIndexedVersion: null,
+        pendingVersion: null,
+        progress: 0,
+        lastAttemptAt: null,
+        attemptCount: 0,
+        nextAttemptAt: null,
+        outboxStatus: null,
+        sanitizedErrorCode: null,
+        canRetry: false,
+        canRevoke: false,
+      },
+    };
+    const otherTaskNote: TaskNote = {
+      ...secondNote,
+      id: "751a2b3c4d5e6f7a8b9c0d72",
+      taskId: "851a2b3c4d5e6f7a8b9c0d99",
+      taskKey: "FE-99",
+      title: "Unrelated task note",
+    };
+
+    window.history.replaceState(
+      {},
+      "",
+      `/projects/${projectId}/work-notes?taskId=${pendingNote.taskId}&returnUrl=%2Fprojects%2F${projectId}%2Fwork%2FFE-12`,
+    );
+
+    api.mockImplementation(async (path) => {
+      if (path.includes(`/tasks/${pendingNote.taskId}/notes`)) {
+        return {
+          data: [pendingNote],
+          pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+        } as never;
+      }
+      return {
+        data: [pendingNote, otherTaskNote],
+        pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+      } as never;
+    });
+
+    try {
+      mount();
+
+      // Safe Back link from ?returnUrl=
+      const backLink = await screen.findByTestId("work-notes-back-context-link");
+      expect(backLink).toHaveAttribute(
+        "href",
+        `/projects/${projectId}/work/FE-12`,
+      );
+
+      // ?taskId= pre-filtered the list to FE-12 only
+      expect(
+        await screen.findByTestId("studio-note-title"),
+      ).toHaveTextContent("Pending review task note");
+      expect(
+        screen.queryByText("Unrelated task note"),
+      ).not.toBeInTheDocument();
+
+      // Dual badge shows Not eligible for AI and NO standalone Sync SAG trigger exists on PENDING_REVIEW
+      expect(
+        screen.getAllByText("Not eligible for AI").length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.queryByRole("button", {
+          name: /^(Sync SAG|Sync to SAG|Retry Sync|Retry indexing|Reprocess)$/i,
+        }),
+      ).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
 });

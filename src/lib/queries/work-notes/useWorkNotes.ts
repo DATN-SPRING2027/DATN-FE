@@ -8,6 +8,56 @@ import {
   recoverAuthSession,
 } from "@/lib/api-client";
 
+export type KnowledgeIndexState =
+  | "NOT_ELIGIBLE"
+  | "QUEUED"
+  | "INDEXING"
+  | "INDEXED"
+  | "PAUSED"
+  | "FAILED"
+  | "REVOKED"
+  | "UNVERIFIED";
+
+export type SanitizedKnowledgeErrorCode =
+  | "SAG_UNAVAILABLE"
+  | "SAG_PARSE_FAILED"
+  | "SAG_EXTRACT_FAILED"
+  | "SAG_INDEX_FAILED"
+  | "SAG_TIMEOUT"
+  | "SAG_STORAGE_ERROR"
+  | "SAG_UNKNOWN_ERROR";
+
+export type KnowledgeAvailabilityDto = Readonly<{
+  reviewVerdict: string;
+  indexState: KnowledgeIndexState;
+  currentVersion: number;
+  approvedVersion: number | null;
+  activeIndexedVersion: number | null;
+  pendingVersion: number | null;
+  progress: number;
+  lastAttemptAt: string | null;
+  attemptCount: number;
+  nextAttemptAt: string | null;
+  outboxStatus: "PENDING" | "PUBLISHED" | "FAILED" | null;
+  sanitizedErrorCode: SanitizedKnowledgeErrorCode | null;
+  canRetry: boolean;
+  canRevoke: boolean;
+}>;
+
+export type WorkReportsListFilters = Readonly<{
+  documentId?: string;
+  taskId?: string;
+}>;
+
+export type WorkReportsQueryOptions = Readonly<{
+  status?: WorkReportStatus | "ALL";
+  page?: number;
+  scope?: WorkReportScope;
+  enabled?: boolean;
+  documentId?: string;
+  taskId?: string;
+}>;
+
 export type WorkNotePermissions = Readonly<{
   canCreate: boolean;
   canEdit: boolean;
@@ -110,6 +160,7 @@ export type TaskNote = Readonly<{
   file?: ArtifactFileMetadata;
   storageReference?: DocumentStorageReference;
   knowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
   createdAt: string;
   updatedAt: string;
   permissions: WorkNotePermissions;
@@ -180,6 +231,9 @@ export type DocumentKnowledgeStatus = Readonly<{
   lastError?: string | null;
   syncedAt?: string;
   updatedAt?: string;
+  approvedVersion?: number | null;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
 }>;
 
 export type DocumentKnowledgeChunk = Readonly<{
@@ -300,6 +354,7 @@ export type ProjectDocumentSummary = Readonly<{
   description?: string;
   type: DocumentType;
   version: number;
+  approvedVersion?: number | null;
   status: DocumentStatus;
   createdBy: string;
   createdAt: string;
@@ -311,6 +366,8 @@ export type ProjectDocumentSummary = Readonly<{
   file?: Readonly<{ name: string; contentType: string; size: number }>;
   storageReference?: DocumentStorageReference;
   knowledgeSync?: DocumentKnowledgeStatus;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
   permissions: WorkNotePermissions;
 }>;
 
@@ -424,6 +481,8 @@ export type WorkReport = WorkReportInput &
     file?: ArtifactFileMetadata;
     storageReference?: DocumentStorageReference;
     knowledgeSync?: DocumentKnowledgeStatus;
+    knowledgeAvailability?: KnowledgeAvailabilityDto;
+    documentIds?: readonly string[];
     aiVerification?: import("./work-report-ai.api").WorkReportVerificationSummary;
     permissions: WorkNotePermissions;
   }>;
@@ -623,21 +682,36 @@ export const workNoteKeys = {
     status: WorkReportStatus | "ALL",
     page: number,
     scope: WorkReportScope = "MEMBER",
-  ) =>
-    scope === "LEADER"
+    filters?: WorkReportsListFilters,
+  ) => {
+    const hasFilters = Boolean(filters?.documentId || filters?.taskId);
+    const base =
+      scope === "LEADER"
+        ? ([
+            ...workNoteKeys.project(projectId),
+            "reports",
+            "LEADER",
+            status,
+            page,
+          ] as const)
+        : ([
+            ...workNoteKeys.project(projectId),
+            "reports",
+            status,
+            page,
+          ] as const);
+    return hasFilters
       ? ([
-          ...workNoteKeys.project(projectId),
-          "reports",
-          "LEADER",
-          status,
-          page,
+          ...base,
+          {
+            ...(filters?.documentId ? { documentId: filters.documentId } : {}),
+            ...(filters?.taskId ? { taskId: filters.taskId } : {}),
+          },
         ] as const)
-      : ([
-          ...workNoteKeys.project(projectId),
-          "reports",
-          status,
-          page,
-        ] as const),
+      : base;
+  },
+  report: (projectId: string, reportId: string) =>
+    [...workNoteKeys.project(projectId), "report", reportId] as const,
   settings: (projectId: string, scope: WorkReportScope = "MEMBER") =>
     scope === "LEADER"
       ? ([...workNoteKeys.project(projectId), "settings", "LEADER"] as const)
@@ -675,10 +749,15 @@ export const workNotesApi = {
     page: number,
     signal?: AbortSignal,
     reviewStatus?: TaskNoteReviewStatus | "ALL",
+    taskId?: string,
   ) {
     const params = new URLSearchParams(listQuery({ page, pageSize: 50 }));
     if (reviewStatus && reviewStatus !== "ALL") {
       params.set("reviewStatus", reviewStatus);
+    }
+    const trimmedTaskId = taskId?.trim();
+    if (trimmedTaskId && trimmedTaskId !== "ALL") {
+      params.set("taskId", trimmedTaskId);
     }
     return apiClient<WorkNotesPage<TaskNote>>(
       `${projectPath(projectId)}/work-notes?${params.toString()}`,
@@ -1129,12 +1208,26 @@ export const workNotesApi = {
     page: number,
     signal?: AbortSignal,
     scope?: WorkReportScope,
+    filters?: WorkReportsListFilters,
   ) {
     const params = new URLSearchParams(listQuery({ page, pageSize: 100 }));
     if (status !== "ALL") params.set("status", status);
     if (scope && scope !== "MEMBER") params.set("scope", scope);
+    const trimmedDocId = filters?.documentId?.trim();
+    if (trimmedDocId) params.set("documentId", trimmedDocId);
+    const trimmedTaskId = filters?.taskId?.trim();
+    if (trimmedTaskId) params.set("taskId", trimmedTaskId);
     return apiClient<WorkNotesPage<WorkReport>>(
       `${projectPath(projectId)}/work-reports?${params}`,
+      {
+        signal,
+        cache: "no-store",
+      },
+    );
+  },
+  getWorkReport(projectId: string, reportId: string, signal?: AbortSignal) {
+    return apiClient<WorkReport>(
+      `${projectPath(projectId)}/work-reports/${encodeURIComponent(reportId)}`,
       {
         signal,
         cache: "no-store",
@@ -1332,15 +1425,27 @@ export function useProjectTaskNotesQuery(
   projectId: string,
   page: number,
   reviewStatus?: TaskNoteReviewStatus | "ALL",
+  taskId?: string,
 ) {
-  const key =
+  const normalizedTaskId =
+    taskId && taskId.trim() !== "" && taskId !== "ALL" ? taskId.trim() : undefined;
+  const baseKey =
     reviewStatus && reviewStatus !== "ALL"
       ? ([...workNoteKeys.projectNotes(projectId, page), reviewStatus] as const)
       : workNoteKeys.projectNotes(projectId, page);
+  const key = normalizedTaskId
+    ? ([...baseKey, { taskId: normalizedTaskId }] as const)
+    : baseKey;
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
-      workNotesApi.listProjectTaskNotes(projectId, page, signal, reviewStatus),
+      workNotesApi.listProjectTaskNotes(
+        projectId,
+        page,
+        signal,
+        reviewStatus,
+        normalizedTaskId,
+      ),
     enabled: isWorkNoteId(projectId),
     retry: false,
     staleTime: 10_000,
@@ -1901,20 +2006,285 @@ export async function uploadDocumentFileWithProgress(
   });
 }
 
+export function deriveKnowledgeAvailability(input: Readonly<{
+  reviewVerdict: string;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
+  knowledgeSync?: DocumentKnowledgeStatus;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
+  currentVersion?: number;
+  approvedVersion?: number | null;
+  canControlKnowledge?: boolean;
+}>): KnowledgeAvailabilityDto {
+  if (input.knowledgeAvailability) {
+    return input.knowledgeAvailability;
+  }
+
+  const normalizedVerdict = (input.reviewVerdict || "DRAFT").toUpperCase();
+  const currentVersion =
+    typeof input.currentVersion === "number" && input.currentVersion >= 1
+      ? Math.trunc(input.currentVersion)
+      : (input.knowledgeSync?.version ?? 1);
+  const approvedVersion =
+    typeof input.approvedVersion === "number" && input.approvedVersion >= 1
+      ? Math.trunc(input.approvedVersion)
+      : normalizedVerdict === "APPROVED"
+        ? currentVersion
+        : null;
+  const canControl = Boolean(input.canControlKnowledge);
+
+  const isSyncIndexed = (sync?: DocumentKnowledgeStatus): boolean => {
+    if (!sync) return false;
+    const st = (sync.status ?? "").toUpperCase();
+    const docSt = (sync.documentStatus ?? "").toUpperCase();
+    const knSt = (sync.knowledgeStatus ?? "").toUpperCase();
+    const stage = (sync.currentStage ?? "").toUpperCase();
+    if (
+      st === "REVOKED" ||
+      st === "FAILED" ||
+      st === "INDEX_FAILED" ||
+      st === "PAUSED" ||
+      st === "PAUSING" ||
+      docSt === "FAILED" ||
+      docSt === "PAUSED" ||
+      docSt === "PENDING" ||
+      docSt === "LOADING" ||
+      docSt === "EXTRACTING"
+    ) {
+      return false;
+    }
+    const settled =
+      sync.knowledgeReady === true ||
+      knSt === "DATA_READY" ||
+      knSt === "KNOWLEDGE_READY" ||
+      knSt === "READY";
+    return (
+      st === "COMPLETED" ||
+      st === "KNOWLEDGE_READY" ||
+      st === "READY" ||
+      ((st === "SEARCH_READY" || sync.searchReady === true || stage === "COMPLETE") &&
+        (settled ||
+          (![
+            "PROCESSING",
+            "EXTRACTING",
+            "RUNNING",
+            "QUEUED",
+            "PENDING",
+          ].includes(knSt) &&
+            (sync.progress ?? 100) >= 100)))
+    );
+  };
+
+  const approvedSync =
+    input.activeApprovedKnowledgeSync ??
+    (approvedVersion !== null && input.knowledgeSync?.version === approvedVersion
+      ? input.knowledgeSync
+      : undefined);
+  const activeIndexedVersion =
+    approvedVersion !== null && isSyncIndexed(approvedSync)
+      ? approvedVersion
+      : null;
+
+  const hasApprovedVersion = approvedVersion !== null && approvedVersion >= 1;
+  if (normalizedVerdict !== "APPROVED" && !hasApprovedVersion) {
+    return {
+      reviewVerdict: normalizedVerdict,
+      indexState: "NOT_ELIGIBLE",
+      currentVersion,
+      approvedVersion: null,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: null,
+      attemptCount: 0,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: false,
+    };
+  }
+
+  const targetSync =
+    normalizedVerdict === "APPROVED"
+      ? (input.knowledgeSync ?? approvedSync)
+      : (approvedSync ?? input.knowledgeSync);
+
+  const rawStatus = (targetSync?.status ?? "NOT_SYNCED").toUpperCase();
+  const rawStage = (targetSync?.currentStage ?? targetSync?.parserStatus ?? "").toUpperCase();
+  const rawDocStatus = (targetSync?.documentStatus ?? "").toUpperCase();
+
+  let indexState: KnowledgeIndexState = "UNVERIFIED";
+  if (rawStatus === "REVOKED" || rawStage === "REVOKED") {
+    indexState = "REVOKED";
+  } else if (
+    rawStatus === "FAILED" ||
+    rawStatus === "INDEX_FAILED" ||
+    rawStatus === "ERROR" ||
+    rawDocStatus === "FAILED"
+  ) {
+    indexState = "FAILED";
+  } else if (
+    rawStatus === "PAUSED" ||
+    rawStatus === "PAUSING" ||
+    rawStage === "PAUSED" ||
+    rawStage === "PAUSING" ||
+    rawDocStatus === "PAUSED" ||
+    rawDocStatus === "PAUSING"
+  ) {
+    indexState = "PAUSED";
+  } else if (rawStatus === "UNVERIFIED" || rawStatus === "NOT_SYNCED") {
+    indexState = "UNVERIFIED";
+  } else if (isSyncIndexed(targetSync)) {
+    indexState = "INDEXED";
+  } else if (
+    rawStatus === "QUEUED_OUTBOX" ||
+    rawStatus === "QUEUED" ||
+    rawStatus === "RECEIVED" ||
+    rawStage === "QUEUED" ||
+    rawStage.includes("OUTBOX") ||
+    (rawStage.includes("RECEIVE") &&
+      rawDocStatus !== "LOADING" &&
+      rawStatus !== "UPLOADING")
+  ) {
+    indexState = "QUEUED";
+  } else if (targetSync) {
+    indexState = "INDEXING";
+  }
+
+  const rawErrorCode =
+    targetSync?.error &&
+    typeof targetSync.error === "object" &&
+    typeof (targetSync.error as Record<string, unknown>).code === "string"
+      ? String((targetSync.error as Record<string, unknown>).code).toUpperCase()
+      : null;
+
+  const knownCodes = new Set<SanitizedKnowledgeErrorCode>([
+    "SAG_UNAVAILABLE",
+    "SAG_PARSE_FAILED",
+    "SAG_EXTRACT_FAILED",
+    "SAG_INDEX_FAILED",
+    "SAG_TIMEOUT",
+    "SAG_STORAGE_ERROR",
+    "SAG_UNKNOWN_ERROR",
+  ]);
+  const sanitizedErrorCode: SanitizedKnowledgeErrorCode | null =
+    rawErrorCode && knownCodes.has(rawErrorCode as SanitizedKnowledgeErrorCode)
+      ? (rawErrorCode as SanitizedKnowledgeErrorCode)
+      : indexState === "FAILED"
+        ? "SAG_UNKNOWN_ERROR"
+        : null;
+
+  const pendingVersion =
+    activeIndexedVersion !== null && currentVersion > activeIndexedVersion
+      ? currentVersion
+      : indexState === "QUEUED" || indexState === "INDEXING"
+        ? currentVersion
+        : null;
+
+  return {
+    reviewVerdict: normalizedVerdict,
+    indexState,
+    currentVersion,
+    approvedVersion,
+    activeIndexedVersion:
+      indexState === "INDEXED"
+        ? (activeIndexedVersion ?? approvedVersion ?? currentVersion)
+        : activeIndexedVersion,
+    pendingVersion,
+    progress:
+      typeof targetSync?.progress === "number" && Number.isFinite(targetSync.progress)
+        ? Math.max(0, Math.min(100, Math.round(targetSync.progress)))
+        : indexState === "INDEXED"
+          ? 100
+          : 0,
+    lastAttemptAt: targetSync?.syncedAt ?? targetSync?.updatedAt ?? null,
+    attemptCount: 0,
+    nextAttemptAt: null,
+    outboxStatus: null,
+    sanitizedErrorCode,
+    canRetry:
+      canControl &&
+      normalizedVerdict === "APPROVED" &&
+      (indexState === "FAILED" || indexState === "UNVERIFIED"),
+    canRevoke:
+      canControl &&
+      hasApprovedVersion &&
+      indexState !== "REVOKED",
+  };
+}
+
 export function useWorkReportsQuery(
   projectId: string,
-  status: WorkReportStatus | "ALL",
+  statusOrOptions: WorkReportStatus | "ALL" | WorkReportsQueryOptions,
+  page?: number,
+  scope?: WorkReportScope,
+  enabled?: boolean,
+  filters?: WorkReportsListFilters,
+): ReturnType<typeof useQuery<WorkNotesPage<WorkReport>>>;
+export function useWorkReportsQuery(
+  projectId: string,
+  statusOrOptions: WorkReportStatus | "ALL" | WorkReportsQueryOptions = "ALL",
   page = 1,
   scope: WorkReportScope = "MEMBER",
   enabled = true,
+  filters?: WorkReportsListFilters,
 ) {
+  const isOptionsObject =
+    typeof statusOrOptions === "object" && statusOrOptions !== null;
+  const resolvedStatus: WorkReportStatus | "ALL" = isOptionsObject
+    ? (statusOrOptions.status ?? "ALL")
+    : statusOrOptions;
+  const resolvedPage = isOptionsObject ? (statusOrOptions.page ?? 1) : page;
+  const resolvedScope: WorkReportScope = isOptionsObject
+    ? (statusOrOptions.scope ?? "MEMBER")
+    : scope;
+  const resolvedEnabled = isOptionsObject
+    ? (statusOrOptions.enabled ?? true)
+    : enabled;
+  const resolvedFilters: WorkReportsListFilters | undefined = isOptionsObject
+    ? statusOrOptions.documentId || statusOrOptions.taskId
+      ? {
+          ...(statusOrOptions.documentId
+            ? { documentId: statusOrOptions.documentId }
+            : {}),
+          ...(statusOrOptions.taskId ? { taskId: statusOrOptions.taskId } : {}),
+        }
+      : undefined
+    : filters;
+
   return useQuery({
-    queryKey: workNoteKeys.reports(projectId, status, page, scope),
+    queryKey: workNoteKeys.reports(
+      projectId,
+      resolvedStatus,
+      resolvedPage,
+      resolvedScope,
+      resolvedFilters,
+    ),
     queryFn: ({ signal }) =>
-      scope === "LEADER"
-        ? workNotesApi.listReports(projectId, status, page, signal, "LEADER")
-        : workNotesApi.listReports(projectId, status, page, signal),
-    enabled: isWorkNoteId(projectId) && enabled,
+      resolvedFilters
+        ? workNotesApi.listReports(
+            projectId,
+            resolvedStatus,
+            resolvedPage,
+            signal,
+            resolvedScope === "LEADER" ? "LEADER" : undefined,
+            resolvedFilters,
+          )
+        : resolvedScope === "LEADER"
+          ? workNotesApi.listReports(
+              projectId,
+              resolvedStatus,
+              resolvedPage,
+              signal,
+              "LEADER",
+            )
+          : workNotesApi.listReports(
+              projectId,
+              resolvedStatus,
+              resolvedPage,
+              signal,
+            ),
+    enabled: isWorkNoteId(projectId) && resolvedEnabled,
     retry: false,
     staleTime: 10_000,
     refetchIntervalInBackground: false,
@@ -1934,6 +2304,21 @@ export function useWorkReportsQuery(
         20_000,
       );
     },
+  });
+}
+
+export function useWorkReportQuery(
+  projectId: string,
+  reportId: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: workNoteKeys.report(projectId, reportId),
+    queryFn: ({ signal }) =>
+      workNotesApi.getWorkReport(projectId, reportId, signal),
+    enabled: isWorkNoteId(projectId) && isWorkNoteId(reportId) && enabled,
+    retry: false,
+    staleTime: 15_000,
   });
 }
 

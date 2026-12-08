@@ -22,6 +22,7 @@ import {
   ArrowRightIcon,
   BranchIcon,
   CheckLineIcon,
+  ChevronLeftIcon,
   CloseLineIcon,
   ChevronDownIcon,
   ComposeChatIcon,
@@ -33,6 +34,7 @@ import {
   SidebarPanelIcon,
 } from "@/icons";
 import { ApiError, isAccessOrResourceUnavailableError } from "@/lib/api-client";
+import { sanitizeReturnUrl } from "@/lib/navigation/context-links";
 import {
   streamAiChatAsk,
   streamAiChatRegenerate,
@@ -355,6 +357,7 @@ const AiChatComposerSection = memo(function AiChatComposerSection({
 
 function AiChatWorkspaceContent() {
   const t = useTranslations("AiChat");
+  const tCommon = useTranslations("common");
   const tPage = useTranslations("pageTitles");
   const router = useRouter();
   const pathname = usePathname();
@@ -404,6 +407,8 @@ function AiChatWorkspaceContent() {
   );
 
   const urlProjectId = searchParams.get("projectId");
+  const urlPrompt = searchParams.get("prompt");
+  const safeReturnUrl = sanitizeReturnUrl(searchParams.get("returnUrl"), "");
   const [manualProjectId, setManualProjectId] = useState<string | null>(null);
 
   const selectedProject: Project | null = useMemo(() => {
@@ -487,8 +492,20 @@ function AiChatWorkspaceContent() {
   const deltaRafIdRef = useRef<number | null>(null);
   const branchNavEpochRef = useRef(0);
   const composerControllerRef = useRef<AiChatComposerHandle | null>(null);
+  const lastAppliedUrlPromptRef = useRef<string | null>(null);
   const engineMenuRef = useRef<HTMLDivElement | null>(null);
   const projectMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Pre-fill composer when navigated via ?prompt=... WITHOUT ever auto-sending.
+  useEffect(() => {
+    const trimmed = urlPrompt?.trim() ?? "";
+    if (!trimmed || !projectId) return;
+    if (lastAppliedUrlPromptRef.current === trimmed) return;
+    const controller = composerControllerRef.current;
+    if (!controller) return;
+    lastAppliedUrlPromptRef.current = trimmed;
+    controller.setValue(trimmed.slice(0, 2000));
+  }, [urlPrompt, projectId]);
 
   const cancelScheduledDeltaRaf = useCallback(() => {
     if (deltaRafIdRef.current !== null && typeof window !== "undefined") {
@@ -2303,6 +2320,21 @@ function AiChatWorkspaceContent() {
               />
               <span className="hidden xsm:inline">{t("tokenUsageButton")}</span>
             </button>
+            {safeReturnUrl && (
+              <Link
+                href={safeReturnUrl}
+                data-testid="ai-chat-back-context-link"
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200/80 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-3 dark:border-white/10 dark:bg-gpt-popover dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+              >
+                <ChevronLeftIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 rtl:rotate-180"
+                />
+                <span className="hidden sm:inline">
+                  {tCommon("backToContext")}
+                </span>
+              </Link>
+            )}
             <button
               type="button"
               data-testid="ai-chat-mind-map-trigger"
