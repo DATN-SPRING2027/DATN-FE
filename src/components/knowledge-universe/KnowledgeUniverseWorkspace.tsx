@@ -276,6 +276,9 @@ function KnowledgeUniverseContent() {
     );
     if (urlProjectId !== projectId) {
       const params = new URLSearchParams(searchParamsString);
+      if (urlProjectId) {
+        params.delete("unitId");
+      }
       params.set("projectId", projectId);
       router.replace(`${pathname}?${params.toString()}`);
     }
@@ -314,6 +317,8 @@ function KnowledgeUniverseContent() {
     UniverseKnowledgeEdge[]
   >([]);
   const [pageLoading, setPageLoading] = React.useState(false);
+  const [clustersSettledProjectId, setClustersSettledProjectId] =
+    React.useState<string | null>(null);
   const [cursors, setCursors] = React.useState<Array<string | undefined>>([
     undefined,
   ]);
@@ -325,6 +330,7 @@ function KnowledgeUniverseContent() {
     null,
   );
   const [detailLoading, setDetailLoading] = React.useState(false);
+  const [detailError, setDetailError] = React.useState("");
   const [showList, setShowList] = React.useState(false);
   const [matches, setMatches] = React.useState<UniverseKnowledgeMatch[]>([]);
   const [sceneFailure, setSceneFailure] = React.useState<
@@ -347,7 +353,15 @@ function KnowledgeUniverseContent() {
   const hoverPrefetchTimerRef = React.useRef<number | null>(null);
   const hoverPrefetchAbortRef = React.useRef<AbortController | null>(null);
 
-  const trees = manifest?.trees ?? EMPTY_TREES;
+  const trees = React.useMemo(
+    () =>
+      projectId
+        ? (manifest?.trees ?? EMPTY_TREES).filter(
+            (tree) => tree.project_id === projectId,
+          )
+        : EMPTY_TREES,
+    [manifest, projectId],
+  );
   const sourceProjection = trees.some((tree) => tree.projection === "source");
   const current = React.useMemo(
     () => findKnowledgeCluster(trees, active),
@@ -463,6 +477,7 @@ function KnowledgeUniverseContent() {
     setSelected(null);
     setDetail(null);
     setDetailLoading(false);
+    setDetailError("");
   }, []);
 
   React.useEffect(() => {
@@ -577,6 +592,7 @@ function KnowledgeUniverseContent() {
       setSelected(null);
       setDetail(null);
       setDetailLoading(false);
+      setDetailError("");
       setCursors([undefined]);
       setPageIndex(0);
       setError("");
@@ -622,11 +638,25 @@ function KnowledgeUniverseContent() {
       setDetail(null);
       setSelected(null);
       setPageLoading(false);
+      setClustersSettledProjectId(null);
       setDetailLoading(false);
+      setDetailError("");
       setMatches([]);
       return;
     }
     const controller = new AbortController();
+    setManifest(null);
+    setActive(null);
+    setPage(null);
+    setAmbientPages([]);
+    setAmbientLinks([]);
+    setDetail(null);
+    setSelected(null);
+    setPageLoading(false);
+    setClustersSettledProjectId(null);
+    setDetailLoading(false);
+    setDetailError("");
+    setMatches([]);
     setLoading(true);
     setError("");
     void knowledgeUniverseApi
@@ -634,7 +664,9 @@ function KnowledgeUniverseContent() {
       .then((value) => {
         if (controller.signal.aborted) return;
         setManifest(value);
-        const overviewTrees = value.trees ?? [];
+        const overviewTrees = (value.trees ?? []).filter(
+          (tree) => tree.project_id === projectId,
+        );
         const roots = overviewTrees.flatMap((tree) =>
           tree.nodes
             .filter((node) => !node.parent_id)
@@ -649,6 +681,11 @@ function KnowledgeUniverseContent() {
           });
         } else {
           setActive(null);
+        }
+        if (overviewTrees.length > 0) {
+          setPageLoading(true);
+        } else {
+          setClustersSettledProjectId(projectId);
         }
         setCursors([undefined]);
         setPageIndex(0);
@@ -690,6 +727,7 @@ function KnowledgeUniverseContent() {
     if (cached) {
       setPage(cached);
       setPageLoading(false);
+      setClustersSettledProjectId(projectId);
       return;
     }
     const controller = new AbortController();
@@ -722,7 +760,10 @@ function KnowledgeUniverseContent() {
         if (!controller.signal.aborted) onFailure(reason);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setPageLoading(false);
+        if (!controller.signal.aborted) {
+          setPageLoading(false);
+          setClustersSettledProjectId(projectId);
+        }
       });
     return () => controller.abort();
   }, [
@@ -820,6 +861,7 @@ function KnowledgeUniverseContent() {
       setAmbientPages(cachedPages);
       setAmbientLinks(cachedLinks);
       setPageLoading(false);
+      setClustersSettledProjectId(projectId);
       return;
     }
 
@@ -871,7 +913,10 @@ function KnowledgeUniverseContent() {
       setAmbientPages(pages);
       setAmbientLinks(links);
     })().finally(() => {
-      if (!controller.signal.aborted) setPageLoading(false);
+      if (!controller.signal.aborted) {
+        setPageLoading(false);
+        setClustersSettledProjectId(projectId);
+      }
     });
     return () => controller.abort();
   }, [
@@ -884,17 +929,19 @@ function KnowledgeUniverseContent() {
   ]);
 
   React.useEffect(() => {
-    if (!projectId || !selected) return;
+    if (!projectId || !selected || selected.projectId !== projectId) return;
     const detailKey = `${projectId}:${selected.treeVersion}:${selected.unitId}`;
     const cachedDetail = detailCacheRef.current.get(detailKey);
     if (cachedDetail) {
       setDetail(cachedDetail);
+      setDetailError("");
       setDetailLoading(false);
       return;
     }
     const controller = new AbortController();
     setDetailLoading(true);
     setDetail(null);
+    setDetailError("");
     void knowledgeUniverseApi
       .unit(projectId, selected.unitId, selected.treeVersion, controller.signal)
       .then((value) => {
@@ -903,18 +950,36 @@ function KnowledgeUniverseContent() {
         setDetail(value);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) onFailure(reason);
+        if (controller.signal.aborted) return;
+        if (reason instanceof DOMException && reason.name === "AbortError") {
+          return;
+        }
+        if (reason instanceof ApiError && [401, 409].includes(reason.status)) {
+          onFailure(reason);
+          return;
+        }
+        const message =
+          reason instanceof ApiError ? reason.message : t("loadFailed");
+        setDetail(null);
+        if (reason instanceof ApiError && [403, 404].includes(reason.status)) {
+          setSelected(null);
+          setDetailError("");
+          setError(message);
+          return;
+        }
+        setDetailError(message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selected, onFailure]);
+  }, [projectId, selected, onFailure, t]);
 
-  const activePages = React.useMemo(
-    () => (current?.node.is_leaf ? (page ? [page] : []) : ambientPages),
-    [current?.node.is_leaf, page, ambientPages],
-  );
+  const activePages = React.useMemo(() => {
+    if (!projectId) return [];
+    const rawPages = current?.node.is_leaf ? (page ? [page] : []) : ambientPages;
+    return rawPages.filter((p) => p.project_id === projectId);
+  }, [current?.node.is_leaf, page, ambientPages, projectId]);
 
   const allVisibleUnits = React.useMemo(() => {
     const seen = new Set<string>();
@@ -1382,13 +1447,16 @@ function KnowledgeUniverseContent() {
   );
 
   React.useEffect(() => {
-    if (!projectId || !urlUnitId || trees.length === 0) return;
+    if (!projectId || !urlUnitId || loading) return;
     if (urlProjectId && urlProjectId !== projectId) return;
+    const projectTrees = trees.filter((tree) => tree.project_id === projectId);
+    if (projectTrees.length === 0) return;
     const hydrationKey = `${projectId}:${urlUnitId}`;
     if (hydratedUrlUnitRef.current === hydrationKey) return;
 
     const matchedVisible = allVisibleUnits.find(
-      (entry) => entry.unit.id === urlUnitId,
+      (entry) =>
+        entry.unit.id === urlUnitId && entry.ref.project_id === projectId,
     );
     if (matchedVisible) {
       hydratedUrlUnitRef.current = hydrationKey;
@@ -1396,13 +1464,13 @@ function KnowledgeUniverseContent() {
       return;
     }
 
-    if (pageLoading) return;
-    const fallbackTree = trees[0];
+    if (pageLoading || clustersSettledProjectId !== projectId) return;
+    const fallbackTree = projectTrees[0];
     if (!fallbackTree) return;
     hydratedUrlUnitRef.current = hydrationKey;
     setSelected({
       unitId: urlUnitId,
-      projectId: fallbackTree.project_id || projectId,
+      projectId: fallbackTree.project_id,
       treeVersion: fallbackTree.tree_version,
       nodeId:
         fallbackTree.nodes.find((n) => !n.parent_id)?.id ??
@@ -1413,9 +1481,11 @@ function KnowledgeUniverseContent() {
     projectId,
     urlProjectId,
     urlUnitId,
+    loading,
     trees,
     allVisibleUnits,
     pageLoading,
+    clustersSettledProjectId,
     selectUnit,
   ]);
 
@@ -2171,6 +2241,15 @@ function KnowledgeUniverseContent() {
               <Loader2 className="size-4 animate-spin" />
               {t("loadingEvidence")}
             </p>
+          )}
+          {!detailLoading && !detail && detailError && (
+            <div
+              role="alert"
+              data-testid="universe-detail-error"
+              className="m-3 rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-200"
+            >
+              {detailError}
+            </div>
           )}
           {detail && (
             <div className={styles.detailContent}>

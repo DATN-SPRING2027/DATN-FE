@@ -1924,10 +1924,17 @@ export default function ProjectWorkReportsWorkspace({
 
   const selectedReport = useMemo(() => {
     if (
-      unavailableDeepLinkReport &&
+      normalizedInitialReportId &&
       selectedReportId === normalizedInitialReportId
     ) {
-      return null;
+      if (unavailableDeepLinkReport) {
+        return null;
+      }
+      if (deepLinkReportQuery.isPending || deepLinkReportQuery.isError) {
+        return (
+          sortedReports.find((r) => r.id === normalizedInitialReportId) ?? null
+        );
+      }
     }
     return (
       sortedReports.find((r) => r.id === selectedReportId) ??
@@ -1939,7 +1946,17 @@ export default function ProjectWorkReportsWorkspace({
     selectedReportId,
     unavailableDeepLinkReport,
     normalizedInitialReportId,
+    deepLinkReportQuery.isPending,
+    deepLinkReportQuery.isError,
   ]);
+  const isMobileDetailVisible = Boolean(
+    mobileDetailOpen &&
+      selectedReport &&
+      !(
+        unavailableDeepLinkReport &&
+        selectedReportId === normalizedInitialReportId
+      ),
+  );
 
   const settingsMutation = useWorkNotesMutation(
     (value: ReportFrequency) =>
@@ -2378,6 +2395,7 @@ export default function ProjectWorkReportsWorkspace({
                     setPeriodFilter("DEFAULT");
                     setStatusFilter("ALL");
                     setSelectedReportId("");
+                    setMobileDetailOpen(false);
                     setEditingReportId("");
                     setSelectedBulkIds(new Set());
                     setPage(1);
@@ -2421,6 +2439,7 @@ export default function ProjectWorkReportsWorkspace({
                     setPeriodFilter("DEFAULT");
                     setStatusFilter("ALL");
                     setSelectedReportId("");
+                    setMobileDetailOpen(false);
                     setEditingReportId("");
                     setSelectedBulkIds(new Set());
                     setPage(1);
@@ -2493,6 +2512,7 @@ export default function ProjectWorkReportsWorkspace({
                   onChange={(event) => {
                     setPeriodFilter(event.target.value);
                     setSelectedReportId("");
+                    setMobileDetailOpen(false);
                     setEditingReportId("");
                     setSelectedBulkIds(new Set());
                   }}
@@ -2783,7 +2803,7 @@ export default function ProjectWorkReportsWorkspace({
                   data-testid="work-reports-split-workbench"
                   className={cn(
                     "flex flex-col md:h-[calc(100dvh-22.5rem)] md:min-h-[430px] md:max-h-[760px] md:flex-row md:overflow-hidden",
-                    mobileDetailOpen &&
+                    isMobileDetailVisible &&
                       "max-md:h-[calc(100dvh-16rem)] max-md:min-h-[440px] max-md:overflow-hidden",
                   )}
                 >
@@ -2797,7 +2817,7 @@ export default function ProjectWorkReportsWorkspace({
                     }
                     className={cn(
                       "min-h-0 w-full flex-col border-b border-gray-100 bg-gray-50/25 md:h-full md:w-[var(--split-pane-w)] md:shrink-0 md:border-b-0 md:overflow-hidden dark:border-gray-800 dark:bg-gray-950/30",
-                      mobileDetailOpen ? "hidden" : "flex",
+                      isMobileDetailVisible ? "hidden" : "flex",
                       isFocusReader ? "md:hidden" : "md:flex",
                     )}
                   >
@@ -2899,14 +2919,28 @@ export default function ProjectWorkReportsWorkspace({
                     data-testid="work-reports-reader-pane"
                     className={cn(
                       "min-h-0 min-w-0 flex-1 flex-col bg-white md:h-full md:overflow-hidden dark:bg-gray-900",
-                      mobileDetailOpen ? "flex" : "hidden md:flex",
+                      isMobileDetailVisible ? "flex" : "hidden md:flex",
                     )}
                   >
                     {!selectedReport ? (
-                      <div className="flex flex-1 items-center justify-center px-6 py-16 text-center text-sm text-gray-400 dark:text-gray-500">
-                        {sortedReports.length === 0
-                          ? t("noMatchingReports")
-                          : t("selectMemberPrompt")}
+                      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center text-sm text-gray-400 dark:text-gray-500">
+                        <button
+                          type="button"
+                          onClick={() => setMobileDetailOpen(false)}
+                          data-testid="work-reports-empty-back-to-list"
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 md:hidden dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        >
+                          <ChevronLeftIcon
+                            className="h-3.5 w-3.5 rtl:rotate-180"
+                            aria-hidden="true"
+                          />
+                          <span>{tg("backToListMobile")}</span>
+                        </button>
+                        <span>
+                          {sortedReports.length === 0
+                            ? t("noMatchingReports")
+                            : t("selectMemberPrompt")}
+                        </span>
                       </div>
                     ) : isEditingSelected &&
                       selectedReport.permissions.canEdit ? (

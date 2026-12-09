@@ -150,6 +150,8 @@ export default function HandoverPreflightPanel({
 
   const hasHardBlockers = preflight.hardBlockers.length > 0;
   const hasWarnings = !hasHardBlockers && preflight.warnings.length > 0;
+  const hasPreflightHash = Boolean(preflight.preflightHash?.trim());
+  const isAckDisabled = isLoading || !hasPreflightHash;
   const isCleanReady =
     !hasHardBlockers && !hasWarnings && preflight.readyToPublish;
 
@@ -372,16 +374,16 @@ export default function HandoverPreflightPanel({
             <label
               htmlFor={ackCheckboxId}
               className={`flex items-start gap-2.5 rounded-lg border border-warning-300/80 bg-white/90 px-3 py-2 text-xs font-medium text-gray-900 dark:border-warning-500/35 dark:bg-gray-900/80 dark:text-gray-100 ${
-                isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                isAckDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
               }`}
             >
               <input
                 id={ackCheckboxId}
                 type="checkbox"
-                checked={warningsAcknowledged}
-                disabled={isLoading}
+                checked={warningsAcknowledged && hasPreflightHash}
+                disabled={isAckDisabled}
                 onChange={(event) => {
-                  if (isLoading) return;
+                  if (isAckDisabled) return;
                   onWarningsAcknowledgedChange(event.target.checked);
                 }}
                 className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-brand-600 focus:ring-brand-500 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-800"

@@ -77,6 +77,16 @@ vi.mock("@/lib/queries/tasks/useTasks", () => ({
   },
   fetchProjectTasks: vi.fn().mockResolvedValue({ items: [] }),
 }));
+vi.mock("@/lib/queries/handovers/handover.service", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/queries/handovers/handover.service")
+    >();
+  return {
+    ...actual,
+    preflightDepartingPreview: vi.fn(),
+  };
+});
 vi.mock("@/lib/queries/handovers/useHandovers", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -348,6 +358,7 @@ describe("Wave 2 G01 / G02 / G04 / G07 Handover Frontend", () => {
     } as never);
     vi.mocked(useAddProjectMember).mockReturnValue(idleMutation() as never);
 
+    vi.mocked(handoverService.preflightDepartingPreview).mockReset();
     vi.mocked(useHandoversModule.useDepartingMemberPreviewQuery).mockReturnValue(
       { data: undefined, isPending: false, isFetching: false, isError: false, refetch: vi.fn() } as never,
     );
@@ -1716,7 +1727,9 @@ describe("Wave 2 G01 / G02 / G04 / G07 Handover Frontend", () => {
 
       // Check acknowledgment and retry auto-bundle -> succeeds with HASH_B + acknowledgeWarnings: true
       fireEvent.click(ackCheckbox);
-      const retryBtn = screen.getByRole("button", { name: /retry/i });
+      const retryBtn = screen.getByRole("button", {
+        name: /retry publication/i,
+      });
       expect(retryBtn).toBeEnabled();
       fireEvent.click(retryBtn);
 
@@ -1941,6 +1954,979 @@ describe("Wave 2 G01 / G02 / G04 / G07 Handover Frontend", () => {
       expect(
         screen.queryByTestId("handover-back-context-link"),
       ).not.toBeInTheDocument();
+    });
+
+    it("FE-R2-1a: customized selection calls server pre-draft preflight, blocks publish during loading/error, and sends server expectedPreflightHash + acknowledgeWarnings after retry & ack", async () => {
+      const HASH_CUSTOM = "c".repeat(64);
+      const createMutate = vi
+        .fn()
+        .mockResolvedValue({ data: { handoverId: HANDOVER_ID, version: 1 } });
+      const autoBundleMutate = vi.fn().mockResolvedValue({
+        data: { handover: makeHandover({ version: 2 }) },
+      });
+      const onCreated = vi.fn();
+
+      const defaultPreview: DepartingMemberPreviewDto = {
+        departingUserId: USER_A,
+        projectId: PROJECT_ID,
+        relatedProjects: [],
+        tasks: [
+          {
+            id: "69e923c77859fd1c702d4b01",
+            key: "CNTM-101",
+            title: "Rotate JWT keys",
+            status: "IN_PROGRESS",
+            priority: "HIGH",
+            version: 1,
+            updatedAt: "2026-11-01T00:00:00.000Z",
+            hasConfirmedNote: true,
+            confirmedNoteCount: 1,
+          },
+          {
+            id: "69e923c77859fd1c702d4b02",
+            key: "CNTM-102",
+            title: "Audit webhook retries",
+            status: "TODO",
+            priority: "MEDIUM",
+            version: 1,
+            updatedAt: "2026-11-01T00:00:00.000Z",
+            hasConfirmedNote: false,
+            confirmedNoteCount: 0,
+          },
+        ],
+        sources: [
+          {
+            kind: "PROJECT_DOCUMENT",
+            id: "69e923c77859fd1c702d4c01",
+            version: "1",
+            title: "Gateway Runbook",
+            summary: "Ops guide",
+            recipientReadable: true,
+            knowledgeIndexState: "INDEXED",
+          },
+          {
+            kind: "WORK_REPORT",
+            id: "69e923c77859fd1c702d4c02",
+            version: "2",
+            title: "Sprint 11 Summary",
+            summary: "Weekly summary",
+            recipientReadable: true,
+            knowledgeIndexState: "INDEXED",
+          },
+        ],
+        preflight: makePreflight({
+          preflightHash: HASH_A,
+          readyToPublish: true,
+          warnings: [],
+        }),
+      };
+
+      const customServerPreflight = makePreflight({
+        preflightHash: HASH_CUSTOM,
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "1 selected task is missing handover notes.",
+            count: 1,
+          },
+        ],
+        missingNoteTasks: [
+          {
+            taskId: "69e923c77859fd1c702d4b02",
+            key: "CNTM-102",
+            title: "Audit webhook retries",
+            status: "TODO",
+            priority: "MEDIUM",
+            isCriticalOrHigh: false,
+          },
+        ],
+      });
+
+      let rejectFirstPreflight: ((err: Error) => void) | undefined;
+      vi.mocked(handoverService.preflightDepartingPreview)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectFirstPreflight = reject;
+            }),
+        )
+        .mockResolvedValueOnce(customServerPreflight);
+
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: defaultPreview,
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+      vi.mocked(useHandoversModule.useCreateHandoverMutation).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: createMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={onCreated}
+        />,
+      );
+
+      // Step 1 -> Select departing member -> Step 2
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      // Step 2: Customize selection (uncheck CNTM-101 and Sprint 11 Summary)
+      fireEvent.click(screen.getByLabelText(/rotate jwt keys/i));
+      fireEvent.click(screen.getByLabelText(/sprint 11 summary/i));
+
+      // Advance to Step 3 -> triggers server pre-draft preflight for customized selection
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      // 1. While pending: shows loading skeleton, disables Publish, no synthetic local warning ack
+      expect(
+        await screen.findByTestId("handover-preflight-loading"),
+      ).toBeVisible();
+      const publishBtn = screen.getByRole("button", {
+        name: /create handover/i,
+      });
+      expect(publishBtn).toBeDisabled();
+      expect(
+        screen.queryByRole("checkbox", {
+          name: /i have reviewed these readiness warnings/i,
+        }),
+      ).not.toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(handoverService.preflightDepartingPreview).toHaveBeenCalledWith(
+          PROJECT_ID,
+          {
+            departingUserId: USER_A,
+            successorUserId: null,
+            taskIds: ["69e923c77859fd1c702d4b02"],
+            selectedSources: [
+              {
+                kind: "PROJECT_DOCUMENT",
+                id: "69e923c77859fd1c702d4c01",
+                version: "1",
+              },
+            ],
+          },
+          expect.anything(),
+        );
+      });
+
+      // 2. When server preflight fails: shows error with Retry and keeps Publish disabled
+      rejectFirstPreflight?.(
+        new ApiError(503, "SERVICE_UNAVAILABLE", "Preflight engine unavailable"),
+      );
+      expect(
+        await screen.findByTestId("handover-preflight-error"),
+      ).toBeVisible();
+      expect(publishBtn).toBeDisabled();
+
+      // 3. Click Retry -> resolves with server preflight warnings + HASH_CUSTOM
+      fireEvent.click(screen.getByRole("button", { name: /retry check/i }));
+
+      const ackCheckbox = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(ackCheckbox).toBeEnabled();
+      expect(publishBtn).toBeDisabled();
+
+      // 4. Acknowledge server warnings -> Publish enables and submits HASH_CUSTOM + acknowledgeWarnings: true
+      fireEvent.click(ackCheckbox);
+      expect(publishBtn).toBeEnabled();
+      fireEvent.click(publishBtn);
+
+      await waitFor(() => {
+        expect(autoBundleMutate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            overrideHandoverId: HANDOVER_ID,
+            input: {
+              taskIds: ["69e923c77859fd1c702d4b02"],
+              selectedSources: [
+                {
+                  kind: "PROJECT_DOCUMENT",
+                  id: "69e923c77859fd1c702d4c01",
+                  version: "1",
+                },
+              ],
+              expectedPreflightHash: HASH_CUSTOM,
+              acknowledgeWarnings: true,
+            },
+          }),
+        );
+      });
+      expect(onCreated).toHaveBeenCalledWith(HANDOVER_ID);
+    });
+
+    it("FE-R2-1b: blocks warning acknowledgment and publish when preflightHash is empty", async () => {
+      const autoBundleMutate = vi.fn();
+      const emptyHashPreflight = makePreflight({
+        preflightHash: "",
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "Missing notes",
+            count: 1,
+          },
+        ],
+      });
+
+      vi.mocked(handoverService.preflightDepartingPreview).mockResolvedValueOnce(
+        emptyHashPreflight,
+      );
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: false,
+            },
+            {
+              id: "69e923c77859fd1c702d4b02",
+              key: "CNTM-102",
+              title: "Audit retries",
+              status: "TODO",
+              priority: "MEDIUM",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({ preflightHash: HASH_A }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByLabelText(/audit retries/i));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      const ackCheckbox = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(ackCheckbox).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: /create handover/i }),
+      ).toBeDisabled();
+      expect(autoBundleMutate).not.toHaveBeenCalled();
+    });
+
+    it("FE-R2-1c: re-runs server pre-draft preflight and clears warning acknowledgment when successor changes on Step 3 for a customized selection", async () => {
+      const HASH_NO_SUCC = "d".repeat(64);
+      const HASH_WITH_SUCC = "e".repeat(64);
+      vi.mocked(handoverService.preflightDepartingPreview).mockImplementation(
+        async (_pid, body) =>
+          makePreflight({
+            preflightHash: body.successorUserId ? HASH_WITH_SUCC : HASH_NO_SUCC,
+            readyToPublish: false,
+            warnings: body.successorUserId
+              ? [
+                  {
+                    code: "SOURCES_EXCLUDED_FOR_RECIPIENT",
+                    severity: "WARNING",
+                    message: "1 source excluded for successor",
+                    count: 1,
+                  },
+                ]
+              : [
+                  {
+                    code: "SUCCESSOR_UNASSIGNED",
+                    severity: "WARNING",
+                    message: "No successor assigned",
+                  },
+                ],
+          }),
+      );
+
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+            {
+              id: "69e923c77859fd1c702d4b02",
+              key: "CNTM-102",
+              title: "Audit retries",
+              status: "TODO",
+              priority: "MEDIUM",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({ preflightHash: HASH_A }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByLabelText(/audit retries/i));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      const firstAck = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      fireEvent.click(firstAck);
+      expect(firstAck).toBeChecked();
+
+      // Switch successor on Step 3 -> must call preflightDepartingPreview with USER_B and clear acknowledgment
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /successor recipient \(b\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /binh successor/i,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(handoverService.preflightDepartingPreview).toHaveBeenCalledWith(
+          PROJECT_ID,
+          expect.objectContaining({
+            departingUserId: USER_A,
+            successorUserId: USER_B,
+            taskIds: ["69e923c77859fd1c702d4b01"],
+          }),
+          expect.anything(),
+        );
+      });
+
+      const refreshedAck = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(refreshedAck).not.toBeChecked();
+      expect(
+        screen.getByRole("button", { name: /create handover/i }),
+      ).toBeDisabled();
+    });
+
+    it("FE-R2-P1: does not self-deadlock pendingBundle recovery when existingOpenHandovers refetches with the newly created OPEN draft", async () => {
+      const stalePreflight = makePreflight({
+        preflightHash: HASH_B,
+        readyToPublish: false,
+        warnings: [
+          {
+            code: "TASKS_MISSING_NOTES",
+            severity: "WARNING",
+            message: "1 task missing note",
+            count: 1,
+          },
+        ],
+      });
+      const createMutate = vi
+        .fn()
+        .mockResolvedValue({ data: { handoverId: HANDOVER_ID, version: 1 } });
+      const autoBundleMutate = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiError(
+            409,
+            "PREFLIGHT_STALE",
+            "Preflight changed",
+            undefined,
+            false,
+            { preflight: stalePreflight },
+          ),
+        )
+        .mockResolvedValueOnce({
+          data: { handover: makeHandover({ version: 2 }) },
+        });
+      const onCreated = vi.fn();
+
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({
+            preflightHash: HASH_A,
+            readyToPublish: true,
+            warnings: [],
+          }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+      vi.mocked(useHandoversModule.useCreateHandoverMutation).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: createMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const renderModal = (existingOpenHandovers: HandoverSummaryDto[]) => (
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="en" messages={enMessages}>
+            <CreateHandoverModal
+              isOpen
+              onClose={vi.fn()}
+              organizationId="org-1"
+              projectId={PROJECT_ID}
+              currentUserId={USER_D}
+              members={baseMembers}
+              existingOpenHandovers={existingOpenHandovers}
+              onCreated={onCreated}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      );
+
+      const view = render(renderModal([]));
+
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByRole("button", { name: /create handover/i }));
+
+      await waitFor(() => expect(autoBundleMutate).toHaveBeenCalledTimes(1));
+
+      // Simulate HandoverListWorkspace refetching openItems with the newly created OPEN draft
+      view.rerender(
+        renderModal([
+          makeHandover({
+            id: HANDOVER_ID,
+            departingUserId: USER_A,
+            status: "OPEN",
+          }),
+        ]),
+      );
+
+      // BOTH Open Full Draft and Retry (after acknowledging fresh warning) MUST stay unlocked!
+      const openDraftButtons = screen.getAllByRole("button", {
+        name: /open full draft/i,
+      });
+      expect(openDraftButtons.every((btn) => !btn.hasAttribute("disabled"))).toBe(
+        true,
+      );
+
+      const ackCheckbox = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(ackCheckbox).toBeEnabled();
+      fireEvent.click(ackCheckbox);
+
+      const retryBtn = screen.getByRole("button", {
+        name: /retry publication/i,
+      });
+      expect(retryBtn).toBeEnabled();
+      fireEvent.click(retryBtn);
+
+      await waitFor(() => {
+        expect(autoBundleMutate).toHaveBeenCalledTimes(2);
+        expect(autoBundleMutate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            overrideHandoverId: HANDOVER_ID,
+            input: expect.objectContaining({
+              expectedPreflightHash: HASH_B,
+              acknowledgeWarnings: true,
+            }),
+          }),
+        );
+      });
+      expect(onCreated).toHaveBeenCalledWith(HANDOVER_ID);
+    });
+
+    it("FE-R2-2a: preserves custom-scope preflight and acknowledgeWarnings across transient 500 autoBundle retry", async () => {
+      const HASH_CUSTOM = "c".repeat(64);
+      const createMutate = vi
+        .fn()
+        .mockResolvedValue({ data: { handoverId: HANDOVER_ID, version: 1 } });
+      const autoBundleMutate = vi
+        .fn()
+        .mockRejectedValueOnce(new ApiError(500, "INTERNAL", "Temporary failure"))
+        .mockResolvedValueOnce({
+          data: { handover: makeHandover({ version: 2 }) },
+        });
+      const onCreated = vi.fn();
+
+      vi.mocked(handoverService.preflightDepartingPreview).mockResolvedValue(
+        makePreflight({
+          preflightHash: HASH_CUSTOM,
+          readyToPublish: false,
+          warnings: [
+            {
+              code: "TASKS_MISSING_NOTES",
+              severity: "WARNING",
+              message: "1 task missing note",
+              count: 1,
+            },
+          ],
+        }),
+      );
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+            {
+              id: "69e923c77859fd1c702d4b02",
+              key: "CNTM-102",
+              title: "Audit retries",
+              status: "TODO",
+              priority: "MEDIUM",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: false,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({ preflightHash: HASH_A }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+      vi.mocked(useHandoversModule.useCreateHandoverMutation).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: createMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={onCreated}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByLabelText(/rotate jwt keys/i));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      const ackCheckbox = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      fireEvent.click(ackCheckbox);
+      fireEvent.click(screen.getByRole("button", { name: /create handover/i }));
+
+      // Wait for 500 error -> panel stays mounted & ack preserved
+      await waitFor(() => expect(autoBundleMutate).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId("handover-preflight-panel")).toBeVisible();
+      expect(
+        screen.getByRole("checkbox", {
+          name: /i have reviewed these readiness warnings/i,
+        }),
+      ).toBeChecked();
+
+      const retryBtn = screen.getByRole("button", {
+        name: /retry publication/i,
+      });
+      expect(retryBtn).toBeEnabled();
+      fireEvent.click(retryBtn);
+
+      await waitFor(() => {
+        expect(autoBundleMutate).toHaveBeenCalledTimes(2);
+        expect(autoBundleMutate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            overrideHandoverId: HANDOVER_ID,
+            input: expect.objectContaining({
+              expectedPreflightHash: HASH_CUSTOM,
+              acknowledgeWarnings: true,
+            }),
+          }),
+        );
+      });
+      expect(onCreated).toHaveBeenCalledWith(HANDOVER_ID);
+    });
+
+    it("FE-R2-2b: hides stale default-scope preflight and renders Step 3 error with Retry when departingPreviewQuery errors on Step 3", async () => {
+      const refetchMock = vi.fn();
+      let previewState: {
+        data: DepartingMemberPreviewDto | undefined;
+        isPending: boolean;
+        isFetching: boolean;
+        isError: boolean;
+        error: unknown;
+        refetch: typeof refetchMock;
+      } = {
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: true,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({
+            preflightHash: HASH_A,
+            readyToPublish: true,
+          }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: refetchMock,
+      };
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockImplementation(() => previewState as never);
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const renderModal = () => (
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="en" messages={enMessages}>
+            <CreateHandoverModal
+              isOpen
+              onClose={vi.fn()}
+              organizationId="org-1"
+              projectId={PROJECT_ID}
+              currentUserId={USER_D}
+              members={baseMembers}
+              onCreated={vi.fn()}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      );
+
+      const view = render(renderModal());
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      expect(screen.getByTestId("handover-preflight-panel")).toBeVisible();
+
+      // Simulate default-scope refetch failure (even with stale data still present on query)
+      previewState = {
+        ...previewState,
+        isError: true,
+        error: new ApiError(503, "SERVICE_UNAVAILABLE", "Preview service down"),
+      };
+      view.rerender(renderModal());
+
+      expect(
+        screen.queryByTestId("handover-preflight-panel"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("handover-preflight-error")).toHaveTextContent(
+        /preview service down/i,
+      );
+      expect(
+        screen.getByRole("button", { name: /create handover/i }),
+      ).toBeDisabled();
+
+      fireEvent.click(screen.getByRole("button", { name: /retry check/i }));
+      expect(refetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("FE-R2-2c: clears stale ack and surfaces error on fallback-less 409 PREFLIGHT_STALE and failed pendingBundle Re-check", async () => {
+      const createMutate = vi
+        .fn()
+        .mockResolvedValue({ data: { handoverId: HANDOVER_ID, version: 1 } });
+      const autoBundleMutate = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiError(409, "PREFLIGHT_STALE", "Preflight expired"),
+        );
+      const preflightMutate = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiError(503, "SERVICE_UNAVAILABLE", "Preflight refresh failed"),
+        )
+        .mockResolvedValueOnce(
+          makePreflight({
+            preflightHash: HASH_B,
+            readyToPublish: false,
+            warnings: [
+              {
+                code: "TASKS_MISSING_NOTES",
+                severity: "WARNING",
+                message: "1 task missing note",
+                count: 1,
+              },
+            ],
+          }),
+        );
+
+      vi.mocked(
+        useHandoversModule.useDepartingMemberPreviewQuery,
+      ).mockReturnValue({
+        data: {
+          departingUserId: USER_A,
+          projectId: PROJECT_ID,
+          relatedProjects: [],
+          tasks: [
+            {
+              id: "69e923c77859fd1c702d4b01",
+              key: "CNTM-101",
+              title: "Rotate JWT keys",
+              status: "IN_PROGRESS",
+              priority: "HIGH",
+              version: 1,
+              updatedAt: "2026-11-01T00:00:00.000Z",
+              hasConfirmedNote: false,
+            },
+          ],
+          sources: [],
+          preflight: makePreflight({
+            preflightHash: HASH_A,
+            readyToPublish: false,
+            warnings: [
+              {
+                code: "TASKS_MISSING_NOTES",
+                severity: "WARNING",
+                message: "1 task missing note",
+                count: 1,
+              },
+            ],
+          }),
+        },
+        isPending: false,
+        isFetching: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as never);
+      vi.mocked(useHandoversModule.useCreateHandoverMutation).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: createMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.useAutoBundleHandoverMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: autoBundleMutate,
+      } as never);
+      vi.mocked(
+        useHandoversModule.usePreflightAutoBundleMutation,
+      ).mockReturnValue({
+        ...idleMutation(),
+        mutateAsync: preflightMutate,
+      } as never);
+
+      wrap(
+        <CreateHandoverModal
+          isOpen
+          onClose={vi.fn()}
+          organizationId="org-1"
+          projectId={PROJECT_ID}
+          currentUserId={USER_D}
+          members={baseMembers}
+          onCreated={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("combobox", { name: /departing member \(a\)/i }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", {
+          name: /an departing/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+      // Acknowledge HASH_A and submit -> 409 PREFLIGHT_STALE with no details.preflight AND fallback preflight fails
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /i have reviewed these readiness warnings/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /create handover/i }));
+
+      expect(
+        await screen.findByTestId("handover-preflight-error"),
+      ).toHaveTextContent(/preflight refresh failed/i);
+      // Stale preflight panel is cleared and Retry bundle is disabled until fresh preflight succeeds
+      expect(
+        screen.queryByTestId("handover-preflight-panel"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /retry publication/i }),
+      ).toBeDisabled();
+
+      // Clicking Retry check recovers fresh HASH_B and leaves checkbox UNCHECKED (stale ack was cleared!)
+      fireEvent.click(screen.getByRole("button", { name: /retry check/i }));
+      const freshAck = await screen.findByRole("checkbox", {
+        name: /i have reviewed these readiness warnings/i,
+      });
+      expect(freshAck).not.toBeChecked();
+      expect(
+        screen.getByRole("button", { name: /retry publication/i }),
+      ).toBeDisabled();
     });
   });
 });

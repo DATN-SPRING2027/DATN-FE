@@ -1775,3 +1775,248 @@ it("FE-4: stays in the deep-linked past period when selecting a second report in
     screen.queryByRole("heading", { name: "Active Current Period Report" }),
   ).not.toBeInTheDocument();
 });
+
+it.each([403, 404])(
+  "FE-R2-2: keeps roster visible on mobile when ?reportId= deep link returns %s and still opens authorized reports",
+  async (status) => {
+    const deniedReportId = "751a2b3c4d5e6f7a8b9c0d77";
+    const allowedReport = {
+      ...report,
+      id: "751a2b3c4d5e6f7a8b9c0d78",
+      memberId: "651a2b3c4d5e6f7a8b9c0e78",
+      memberName: "Linh Authorized",
+      title: "Authorized Weekly Summary",
+      content: "Authorized report body content.",
+    };
+
+    api.mockImplementation(async (path) => {
+      if (path.includes("/work-report-settings")) {
+        return {
+          projectId,
+          scope: "MEMBER",
+          actorRole: "MEMBER",
+          frequency: "WEEKLY",
+          effectiveAt: report.periodStart,
+          updatedBy: report.memberId,
+          history: [],
+          permissions: { canConfigure: false },
+        } as never;
+      }
+      if (
+        path ===
+        `/capture/projects/${projectId}/work-reports/${deniedReportId}`
+      ) {
+        throw new ApiError(status, status === 403 ? "FORBIDDEN" : "NOT_FOUND", "Unavailable");
+      }
+      if (path.includes("/work-reports?")) {
+        return {
+          scope: "MEMBER",
+          data: [allowedReport],
+          pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+        } as never;
+      }
+      if (path.includes("/ai/verification")) {
+        return { verification: null } as never;
+      }
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <ProjectWorkReportsWorkspace
+            projectId={projectId}
+            initialReportId={deniedReportId}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByTestId("work-report-unavailable-banner"),
+    ).toBeVisible();
+
+    const rosterPane = screen.getByTestId("work-reports-roster-pane");
+    const readerPane = screen.getByTestId("work-reports-reader-pane");
+
+    // On mobile, roster MUST stay visible (flex, NOT hidden!) and empty reader stays hidden on mobile (hidden md:flex)
+    expect(rosterPane.className.split(/\s+/)).toContain("flex");
+    expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("md:flex");
+
+    // Empty detail pane also keeps a safe mobile back-to-list escape hatch
+    expect(
+      screen.getByTestId("work-reports-empty-back-to-list"),
+    ).toBeInTheDocument();
+
+    // Clicking an authorized report in the roster opens mobile detail cleanly
+    fireEvent.click(
+      screen.getByRole("button", { name: /Linh Authorized/i }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Authorized Weekly Summary" }),
+    ).toBeVisible();
+    expect(rosterPane.className.split(/\s+/)).toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("flex");
+    expect(readerPane.className.split(/\s+/)).not.toContain("hidden");
+  },
+);
+
+it("FE-R2-3: does not open wrong report while ?reportId= is pending or returns 503, and keeps mobile roster visible after period/scope switch following 403", async () => {
+  const deepLinkId = "751a2b3c4d5e6f7a8b9c0d66";
+  const otherReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d67",
+    memberId: "651a2b3c4d5e6f7a8b9c0e67",
+    memberName: "Wrong Fallback Member",
+    title: "Unrelated Report Should Not Auto Open",
+    content: "Unrelated content",
+  };
+  const olderPeriodStart = "2026-10-01T00:00:00.000Z";
+  const olderPeriodEnd = "2026-10-08T00:00:00.000Z";
+  const olderReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d68",
+    memberId: "651a2b3c4d5e6f7a8b9c0e68",
+    memberName: "Older Period Member",
+    periodStart: olderPeriodStart,
+    periodEnd: olderPeriodEnd,
+    dueAt: olderPeriodEnd,
+    title: "Older Period Report",
+    content: "Older content",
+  };
+
+  let rejectDeepLink: ((err: Error) => void) | undefined;
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${deepLinkId}`) {
+      return new Promise((_resolve, reject) => {
+        rejectDeepLink = reject;
+      });
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [otherReport, olderReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const first = render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={deepLinkId}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // 1. While deep-link GET is pending: roster stays visible on mobile and unrelated report MUST NOT open!
+  const rosterPane = await screen.findByTestId("work-reports-roster-pane");
+  expect(rosterPane.className.split(/\s+/)).toContain("flex");
+  expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+  expect(
+    screen.queryByRole("heading", {
+      name: "Unrelated Report Should Not Auto Open",
+    }),
+  ).not.toBeInTheDocument();
+
+  // 2. When deep-link GET fails with 503: STILL does NOT open wrong fallback report and keeps roster visible on mobile
+  rejectDeepLink?.(new ApiError(503, "SERVICE_UNAVAILABLE", "Temporary error"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /temporary error/i,
+  );
+  expect(rosterPane.className.split(/\s+/)).toContain("flex");
+  expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+  expect(
+    screen.queryByRole("heading", {
+      name: "Unrelated Report Should Not Auto Open",
+    }),
+  ).not.toBeInTheDocument();
+  first.unmount();
+
+  // 3. After 403 deep-link failure, switching Period or Scope resets mobileDetailOpen so roster stays visible on mobile!
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${deepLinkId}`) {
+      throw new ApiError(403, "FORBIDDEN", "Forbidden");
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [otherReport, olderReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client2 = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client2}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={deepLinkId}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByTestId("work-report-unavailable-banner"),
+  ).toBeVisible();
+  const rosterAfter403 = screen.getByTestId("work-reports-roster-pane");
+  expect(rosterAfter403.className.split(/\s+/)).toContain("flex");
+
+  // Switch period dropdown -> mobile roster MUST remain visible (not snap into detail!)
+  const periodSelect = screen.getByLabelText("Select reporting period");
+  fireEvent.change(periodSelect, { target: { value: olderPeriodStart } });
+  expect(rosterAfter403.className.split(/\s+/)).toContain("flex");
+  expect(rosterAfter403.className.split(/\s+/)).not.toContain("hidden");
+
+  // Switch scope tab -> mobile roster MUST remain visible
+  fireEvent.click(
+    screen.getByRole("button", { name: /Leader Report to Manager/i }),
+  );
+  await waitFor(() => {
+    const pane = screen.getByTestId("work-reports-roster-pane");
+    expect(pane.className.split(/\s+/)).toContain("flex");
+    expect(pane.className.split(/\s+/)).not.toContain("hidden");
+  });
+});

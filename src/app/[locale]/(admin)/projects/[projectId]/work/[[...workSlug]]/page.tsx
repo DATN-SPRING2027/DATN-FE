@@ -27,16 +27,26 @@ export async function generateMetadata({
 
 export default async function ProjectWorkPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; projectId: string; workSlug?: string[] }>;
+  searchParams?: Promise<{
+    returnUrl?: string | string[];
+  }>;
 }) {
   const { locale, projectId, workSlug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const rawReturnUrl = resolvedSearchParams?.returnUrl;
+  const returnUrl = Array.isArray(rawReturnUrl)
+    ? rawReturnUrl[0]
+    : rawReturnUrl;
   setRequestLocale(locale);
   return (
     <WorkWorkspace
       key={projectId}
       projectId={projectId}
       initialWorkSlug={workSlug}
+      returnUrl={returnUrl}
       hideProjectBanner
     />
   );

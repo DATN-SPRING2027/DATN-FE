@@ -775,6 +775,13 @@ export interface AutoBundlePreflightRequestDto {
   selectedSources?: SourceRefDto[];
 }
 
+export interface DepartingPreviewPreflightRequestDto {
+  departingUserId: string;
+  successorUserId?: string | null;
+  taskIds?: string[];
+  selectedSources?: SourceRefDto[];
+}
+
 export interface AutoBundleDeclaredGapDto {
   itemId?: string;
   reason: string;

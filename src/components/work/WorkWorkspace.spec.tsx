@@ -23,8 +23,18 @@ const routerReplaceMock = vi.fn();
 let mockPathname = "/workspace";
 
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
   usePathname: () => mockPathname,
   useRouter: () => ({ replace: routerReplaceMock }),
@@ -3388,5 +3398,109 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
     const reportsTable = screen.getByRole("table");
     expect(within(reportsTable).getByText("High priority item")).toBeVisible();
     expect(within(reportsTable).getByText("Low priority item")).toBeVisible();
+  });
+
+  it("FE-R2-3a: renders sanitized contextual Back link for valid ?returnUrl= (prop and client query) and rejects malicious external returnUrl", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const actorId = "69e923c77859fd1c702d4c10";
+    const safeReturnUrl = `/projects/${projectId}/handover/69e923c77859fd1c702d4d01?section=tasks`;
+
+    api.mockImplementation(async (path) => {
+      if (path === "/auth/me") {
+        return {
+          id: actorId,
+          name: "Minh Anh",
+          organizationId: "org-1",
+          roles: ["MEMBER"],
+        };
+      }
+      if (path === `/iam/projects/${projectId}`) {
+        return {
+          id: projectId,
+          organizationId: "org-1",
+          name: "Apollo",
+          code: "AP",
+          status: "ACTIVE",
+          visibility: "PRIVATE",
+          leaders: [],
+          createdBy: actorId,
+          createdAt: "2026-10-01",
+          updatedAt: "2026-10-01",
+        };
+      }
+      if (path.includes("/memberships")) {
+        return { data: [], pagination: { totalItems: 0, totalPages: 0 } };
+      }
+      if (path.endsWith("/sprints")) {
+        return { items: [] };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/tasks`)) {
+        return { items: [], nextCursor: null, nextAfterId: null };
+      }
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+
+    // 1. Valid internal returnUrl prop -> renders Back link with exact href
+    const client1 = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const first = render(
+      <QueryClientProvider client={client1}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <WorkWorkspace
+            projectId={projectId}
+            returnUrl={safeReturnUrl}
+            hideProjectBanner
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    const backLink = await screen.findByTestId("work-back-context-link");
+    expect(backLink).toHaveAttribute("href", safeReturnUrl);
+    expect(backLink).toHaveTextContent("Back to previous context");
+    first.unmount();
+
+    // 2. Valid returnUrl read from client window.location.search fallback
+    window.history.replaceState(
+      null,
+      "",
+      `/projects/${projectId}/work/AP-1?returnUrl=${encodeURIComponent(safeReturnUrl)}`,
+    );
+    const client2 = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const second = render(
+      <QueryClientProvider client={client2}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <WorkWorkspace projectId={projectId} hideProjectBanner />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByTestId("work-back-context-link"),
+    ).toHaveAttribute("href", safeReturnUrl);
+    second.unmount();
+
+    // 3. Malicious external returnUrl -> NEVER renders Back link
+    window.history.replaceState(null, "", `/projects/${projectId}/work`);
+    const client3 = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client3}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <WorkWorkspace
+            projectId={projectId}
+            returnUrl="https://evil.example/steal"
+            hideProjectBanner
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Apollo" });
+    expect(
+      screen.queryByTestId("work-back-context-link"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import type {
   CompleteRequestDto,
   CreateHandoverDto,
   DepartingMemberPreviewDto,
+  DepartingPreviewPreflightRequestDto,
   DraftProjectionDto,
   DraftRequestDto,
   DraftResource,
@@ -766,6 +767,23 @@ export async function previewDepartingMember(
 }
 
 export const getDepartingMemberPreview = previewDepartingMember;
+
+export async function preflightDepartingPreview(
+  projectId: string,
+  input: DepartingPreviewPreflightRequestDto,
+  signal?: AbortSignal,
+): Promise<AutoBundlePreflightDto> {
+  return apiClient<AutoBundlePreflightDto>(
+    projectHandoversPath(projectId, "/departing-preview/preflight"),
+    {
+      method: "POST",
+      headers: buildMutationHeaders({ includeIdempotency: false }),
+      body: JSON.stringify(input),
+      cache: "no-store",
+      signal,
+    },
+  );
+}
 
 export async function preflightAutoBundleHandover(
   projectId: string,
