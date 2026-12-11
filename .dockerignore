@@ -4,3 +4,8 @@ node_modules
 coverage
 .env*
 *.log
+.serena/
+_worktrees/
+.worknote-agent-preview/
+.worknote-agent-preview-evidence/
+qa/e2e-reports/

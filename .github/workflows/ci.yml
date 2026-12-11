@@ -78,6 +78,33 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  container-smoke:
+    name: FE / Production container smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build production Docker image
+        run: docker build --tag continuum-ai-frontend:ci .
+      - name: Start production container
+        run: docker run --detach --name continuum-ai-frontend-ci --publish 127.0.0.1:3000:3000 continuum-ai-frontend:ci
+      - name: Verify production health endpoint
+        shell: bash
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs continuum-ai-frontend-ci
+          exit 1
+      - name: Remove production container
+        if: always()
+        run: docker rm --force continuum-ai-frontend-ci
+
   security-audit:
     name: FE / Dependency audit
     runs-on: ubuntu-latest
