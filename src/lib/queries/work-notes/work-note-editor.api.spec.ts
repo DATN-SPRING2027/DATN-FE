@@ -46,6 +46,37 @@ it("creates an existing Document editor without a Task identifier and normalizes
     documentId: "doc",
   });
 });
+it("saves a new Project Document through the canonical draft endpoint without submitting it", async () => {
+  const canonicalDraft = {
+    id: "doc",
+    title: "Source",
+    content: "Chưa test.",
+    status: "DRAFT",
+  };
+  vi.mocked(apiClient).mockResolvedValue(canonicalDraft);
+  const api = editorAgentApi({
+    workflow: "PROJECT_DOCUMENT",
+    documentType: "OTHER",
+  });
+  const saved = await api.save("project", "draft", {
+    operationId: "save-operation",
+    expectedRevision: 3,
+    discardOriginalConfirmed: false,
+  });
+  expect(saved).toEqual(canonicalDraft);
+  expect(vi.mocked(apiClient)).toHaveBeenCalledOnce();
+  expect(vi.mocked(apiClient).mock.lastCall?.[0]).toBe(
+    "/capture/projects/project/editor-drafts/draft/save",
+  );
+  expect(vi.mocked(apiClient).mock.lastCall?.[1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({
+      operationId: "save-operation",
+      expectedRevision: 3,
+      discardOriginalConfirmed: false,
+    }),
+  });
+});
 it("uses the server-owned Report ID and carries the source hash when restoring", async () => {
   const api = editorAgentApi({ workflow: "WORK_REPORT", resourceId: "report" });
   await api.create("project", {
