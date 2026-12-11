@@ -235,6 +235,58 @@ it("requires an in-app confirmation before restoring a version and supports canc
   );
 });
 
+it("keeps Project Document history available and restores the selected version with its source hash", async () => {
+  const documentId = "751a2b3c4d5e6f7a8b9c0d21";
+  vi.mocked(agentApi.resume).mockResolvedValue({
+    ...base,
+    taskId: "",
+    workflow: "PROJECT_DOCUMENT",
+    noteId: documentId,
+    baseNoteVersion: 2,
+    baseContentHash: "a".repeat(64),
+  });
+  vi.mocked(agentApi.versions).mockResolvedValue({
+    data: [
+      {
+        versionNumber: 1,
+        title: "Initial document",
+        contentMarkdown: "Earlier document body.",
+        createdAt: "2026-10-28T00:00:00.000Z",
+      },
+    ],
+    pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+  });
+  vi.mocked(agentApi.restore).mockResolvedValue({ id: documentId } as Awaited<
+    ReturnType<typeof agentApi.restore>
+  >);
+
+  mount({ workflow: "PROJECT_DOCUMENT", resourceId: documentId });
+  await screen.findByDisplayValue(base.contentMarkdown);
+  fireEvent.click(screen.getByRole("button", { name: "Lịch sử phiên bản" }));
+  fireEvent.click(await screen.findByText("Phiên bản 1: Initial document"));
+  expect(
+    screen.getByRole("button", { name: "Khôi phục thành phiên bản mới" }),
+  ).toBeEnabled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Khôi phục thành phiên bản mới" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Xác nhận khôi phục" }),
+  );
+
+  await waitFor(() => expect(agentApi.restore).toHaveBeenCalledOnce());
+  expect(agentApi.restore).toHaveBeenCalledWith(
+    expect.any(String),
+    base.taskId,
+    documentId,
+    expect.objectContaining({
+      expectedVersion: 2,
+      versionNumber: 1,
+      expectedContentHash: "a".repeat(64),
+    }),
+  );
+});
+
 it("opens the AI chat panel to show a proposal without changing the editor and requires confirmation before discarding the original", async () => {
   const suggestion = {
     id: "f081a006-489c-4a50-a0df-a54567fdc02b",
@@ -549,6 +601,45 @@ it("uses the shared Document composer without displaying a linked Task or submit
   expect(agentApi.message).not.toHaveBeenCalled();
   expect(sharedUpdate).toHaveBeenCalled();
   expect(agentApi.update).not.toHaveBeenCalled();
+});
+
+it("creates a canonical Project Document draft when saving a new shared-editor document", async () => {
+  const canonicalDraft = {
+    id: "751a2b3c4d5e6f7a8b9c0d21",
+    title: "Queue",
+    content: "We have not tested the queue.",
+    status: "DRAFT",
+  };
+  vi.mocked(agentApi.create).mockResolvedValue({
+    ...base,
+    taskId: "",
+    noteId: null,
+    workflow: "PROJECT_DOCUMENT",
+    baseNoteVersion: 0,
+  });
+  vi.mocked(agentApi.save).mockResolvedValue(
+    canonicalDraft as unknown as Awaited<ReturnType<typeof agentApi.save>>,
+  );
+  const onSaved = vi.fn();
+
+  mount(
+    { workflow: "PROJECT_DOCUMENT", documentType: "RESEARCH" },
+    { startFreshDraft: true, onSaved },
+  );
+  await screen.findByDisplayValue(base.contentMarkdown);
+  expect(
+    screen.queryByRole("button", { name: "Lưu ghi chú" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+
+  await waitFor(() => expect(agentApi.save).toHaveBeenCalledOnce());
+  expect(agentApi.save).toHaveBeenCalledWith(
+    expect.any(String),
+    base.id,
+    expect.objectContaining({ discardOriginalConfirmed: false }),
+  );
+  expect(agentApi.message).not.toHaveBeenCalled();
+  expect(onSaved).toHaveBeenCalledWith(canonicalDraft);
 });
 
 it("shows the floating AI badge only after pointer drag ends and suppresses it for whitespace-only selections", async () => {
