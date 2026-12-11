@@ -2,6 +2,14 @@
 
 > Continuum AI frontend built from TailAdmin Free for Next.js.
 
+## WorkNote live-QA remediation authorization (2026-12-11)
+
+- The project Leader's direct task authorization is recorded in Document at `research-docs/WorkNote-Agent/2026-12-11-governance-authorization.md`. It covers only `src/components/work-notes/**`, related WorkNote query/hook code, and affected tests for cadence/scheduling, Agent proposal/clarification/reset/context, Assessment, shared Document/Work Report editor draft/save behavior, and history/restore.
+- This scope becomes effective for application-code changes only after this governance PR, the corresponding DATN-BE governance PR and Document governance PR are reviewed and merged, and the exact three-repository baseline in the Document governance authorization record is confirmed. Until all gates are met, do not edit application source.
+- Follow approved Product Docs contracts and the current BE API contract. Do not invent API payloads, expand to unrelated paths, or change schema/model/data behavior under this FE authorization.
+- Use an isolated QA project, identities and synthetic data only. No real/shared data changes, permanent deletion or production side effects are authorized.
+- Existing server-side authorization, active-membership, architecture, ownership, security, audit, branch-protection, CI and review requirements remain unchanged. This record does not approve or bypass another gate.
+
 ## Project rules
 
 - Follow the canonical decisions in the `DATN-SPRING2027/Document` repository.
