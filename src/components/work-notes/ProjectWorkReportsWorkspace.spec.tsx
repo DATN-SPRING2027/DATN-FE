@@ -254,14 +254,21 @@ it("shows mandatory read-only schedule for a Member and saves the current Period
 });
 
 it("supports all 1-7 day reporting frequencies in the cadence popover and asks a Leader to confirm a schedule change before saving it", async () => {
+  let nextFrequency: string | undefined;
   api.mockImplementation(async (path, options) => {
     if (path.endsWith("/work-report-settings") && options?.method === "PATCH") {
+      const requestedFrequency = JSON.parse(String(options.body))
+        .frequency as string;
+      nextFrequency =
+        requestedFrequency === "WEEKLY" ? undefined : requestedFrequency;
       return {
         projectId,
         actorRole: "LEADER",
-        frequency: "EVERY_3_DAYS",
-        effectiveAt: report.periodEnd,
-        nextEffectiveAt: report.periodEnd,
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        ...(nextFrequency
+          ? { nextFrequency, nextEffectiveAt: report.periodEnd }
+          : {}),
         updatedBy: report.memberId,
         history: [],
         permissions: { canConfigure: true },
@@ -273,6 +280,9 @@ it("supports all 1-7 day reporting frequencies in the cadence popover and asks a
         actorRole: "LEADER",
         frequency: "WEEKLY",
         effectiveAt: report.periodStart,
+        ...(nextFrequency
+          ? { nextFrequency, nextEffectiveAt: report.periodEnd }
+          : {}),
         updatedBy: report.memberId,
         history: [],
         permissions: { canConfigure: true },
@@ -331,6 +341,40 @@ it("supports all 1-7 day reporting frequencies in the cadence popover and asks a
         body: JSON.stringify({ frequency: "EVERY_3_DAYS" }),
       }),
     ),
+  );
+  expect(
+    await screen.findByText(
+      /Every 3 days starts with the reporting period on/i,
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: /Cadence: 7d/i })).toBeVisible();
+
+  // A scheduled change can be canceled by selecting the active cadence.
+  fireEvent.change(select, { target: { value: "WEEKLY" } });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cancel scheduled change" }),
+  );
+  expect(
+    await screen.findByRole("group", {
+      name: "Confirm reporting schedule change",
+    }),
+  ).toHaveTextContent("The current cadence remains Every week.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cancel scheduled change" }),
+  );
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      `/capture/projects/${projectId}/work-report-settings`,
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ frequency: "WEEKLY" }),
+      }),
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByText(/Every 3 days starts with the reporting period on/i),
+    ).not.toBeInTheDocument(),
   );
 });
 

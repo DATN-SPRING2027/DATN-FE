@@ -85,6 +85,15 @@ export default function WorkReportCadencePopover({
   const activeFrequency = settingsData?.frequency ?? "WEEKLY";
   const selectedFrequency = frequency ?? activeFrequency;
   const canConfigure = Boolean(settingsData?.permissions.canConfigure);
+  const hasPendingChange = Boolean(
+    settingsData?.nextFrequency && settingsData.nextEffectiveAt,
+  );
+  const isCancellingPendingChange = Boolean(
+    frequency && frequency === activeFrequency && hasPendingChange,
+  );
+  const hasScheduleAction = Boolean(
+    frequency && (frequency !== activeFrequency || hasPendingChange),
+  );
 
   function prepareScheduleChange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,7 +195,9 @@ export default function WorkReportCadencePopover({
                     onChange={(event) => {
                       const next = event.target.value as ReportFrequency;
                       setFrequency(
-                        next === settingsData.frequency ? null : next,
+                        next === activeFrequency && !hasPendingChange
+                          ? null
+                          : next,
                       );
                       setIsConfirmingSchedule(false);
                     }}
@@ -200,25 +211,27 @@ export default function WorkReportCadencePopover({
                   </select>
                 </label>
 
-                {frequency &&
-                  frequency !== settingsData.frequency &&
-                  !isConfirmingSchedule && (
-                    <div className="flex items-center justify-end gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFrequency(null);
-                          setIsConfirmingSchedule(false);
-                        }}
-                        className="rounded-lg px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-                      >
-                        {common("cancel")}
-                      </button>
-                      <Button type="submit" size="sm" isLoading={isSaving}>
-                        {t("saveFrequency")}
-                      </Button>
-                    </div>
-                  )}
+                {hasScheduleAction && !isConfirmingSchedule && (
+                  <div className="flex items-center justify-end gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFrequency(null);
+                        setIsConfirmingSchedule(false);
+                      }}
+                      className="rounded-lg px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                    >
+                      {common("cancel")}
+                    </button>
+                    <Button type="submit" size="sm" isLoading={isSaving}>
+                      {t(
+                        isCancellingPendingChange
+                          ? "cancelScheduledChange"
+                          : "saveFrequency",
+                      )}
+                    </Button>
+                  </div>
+                )}
               </form>
 
               {isConfirmingSchedule && frequency && (
@@ -232,7 +245,12 @@ export default function WorkReportCadencePopover({
                       {t("scheduleConfirmationTitle")}
                     </h4>
                     <p className="mt-0.5 text-xs leading-5 text-gray-600 dark:text-gray-300">
-                      {t("scheduleConfirmation", { frequency: t(frequency) })}
+                      {t(
+                        isCancellingPendingChange
+                          ? "cancelScheduleConfirmation"
+                          : "scheduleConfirmation",
+                        { frequency: t(frequency) },
+                      )}
                     </p>
                   </div>
                   <div className="flex justify-end gap-2">
@@ -253,15 +271,20 @@ export default function WorkReportCadencePopover({
                       isLoading={isSaving}
                       onClick={() => void handleConfirmSchedule()}
                     >
-                      {t("confirmScheduleChange")}
+                      {t(
+                        isCancellingPendingChange
+                          ? "cancelScheduledChange"
+                          : "confirmScheduleChange",
+                      )}
                     </Button>
                   </div>
                 </div>
               )}
 
-              {settingsData.nextEffectiveAt && (
+              {settingsData.nextFrequency && settingsData.nextEffectiveAt && (
                 <p className="rounded-lg bg-brand-50/60 px-2.5 py-1.5 text-xs text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                   {t("scheduledChange", {
+                    frequency: t(settingsData.nextFrequency),
                     date: format.dateTime(
                       new Date(settingsData.nextEffectiveAt),
                       {
