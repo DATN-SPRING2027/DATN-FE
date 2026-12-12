@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isKnowledgeSyncActive, workNotesApi } from "./useWorkNotes";
+import {
+  deriveKnowledgeAvailability,
+  isKnowledgeSyncActive,
+  workNotesApi,
+} from "./useWorkNotes";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -629,5 +633,114 @@ describe("Work Notes API client", () => {
         body: JSON.stringify({ ids: [reportId], action: "APPROVE" }),
       }),
     );
+  });
+
+  it("passes G07 documentId/taskId query filters to listReports and fetches single report by ID via getWorkReport", async () => {
+    const projectId = "651a2b3c4d5e6f7a8b9c0d21";
+    const documentId = "751a2b3c4d5e6f7a8b9c0d31";
+    const taskId = "851a2b3c4d5e6f7a8b9c0d41";
+    const reportId = "951a2b3c4d5e6f7a8b9c0d51";
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [],
+          pagination: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 },
+        }),
+        { status: 200 },
+      ),
+    );
+    await workNotesApi.listReports(projectId, "ALL", 1, undefined, "MEMBER", {
+      documentId,
+      taskId,
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/backend/capture/projects/${projectId}/work-reports?page=1&pageSize=100&documentId=${documentId}&taskId=${taskId}`,
+      expect.objectContaining({ credentials: "include" }),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: reportId, projectId }), {
+        status: 200,
+      }),
+    );
+    const single = await workNotesApi.getWorkReport(projectId, reportId);
+    expect(single.id).toBe(reportId);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/backend/capture/projects/${projectId}/work-reports/${reportId}`,
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("derives G04 KnowledgeAvailabilityDto safely for NOT_ELIGIBLE, version split, FAILED retry gating, and REVOKED", () => {
+    const pending = deriveKnowledgeAvailability({
+      reviewVerdict: "PENDING_REVIEW",
+      currentVersion: 1,
+      approvedVersion: null,
+      canControlKnowledge: true,
+    });
+    expect(pending.indexState).toBe("NOT_ELIGIBLE");
+    expect(pending.canRetry).toBe(false);
+    expect(pending.canRevoke).toBe(false);
+
+    const split = deriveKnowledgeAvailability({
+      reviewVerdict: "DRAFT",
+      currentVersion: 2,
+      approvedVersion: 1,
+      activeApprovedKnowledgeSync: {
+        documentId: "doc-1",
+        version: 1,
+        status: "COMPLETED",
+        knowledgeReady: true,
+        progress: 100,
+      },
+      canControlKnowledge: true,
+    });
+    expect(split.indexState).toBe("INDEXED");
+    expect(split.activeIndexedVersion).toBe(1);
+    expect(split.pendingVersion).toBe(2);
+    expect(split.canRetry).toBe(false);
+    expect(split.canRevoke).toBe(true);
+
+    const failedAsMember = deriveKnowledgeAvailability({
+      reviewVerdict: "APPROVED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      knowledgeSync: {
+        documentId: "doc-1",
+        version: 1,
+        status: "FAILED",
+        error: { code: "SAG_TIMEOUT", message: "raw stack" },
+      },
+      canControlKnowledge: false,
+    });
+    expect(failedAsMember.indexState).toBe("FAILED");
+    expect(failedAsMember.sanitizedErrorCode).toBe("SAG_TIMEOUT");
+    expect(failedAsMember.canRetry).toBe(false);
+
+    const failedAsLeader = deriveKnowledgeAvailability({
+      reviewVerdict: "APPROVED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      knowledgeSync: {
+        documentId: "doc-1",
+        version: 1,
+        status: "FAILED",
+        error: { code: "SAG_TIMEOUT", message: "raw stack" },
+      },
+      canControlKnowledge: true,
+    });
+    expect(failedAsLeader.canRetry).toBe(true);
+
+    const revoked = deriveKnowledgeAvailability({
+      reviewVerdict: "APPROVED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      knowledgeSync: { documentId: "doc-1", version: 1, status: "REVOKED" },
+      canControlKnowledge: true,
+    });
+    expect(revoked.indexState).toBe("REVOKED");
+    expect(revoked.canRetry).toBe(false);
+    expect(revoked.canRevoke).toBe(false);
   });
 });

@@ -24,8 +24,23 @@ import {
 import { useHydratedReducedMotion } from "@/components/ui/button/buttonMotion";
 import { useTranslations } from "next-intl";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import {
+  AlertIcon,
+  ArrowUpRightIcon,
+  ChevronLeftIcon,
+  DocsIcon,
+  SparkleIcon,
+} from "@/icons";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api-client";
+import {
+  buildAiChatHref,
+  buildDocumentHref,
+  buildKnowledgeUniverseHref,
+  buildWorkNotesHref,
+  buildWorkReportHref,
+  sanitizeReturnUrl,
+} from "@/lib/navigation/context-links";
 import { formatAppTitle } from "@/lib/page-titles";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import { knowledgeUniverseApi } from "@/lib/queries/knowledge-universe/knowledge-universe.api";
@@ -140,12 +155,14 @@ function formatCorticalRegionLabel(
 
 function KnowledgeUniverseContent() {
   const t = useTranslations("knowledgeUniverse");
+  const tCommon = useTranslations("common");
   const tPage = useTranslations("pageTitles");
   const reducedMotion = useHydratedReducedMotion();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsString = searchParams.toString();
+  const safeReturnUrl = sanitizeReturnUrl(searchParams.get("returnUrl"), "");
 
   const currentUserQuery = useCurrentUserQuery();
   const organizationId = currentUserQuery.data?.organizationId ?? "";
@@ -156,6 +173,8 @@ function KnowledgeUniverseContent() {
   const projects = activeProjectsQuery.projects;
 
   const urlProjectId = searchParams.get("projectId");
+  const urlUnitId = searchParams.get("unitId")?.trim() ?? "";
+  const hydratedUrlUnitRef = React.useRef<string>("");
   const rememberedProjectId = useClientStateStore((state) =>
     organizationId ? (state.selectedProjectByOrg[organizationId] ?? null) : null,
   );
@@ -257,6 +276,9 @@ function KnowledgeUniverseContent() {
     );
     if (urlProjectId !== projectId) {
       const params = new URLSearchParams(searchParamsString);
+      if (urlProjectId) {
+        params.delete("unitId");
+      }
       params.set("projectId", projectId);
       router.replace(`${pathname}?${params.toString()}`);
     }
@@ -295,6 +317,8 @@ function KnowledgeUniverseContent() {
     UniverseKnowledgeEdge[]
   >([]);
   const [pageLoading, setPageLoading] = React.useState(false);
+  const [clustersSettledProjectId, setClustersSettledProjectId] =
+    React.useState<string | null>(null);
   const [cursors, setCursors] = React.useState<Array<string | undefined>>([
     undefined,
   ]);
@@ -306,6 +330,7 @@ function KnowledgeUniverseContent() {
     null,
   );
   const [detailLoading, setDetailLoading] = React.useState(false);
+  const [detailError, setDetailError] = React.useState("");
   const [showList, setShowList] = React.useState(false);
   const [matches, setMatches] = React.useState<UniverseKnowledgeMatch[]>([]);
   const [sceneFailure, setSceneFailure] = React.useState<
@@ -328,7 +353,15 @@ function KnowledgeUniverseContent() {
   const hoverPrefetchTimerRef = React.useRef<number | null>(null);
   const hoverPrefetchAbortRef = React.useRef<AbortController | null>(null);
 
-  const trees = manifest?.trees ?? EMPTY_TREES;
+  const trees = React.useMemo(
+    () =>
+      projectId
+        ? (manifest?.trees ?? EMPTY_TREES).filter(
+            (tree) => tree.project_id === projectId,
+          )
+        : EMPTY_TREES,
+    [manifest, projectId],
+  );
   const sourceProjection = trees.some((tree) => tree.projection === "source");
   const current = React.useMemo(
     () => findKnowledgeCluster(trees, active),
@@ -444,6 +477,7 @@ function KnowledgeUniverseContent() {
     setSelected(null);
     setDetail(null);
     setDetailLoading(false);
+    setDetailError("");
   }, []);
 
   React.useEffect(() => {
@@ -558,6 +592,7 @@ function KnowledgeUniverseContent() {
       setSelected(null);
       setDetail(null);
       setDetailLoading(false);
+      setDetailError("");
       setCursors([undefined]);
       setPageIndex(0);
       setError("");
@@ -603,11 +638,25 @@ function KnowledgeUniverseContent() {
       setDetail(null);
       setSelected(null);
       setPageLoading(false);
+      setClustersSettledProjectId(null);
       setDetailLoading(false);
+      setDetailError("");
       setMatches([]);
       return;
     }
     const controller = new AbortController();
+    setManifest(null);
+    setActive(null);
+    setPage(null);
+    setAmbientPages([]);
+    setAmbientLinks([]);
+    setDetail(null);
+    setSelected(null);
+    setPageLoading(false);
+    setClustersSettledProjectId(null);
+    setDetailLoading(false);
+    setDetailError("");
+    setMatches([]);
     setLoading(true);
     setError("");
     void knowledgeUniverseApi
@@ -615,7 +664,9 @@ function KnowledgeUniverseContent() {
       .then((value) => {
         if (controller.signal.aborted) return;
         setManifest(value);
-        const overviewTrees = value.trees ?? [];
+        const overviewTrees = (value.trees ?? []).filter(
+          (tree) => tree.project_id === projectId,
+        );
         const roots = overviewTrees.flatMap((tree) =>
           tree.nodes
             .filter((node) => !node.parent_id)
@@ -630,6 +681,11 @@ function KnowledgeUniverseContent() {
           });
         } else {
           setActive(null);
+        }
+        if (overviewTrees.length > 0) {
+          setPageLoading(true);
+        } else {
+          setClustersSettledProjectId(projectId);
         }
         setCursors([undefined]);
         setPageIndex(0);
@@ -671,6 +727,7 @@ function KnowledgeUniverseContent() {
     if (cached) {
       setPage(cached);
       setPageLoading(false);
+      setClustersSettledProjectId(projectId);
       return;
     }
     const controller = new AbortController();
@@ -703,7 +760,10 @@ function KnowledgeUniverseContent() {
         if (!controller.signal.aborted) onFailure(reason);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setPageLoading(false);
+        if (!controller.signal.aborted) {
+          setPageLoading(false);
+          setClustersSettledProjectId(projectId);
+        }
       });
     return () => controller.abort();
   }, [
@@ -801,6 +861,7 @@ function KnowledgeUniverseContent() {
       setAmbientPages(cachedPages);
       setAmbientLinks(cachedLinks);
       setPageLoading(false);
+      setClustersSettledProjectId(projectId);
       return;
     }
 
@@ -852,7 +913,10 @@ function KnowledgeUniverseContent() {
       setAmbientPages(pages);
       setAmbientLinks(links);
     })().finally(() => {
-      if (!controller.signal.aborted) setPageLoading(false);
+      if (!controller.signal.aborted) {
+        setPageLoading(false);
+        setClustersSettledProjectId(projectId);
+      }
     });
     return () => controller.abort();
   }, [
@@ -865,17 +929,19 @@ function KnowledgeUniverseContent() {
   ]);
 
   React.useEffect(() => {
-    if (!projectId || !selected) return;
+    if (!projectId || !selected || selected.projectId !== projectId) return;
     const detailKey = `${projectId}:${selected.treeVersion}:${selected.unitId}`;
     const cachedDetail = detailCacheRef.current.get(detailKey);
     if (cachedDetail) {
       setDetail(cachedDetail);
+      setDetailError("");
       setDetailLoading(false);
       return;
     }
     const controller = new AbortController();
     setDetailLoading(true);
     setDetail(null);
+    setDetailError("");
     void knowledgeUniverseApi
       .unit(projectId, selected.unitId, selected.treeVersion, controller.signal)
       .then((value) => {
@@ -884,18 +950,36 @@ function KnowledgeUniverseContent() {
         setDetail(value);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) onFailure(reason);
+        if (controller.signal.aborted) return;
+        if (reason instanceof DOMException && reason.name === "AbortError") {
+          return;
+        }
+        if (reason instanceof ApiError && [401, 409].includes(reason.status)) {
+          onFailure(reason);
+          return;
+        }
+        const message =
+          reason instanceof ApiError ? reason.message : t("loadFailed");
+        setDetail(null);
+        if (reason instanceof ApiError && [403, 404].includes(reason.status)) {
+          setSelected(null);
+          setDetailError("");
+          setError(message);
+          return;
+        }
+        setDetailError(message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selected, onFailure]);
+  }, [projectId, selected, onFailure, t]);
 
-  const activePages = React.useMemo(
-    () => (current?.node.is_leaf ? (page ? [page] : []) : ambientPages),
-    [current?.node.is_leaf, page, ambientPages],
-  );
+  const activePages = React.useMemo(() => {
+    if (!projectId) return [];
+    const rawPages = current?.node.is_leaf ? (page ? [page] : []) : ambientPages;
+    return rawPages.filter((p) => p.project_id === projectId);
+  }, [current?.node.is_leaf, page, ambientPages, projectId]);
 
   const allVisibleUnits = React.useMemo(() => {
     const seen = new Set<string>();
@@ -1361,6 +1445,49 @@ function KnowledgeUniverseContent() {
     },
     [active, trees],
   );
+
+  React.useEffect(() => {
+    if (!projectId || !urlUnitId || loading) return;
+    if (urlProjectId && urlProjectId !== projectId) return;
+    const projectTrees = trees.filter((tree) => tree.project_id === projectId);
+    if (projectTrees.length === 0) return;
+    const hydrationKey = `${projectId}:${urlUnitId}`;
+    if (hydratedUrlUnitRef.current === hydrationKey) return;
+
+    const matchedVisible = allVisibleUnits.find(
+      (entry) =>
+        entry.unit.id === urlUnitId && entry.ref.project_id === projectId,
+    );
+    if (matchedVisible) {
+      hydratedUrlUnitRef.current = hydrationKey;
+      selectUnit(matchedVisible.unit, matchedVisible.ref);
+      return;
+    }
+
+    if (pageLoading || clustersSettledProjectId !== projectId) return;
+    const fallbackTree = projectTrees[0];
+    if (!fallbackTree) return;
+    hydratedUrlUnitRef.current = hydrationKey;
+    setSelected({
+      unitId: urlUnitId,
+      projectId: fallbackTree.project_id,
+      treeVersion: fallbackTree.tree_version,
+      nodeId:
+        fallbackTree.nodes.find((n) => !n.parent_id)?.id ??
+        fallbackTree.nodes[0]?.id ??
+        "",
+    });
+  }, [
+    projectId,
+    urlProjectId,
+    urlUnitId,
+    loading,
+    trees,
+    allVisibleUnits,
+    pageLoading,
+    clustersSettledProjectId,
+    selectUnit,
+  ]);
 
   const back = React.useCallback(() => {
     if (selected) {
@@ -1949,6 +2076,19 @@ function KnowledgeUniverseContent() {
         </div>
 
         <div className={styles.topbarActions}>
+          {safeReturnUrl && (
+            <Link
+              href={safeReturnUrl}
+              data-testid="universe-back-context-link"
+              className={styles.actionButton}
+            >
+              <ChevronLeftIcon
+                className="size-3.5 shrink-0 rtl:rotate-180"
+                aria-hidden="true"
+              />
+              <span>{tCommon("backToContext")}</span>
+            </Link>
+          )}
           <button
             type="button"
             className={styles.actionButton}
@@ -2030,7 +2170,10 @@ function KnowledgeUniverseContent() {
               {t("refresh")}
             </button>
             <Link
-              href={`/projects/${projectId}/documents`}
+              href={buildDocumentHref({
+                projectId,
+                returnUrl: buildKnowledgeUniverseHref({ projectId }),
+              })}
               className={styles.actionButton}
             >
               <FileText className="size-3.5" />
@@ -2099,13 +2242,142 @@ function KnowledgeUniverseContent() {
               {t("loadingEvidence")}
             </p>
           )}
+          {!detailLoading && !detail && detailError && (
+            <div
+              role="alert"
+              data-testid="universe-detail-error"
+              className="m-3 rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-xs text-error-200"
+            >
+              {detailError}
+            </div>
+          )}
           {detail && (
             <div className={styles.detailContent}>
-              <h2 aria-live="polite">{cleanNeuronLabel(detail)}</h2>
-              <p className={styles.sourceMeta}>
-                {humanizeDocName(detail.document_name, detail.heading)} ·{" "}
-                {t("page", { page: detail.page_from })}
-              </p>
+              <h2 aria-live="polite">
+                {detail.continuumSource?.isRevoked
+                  ? t("sourceRevokedTitle")
+                  : cleanNeuronLabel(detail)}
+              </h2>
+              {!detail.continuumSource?.isRevoked && (
+                <p className={styles.sourceMeta}>
+                  {humanizeDocName(detail.document_name, detail.heading)} ·{" "}
+                  <span className="tabular-nums">
+                    {t("page", { page: detail.page_from })}
+                  </span>
+                </p>
+              )}
+
+              {(() => {
+                const source = detail.continuumSource;
+                const currentUniverseReturnUrl = buildKnowledgeUniverseHref({
+                  projectId,
+                  unitId: detail.id,
+                });
+                const sourceHref =
+                  source && !source.isRevoked
+                    ? source.kind === "PROJECT_DOCUMENT"
+                      ? buildDocumentHref({
+                          projectId,
+                          documentId: source.id,
+                          version: source.version,
+                          returnUrl: currentUniverseReturnUrl,
+                        })
+                      : source.kind === "WORK_NOTE"
+                        ? buildWorkNotesHref({
+                            projectId,
+                            noteId: source.id,
+                            taskId: source.taskId,
+                            returnUrl: currentUniverseReturnUrl,
+                          })
+                        : buildWorkReportHref({
+                            projectId,
+                            reportId: source.id,
+                            returnUrl: currentUniverseReturnUrl,
+                          })
+                    : null;
+                const unitLabel = cleanNeuronLabel(detail);
+                const aiHref = buildAiChatHref({
+                  projectId,
+                  prompt: source?.isRevoked
+                    ? undefined
+                    : t("askAiChatPrompt", { label: unitLabel }),
+                  returnUrl: currentUniverseReturnUrl,
+                });
+                const docsHref = buildDocumentHref({
+                  projectId,
+                  returnUrl: currentUniverseReturnUrl,
+                });
+
+                return (
+                  <div
+                    data-testid="universe-detail-context-actions"
+                    className="space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {sourceHref && (
+                        <Link
+                          href={sourceHref}
+                          data-testid="universe-open-source-link"
+                          className={styles.actionButton}
+                        >
+                          <span>{t("openSource")}</span>
+                          <ArrowUpRightIcon
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      )}
+                      {projectId && (
+                        <>
+                          <Link
+                            href={aiHref}
+                            data-testid="universe-ask-ai-link"
+                            className={styles.actionButton}
+                          >
+                            <SparkleIcon
+                              className="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t("askAiChat")}</span>
+                          </Link>
+                          <Link
+                            href={docsHref}
+                            data-testid="universe-open-documents-link"
+                            className={styles.actionButton}
+                          >
+                            <DocsIcon
+                              className="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t("openDocuments")}</span>
+                          </Link>
+                        </>
+                      )}
+                    </div>
+
+                    {source?.isRevoked ? (
+                      <p
+                        role="status"
+                        data-testid="universe-source-revoked-hint"
+                        className="flex items-start gap-1.5 rounded-lg border border-error-500/30 bg-error-500/10 px-2.5 py-1.5 text-xs text-error-200"
+                      >
+                        <AlertIcon
+                          className="mt-0.5 size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{t("sourceRevokedHint")}</span>
+                      </p>
+                    ) : !source ? (
+                      <p
+                        data-testid="universe-source-unavailable-hint"
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-gray-300"
+                      >
+                        {t("sourceUnavailableHint")}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })()}
               {selectedClusterInfo && (
                 <div
                   className={styles.clusterContextCard}
@@ -2133,9 +2405,11 @@ function KnowledgeUniverseContent() {
                   )}
                 </div>
               )}
-              <div className={styles.passage}>
-                {knowledgePassage(detail.content).text || detail.preview}
-              </div>
+              {!detail.continuumSource?.isRevoked && (
+                <div className={styles.passage}>
+                  {knowledgePassage(detail.content ?? "").text || detail.preview}
+                </div>
+              )}
               {!sourceProjection && Boolean(detail.synapses?.length) && (
                 <section className={styles.connections}>
                   <h3>{t("related")}</h3>

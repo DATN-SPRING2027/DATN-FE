@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from"react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from"next-intl";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { usePathname } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
+import { sanitizeReturnUrl } from "@/lib/navigation/context-links";
 import { formatProjectSectionTitle } from "@/lib/page-titles";
 import { applyTaskPermissions, canManageProjectWork, canModifyProjectTask } from "./work-permissions";
 import {
@@ -27,7 +35,7 @@ import { useProjectQuery, type Project } from"@/lib/queries/projects/useProjects
 import ProjectState from"@/components/projects/ProjectState";
 import Button from"@/components/ui/button/Button";
 import { BackgroundRefreshError, UpdatingStatus } from"@/components/ui/loading/AsyncStatus";
-import { PlusIcon } from"@/icons";
+import { ChevronLeftIcon, PlusIcon } from "@/icons";
 import WorkBoardView from"./WorkBoardView";
 import WorkCalendarView from"./WorkCalendarView";
 import { WorkCreatedTaskToast, type CreatedTaskToastData } from "./WorkCreatedTaskToast";
@@ -443,6 +451,24 @@ function resolvePersonById(
   return PREVIEW_PEOPLE[fallbackIdx] ?? PREVIEW_PEOPLE[0];
 }
 
+function subscribeReturnUrlLocation(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function readClientReturnUrlSnapshot(): string {
+  if (typeof window === "undefined") return "";
+  return sanitizeReturnUrl(
+    new URLSearchParams(window.location.search).get("returnUrl"),
+    "",
+  );
+}
+
+function readServerReturnUrlSnapshot(): string {
+  return "";
+}
+
 export default function WorkWorkspace({
   projectId,
   project: projectProp,
@@ -454,6 +480,7 @@ export default function WorkWorkspace({
   view: controlledView,
   onViewChange,
   initialWorkSlug,
+  returnUrl,
   embedded = false,
   hideProjectBanner = false,
 }: {
@@ -467,6 +494,7 @@ export default function WorkWorkspace({
   view?: WorkView;
   onViewChange?: (view: WorkView) => void;
   initialWorkSlug?: readonly string[];
+  returnUrl?: string;
   embedded?: boolean;
   hideProjectBanner?: boolean;
 }) {
@@ -474,6 +502,15 @@ export default function WorkWorkspace({
   const tPage = useTranslations("pageTitles");
   const common = useTranslations("common");
   const pathname = usePathname();
+  const clientReturnUrl = useSyncExternalStore(
+    subscribeReturnUrlLocation,
+    readClientReturnUrlSnapshot,
+    readServerReturnUrlSnapshot,
+  );
+  const safeReturnUrl =
+    returnUrl !== undefined
+      ? sanitizeReturnUrl(returnUrl, "")
+      : clientReturnUrl;
   const queryClient = useQueryClient();
   const user = useCurrentUserQuery();
   const userAccessLost = isAccessOrResourceUnavailableError(user.error);
@@ -3920,9 +3957,27 @@ export default function WorkWorkspace({
     if (!visibleProject) return <ProjectState />;
   }
 
+  const backContextLink =
+    !embedded && safeReturnUrl ? (
+      <div>
+        <Link
+          href={safeReturnUrl}
+          data-testid="work-back-context-link"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-theme-xs transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+        >
+          <ChevronLeftIcon
+            className="h-3.5 w-3.5 rtl:rotate-180"
+            aria-hidden="true"
+          />
+          <span>{common("backToContext")}</span>
+        </Link>
+      </div>
+    ) : null;
+
   if (isRealProject && taskAccessLost) {
     return (
       <section className="space-y-4" aria-labelledby="work-access-error-title">
+        {backContextLink}
         <h1
           id="work-access-error-title"
           className="text-lg font-semibold text-gray-900 dark:text-white/90"
@@ -4013,6 +4068,8 @@ export default function WorkWorkspace({
           </button>
         </div>
       )}
+
+      {backContextLink}
 
       {isRealProject && visibleTasks !== undefined && tasksQuery.isFetching && (
         <UpdatingStatus>{common("updating")}</UpdatingStatus>

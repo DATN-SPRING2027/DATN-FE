@@ -1,9 +1,16 @@
 import { ApiError } from "@/lib/api-client";
+import {
+  buildDocumentHref,
+  buildHandoverHref,
+  buildWorkNotesHref,
+  buildWorkReportHref,
+} from "@/lib/navigation/context-links";
 import type {
   ProjectMemberCandidate,
   ProjectMembership,
 } from "@/lib/queries/projects/useProjectMembers";
 import type {
+  AutoBundlePreflightDto,
   HandoverJobState,
   HandoverStatus,
   SourceRefKind,
@@ -276,20 +283,77 @@ export function transferBadgeColor(
   }
 }
 
+export function extractPreflightFromApiError(
+  error: unknown,
+): AutoBundlePreflightDto | null {
+  if (!(error instanceof ApiError)) return null;
+  const candidate = error.details?.preflight;
+  if (
+    typeof candidate !== "object" ||
+    candidate === null ||
+    Array.isArray(candidate)
+  ) {
+    return null;
+  }
+  const rec = candidate as Record<string, unknown>;
+  if (
+    typeof rec.preflightHash !== "string" ||
+    !Array.isArray(rec.hardBlockers) ||
+    !Array.isArray(rec.warnings)
+  ) {
+    return null;
+  }
+  return candidate as AutoBundlePreflightDto;
+}
+
+export function buildHandoverReturnUrl(
+  projectId: string,
+  handoverId: string,
+  options?: {
+    section?: string | null;
+    tab?: string | null;
+  },
+): string {
+  const base = buildHandoverHref({
+    projectId,
+    handoverId,
+    section: options?.section,
+  });
+  const tab = options?.tab?.trim();
+  if (!tab) return base;
+  const separator = base.includes("?") ? "&" : "?";
+  return `${base}${separator}tab=${encodeURIComponent(tab)}`;
+}
+
 export function buildSourceWorkspaceHref(
   projectId: string,
   kind: SourceRefKind,
   sourceId: string,
+  options?: {
+    version?: string | number | null;
+    returnUrl?: string | null;
+  },
 ): string | null {
-  const encodedProj = encodeURIComponent(projectId);
-  const encodedSrc = encodeURIComponent(sourceId);
   switch (kind) {
     case "PROJECT_DOCUMENT":
-      return `/projects/${encodedProj}/documents?documentId=${encodedSrc}`;
+      return buildDocumentHref({
+        projectId,
+        documentId: sourceId,
+        version: options?.version,
+        returnUrl: options?.returnUrl,
+      });
     case "TASK_NOTE":
-      return `/projects/${encodedProj}/work-notes?noteId=${encodedSrc}`;
+      return buildWorkNotesHref({
+        projectId,
+        noteId: sourceId,
+        returnUrl: options?.returnUrl,
+      });
     case "WORK_REPORT":
-      return `/projects/${encodedProj}/work-reports?reportId=${encodedSrc}`;
+      return buildWorkReportHref({
+        projectId,
+        reportId: sourceId,
+        returnUrl: options?.returnUrl,
+      });
     case "KNOWLEDGE_OBJECT":
       return null;
   }

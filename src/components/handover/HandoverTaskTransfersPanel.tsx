@@ -3,14 +3,17 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
+import { buildTaskHref } from "@/lib/navigation/context-links";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { BackgroundRefreshError } from "@/components/ui/loading/AsyncStatus";
-import { AlertIcon, TaskIcon } from "@/icons";
+import { AlertIcon, ArrowUpRightIcon, TaskIcon } from "@/icons";
 import { fetchProjectTasks, taskKeys } from "@/lib/queries/tasks/useTasks";
 import type {
   HandoverCapability,
   HandoverSummaryDto,
+  PostAcceptanceWorkspaceDto,
 } from "@/lib/queries/handovers/handover.types";
 import {
   useHandoverTransfersQuery,
@@ -29,11 +32,15 @@ export default function HandoverTaskTransfersPanel({
   handover,
   etag,
   capabilities,
+  postAcceptanceWorkspace,
+  returnUrl = null,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
   etag: string;
   capabilities: readonly HandoverCapability[];
+  postAcceptanceWorkspace?: PostAcceptanceWorkspaceDto;
+  returnUrl?: string | null;
 }) {
   const t = useTranslations("handover.transfers");
   const tHandover = useTranslations("handover");
@@ -45,6 +52,16 @@ export default function HandoverTaskTransfersPanel({
     Boolean(handover.publishedRevisionId && handover.successorUserId);
   const canManage =
     capabilities.includes("MANAGE") && handover.status === "OPEN";
+  const workspaceTaskMap = useMemo(
+    () =>
+      new Map(
+        (postAcceptanceWorkspace?.taskItems ?? []).map((item) => [
+          item.taskId,
+          item,
+        ]),
+      ),
+    [postAcceptanceWorkspace],
+  );
 
   const transfersQuery = useHandoverTransfersQuery(projectId, handover.id);
   const tasksQuery = useQuery({
@@ -286,12 +303,36 @@ export default function HandoverTaskTransfersPanel({
         ) : (
           <div className="mt-4 space-y-3.5">
             {transfers.map((tr) => {
+              const hasDriftedChild = tr.tasks.some((c) => {
+                const wsTask = workspaceTaskMap.get(c.taskId);
+                if (
+                  wsTask &&
+                  (wsTask.transferState === "DRIFTED" ||
+                    wsTask.transferState === "CONFLICT" ||
+                    Boolean(wsTask.safeConflictCode))
+                ) {
+                  return true;
+                }
+                const liveTask = tasksById.get(c.taskId);
+                return Boolean(
+                  c.state === "CONFIRMED" &&
+                    liveTask &&
+                    handover.successorUserId &&
+                    liveTask.assigneeId !== handover.successorUserId,
+                );
+              });
               const needsReconcile =
                 canManage &&
                 (tr.state === "UNKNOWN" ||
                   tr.state === "PENDING" ||
+                  tr.state === "CONFLICT" ||
+                  tr.state === "PARTIAL" ||
+                  hasDriftedChild ||
                   tr.tasks.some(
-                    (c) => c.state === "UNKNOWN" || c.state === "PENDING",
+                    (c) =>
+                      c.state === "UNKNOWN" ||
+                      c.state === "PENDING" ||
+                      c.state === "CONFLICT",
                   ));
               return (
                 <div
@@ -349,19 +390,56 @@ export default function HandoverTaskTransfersPanel({
                   <div className="mt-3 divide-y divide-gray-200/80 dark:divide-gray-800">
                     {tr.tasks.map((child) => {
                       const taskMeta = tasksById.get(child.taskId);
+                      const wsTask = workspaceTaskMap.get(child.taskId);
+                      const isDriftedAfterTransfer =
+                        Boolean(
+                          wsTask &&
+                            (wsTask.transferState === "DRIFTED" ||
+                              wsTask.safeConflictCode ===
+                                "TASK_REASSIGNED_AFTER_DISPATCH"),
+                        ) ||
+                        Boolean(
+                          child.state === "CONFIRMED" &&
+                            taskMeta &&
+                            handover.successorUserId &&
+                            taskMeta.assigneeId !== handover.successorUserId,
+                        );
+                      const taskHref = taskMeta
+                        ? buildTaskHref({
+                            projectId,
+                            taskKey: taskMeta.key,
+                            taskId: taskMeta.id,
+                            returnUrl,
+                          })
+                        : null;
                       return (
                         <div
                           key={child.intentId}
                           className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <span className="font-semibold text-gray-900 dark:text-white">
-                              {taskMeta
-                                ? `${taskMeta.key} · ${taskMeta.title}`
-                                : t("taskFallbackLabel", {
-                                    id: formatShortId(child.taskId),
-                                  })}
-                            </span>
+                            {taskHref && taskMeta ? (
+                              <Link
+                                href={taskHref}
+                                className="inline-flex items-center gap-1 font-semibold text-gray-900 hover:text-brand-700 hover:underline dark:text-white dark:hover:text-brand-300"
+                              >
+                                <span>
+                                  {taskMeta.key} · {taskMeta.title}
+                                </span>
+                                <ArrowUpRightIcon
+                                  className="size-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              </Link>
+                            ) : (
+                              <span className="font-semibold text-gray-900 dark:text-white">
+                                {taskMeta
+                                  ? `${taskMeta.key} · ${taskMeta.title}`
+                                  : t("taskFallbackLabel", {
+                                      id: formatShortId(child.taskId),
+                                    })}
+                              </span>
+                            )}
                             <span className="ms-2 tabular-nums text-gray-500 dark:text-gray-400">
                               {t("expectedVer", {
                                 version: String(child.expectedTaskVersion),
@@ -373,9 +451,16 @@ export default function HandoverTaskTransfersPanel({
                                 : ""}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isDriftedAfterTransfer && (
+                              <Badge color="error" size="sm">
+                                {t("driftedAfterTransferBadge")}
+                              </Badge>
+                            )}
                             {child.disposition === "ALREADY_ASSIGNED" && (
-                              <span className="text-gray-600 dark:text-gray-400">{t("alreadyAssigned")}</span>
+                              <span className="text-gray-600 dark:text-gray-400">
+                                {t("alreadyAssigned")}
+                              </span>
                             )}
                             {child.safeErrorCode && (
                               <span className="font-mono text-error-600 dark:text-error-400">

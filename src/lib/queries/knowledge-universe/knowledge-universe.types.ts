@@ -167,6 +167,16 @@ export interface UniverseKnowledgeSynapse {
   signals?: Record<string, number | null>;
 }
 
+export interface ContinuumKnowledgeSourceRef {
+  kind: "PROJECT_DOCUMENT" | "WORK_NOTE" | "WORK_REPORT";
+  id: string;
+  version?: number;
+  title?: string;
+  taskId?: string;
+  status?: string;
+  isRevoked?: boolean;
+}
+
 export interface UniverseKnowledgeDetail extends UniverseKnowledgeUnit {
   project_id: string;
   tree_version: string;
@@ -174,6 +184,7 @@ export interface UniverseKnowledgeDetail extends UniverseKnowledgeUnit {
   content: string;
   evidence: UniverseKnowledgeEvidence[];
   synapses?: UniverseKnowledgeSynapse[];
+  continuumSource?: ContinuumKnowledgeSourceRef;
 }
 
 export interface UniverseKnowledgeReference {

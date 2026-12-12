@@ -9,9 +9,25 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
-import { apiClient } from "@/lib/api-client";
+import { ApiError, apiClient } from "@/lib/api-client";
 import type { WorkReport } from "@/lib/queries/work-notes/useWorkNotes";
 import ProjectWorkReportsWorkspace from "./ProjectWorkReportsWorkspace";
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
@@ -1445,4 +1461,606 @@ it("seeds Leader draft into the exact matching period when multiple editable Lea
       expect.objectContaining({ method: "PATCH" }),
     ),
   );
+});
+
+it("resolves ?reportId= past-period deep-link via single GET, renders REVOKED/PAUSED/QUEUED badges, clickable documentIds links, and safe returnUrl Back chip", async () => {
+  const pastReport: WorkReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d88",
+    title: "Q3 Archived Release Report",
+    status: "APPROVED",
+    periodStart: "2026-08-01T00:00:00.000Z",
+    periodEnd: "2026-08-07T23:59:59.000Z",
+    dueAt: "2026-08-07T23:59:59.000Z",
+    documentIds: ["doc-ref-101"],
+    knowledgeSync: {
+      documentId: "751a2b3c4d5e6f7a8b9c0d88",
+      version: 1,
+      status: "REVOKED",
+      sagDocumentId: "sag-rep-88",
+    },
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "REVOKED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 0,
+      lastAttemptAt: "2026-08-08T10:00:00.000Z",
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: false,
+    },
+    permissions: {
+      ...report.permissions,
+      canReview: true,
+      canControlKnowledge: true,
+    },
+  };
+
+  const pausedListReport: WorkReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d89",
+    title: "Current Sprint Paused Report",
+    status: "APPROVED",
+    knowledgeAvailability: {
+      reviewVerdict: "APPROVED",
+      indexState: "PAUSED",
+      currentVersion: 1,
+      approvedVersion: 1,
+      activeIndexedVersion: null,
+      pendingVersion: null,
+      progress: 40,
+      lastAttemptAt: null,
+      attemptCount: 1,
+      nextAttemptAt: null,
+      outboxStatus: null,
+      sanitizedErrorCode: null,
+      canRetry: false,
+      canRevoke: true,
+    },
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: path.includes("scope=LEADER") ? "LEADER" : "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: "2026-08-01T00:00:00.000Z",
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${pastReport.id}`) {
+      return pastReport as never;
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [pausedListReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes("/ai/verification")) {
+      return { verification: null } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={pastReport.id}
+          returnUrl={`/projects/${projectId}/documents?documentId=doc-ref-101`}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // Safe contextual Back link
+  const backLink = await screen.findByTestId("work-reports-back-context-link");
+  expect(backLink).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/documents?documentId=doc-ref-101`,
+  );
+
+  // Past-period report resolved via GET /work-reports/:reportId renders title & REVOKED badge
+  expect(
+    await screen.findByRole("heading", { name: "Q3 Archived Release Report" }),
+  ).toBeVisible();
+  expect(screen.getAllByText("Revoked").length).toBeGreaterThanOrEqual(1);
+
+  // Referenced documentId rendered as clickable link to Project Documents with returnUrl
+  const refSection = screen.getByTestId("work-report-referenced-documents");
+  const docLink = within(refSection).getByRole("link");
+  expect(docLink).toHaveAttribute(
+    "href",
+    `/projects/${projectId}/documents?documentId=doc-ref-101&returnUrl=%2Fprojects%2F${projectId}%2Fwork-reports%3FreportId%3D${pastReport.id}`,
+  );
+});
+
+it("shows a safe unavailable banner when ?reportId= returns 404/403", async () => {
+  const missingId = "751a2b3c4d5e6f7a8b9c0d99";
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "MEMBER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: false },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${missingId}`) {
+      throw new ApiError(404, "NOT_FOUND", "Report not found");
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [report],
+        pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={missingId}
+          returnUrl="https://evil.example/steal"
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByTestId("work-report-unavailable-banner"),
+  ).toBeVisible();
+  // Unsafe external returnUrl must NOT produce a Back link
+  expect(
+    screen.queryByTestId("work-reports-back-context-link"),
+  ).not.toBeInTheDocument();
+});
+
+it("FE-3: hides cached copy of deep-linked report when GET /work-reports/:reportId returns 403", async () => {
+  const revokedReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d88",
+    title: "Confidential Revoked Report Title",
+    content: "SECRET_CACHED_REPORT_BODY",
+  };
+  const otherReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d87",
+    memberId: "651a2b3c4d5e6f7a8b9c0e11",
+    memberName: "Alex Teammate",
+    title: "Visible Teammate Report",
+    content: "Safe visible content",
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "MEMBER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: false },
+      } as never;
+    }
+    if (
+      path === `/capture/projects/${projectId}/work-reports/${revokedReport.id}`
+    ) {
+      throw new ApiError(403, "FORBIDDEN", "Access revoked");
+    }
+    if (path.includes("/work-reports?")) {
+      // Simulate stale cached list still containing the newly-403 report
+      return {
+        scope: "MEMBER",
+        data: [revokedReport, otherReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={revokedReport.id}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByTestId("work-report-unavailable-banner"),
+  ).toBeVisible();
+  expect(
+    screen.queryByText("Confidential Revoked Report Title"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("SECRET_CACHED_REPORT_BODY"),
+  ).not.toBeInTheDocument();
+});
+
+it("FE-4: stays in the deep-linked past period when selecting a second report in that same past period", async () => {
+  const pastPeriodStart = "2026-09-01T00:00:00.000Z";
+  const pastPeriodEnd = "2026-09-08T00:00:00.000Z";
+  const now = Date.now();
+  const activePeriodStart = new Date(now - 2 * 86_400_000).toISOString();
+  const activePeriodEnd = new Date(now + 5 * 86_400_000).toISOString();
+
+  const pastReport1 = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d51",
+    memberId: "651a2b3c4d5e6f7a8b9c0e01",
+    memberName: "Alice Past",
+    periodStart: pastPeriodStart,
+    periodEnd: pastPeriodEnd,
+    dueAt: pastPeriodEnd,
+    title: "Past Sprint Report One",
+    content: "First past report details",
+    status: "APPROVED" as const,
+  };
+  const pastReport2 = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d52",
+    memberId: "651a2b3c4d5e6f7a8b9c0e02",
+    memberName: "Bob Past",
+    periodStart: pastPeriodStart,
+    periodEnd: pastPeriodEnd,
+    dueAt: pastPeriodEnd,
+    title: "Past Sprint Report Two",
+    content: "Second past report details",
+    status: "APPROVED" as const,
+  };
+  const activeReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d53",
+    memberId: "651a2b3c4d5e6f7a8b9c0e03",
+    memberName: "Carol Current",
+    periodStart: activePeriodStart,
+    periodEnd: activePeriodEnd,
+    dueAt: activePeriodEnd,
+    title: "Active Current Period Report",
+    content: "Current active sprint report",
+    status: "DRAFT" as const,
+  };
+
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: pastPeriodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (
+      path === `/capture/projects/${projectId}/work-reports/${pastReport1.id}`
+    ) {
+      return pastReport1 as never;
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [activeReport, pastReport1, pastReport2],
+        pagination: { page: 1, pageSize: 100, totalItems: 3, totalPages: 1 },
+      } as never;
+    }
+    if (path.includes("/ai/verification")) {
+      return { verification: null } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={pastReport1.id}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // Initial deep link opens pastReport1 in the past period
+  expect(
+    await screen.findByRole("heading", { name: "Past Sprint Report One" }),
+  ).toBeVisible();
+
+  // Click the 2nd report (Bob Past) in the same past period
+  fireEvent.click(screen.getByRole("button", { name: /Bob Past/i }));
+
+  // Must stay in the past period showing Past Sprint Report Two — NEVER snap back to Active Current Period Report!
+  expect(
+    await screen.findByRole("heading", { name: "Past Sprint Report Two" }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("heading", { name: "Active Current Period Report" }),
+  ).not.toBeInTheDocument();
+});
+
+it.each([403, 404])(
+  "FE-R2-2: keeps roster visible on mobile when ?reportId= deep link returns %s and still opens authorized reports",
+  async (status) => {
+    const deniedReportId = "751a2b3c4d5e6f7a8b9c0d77";
+    const allowedReport = {
+      ...report,
+      id: "751a2b3c4d5e6f7a8b9c0d78",
+      memberId: "651a2b3c4d5e6f7a8b9c0e78",
+      memberName: "Linh Authorized",
+      title: "Authorized Weekly Summary",
+      content: "Authorized report body content.",
+    };
+
+    api.mockImplementation(async (path) => {
+      if (path.includes("/work-report-settings")) {
+        return {
+          projectId,
+          scope: "MEMBER",
+          actorRole: "MEMBER",
+          frequency: "WEEKLY",
+          effectiveAt: report.periodStart,
+          updatedBy: report.memberId,
+          history: [],
+          permissions: { canConfigure: false },
+        } as never;
+      }
+      if (
+        path ===
+        `/capture/projects/${projectId}/work-reports/${deniedReportId}`
+      ) {
+        throw new ApiError(status, status === 403 ? "FORBIDDEN" : "NOT_FOUND", "Unavailable");
+      }
+      if (path.includes("/work-reports?")) {
+        return {
+          scope: "MEMBER",
+          data: [allowedReport],
+          pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+        } as never;
+      }
+      if (path.includes("/ai/verification")) {
+        return { verification: null } as never;
+      }
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <ProjectWorkReportsWorkspace
+            projectId={projectId}
+            initialReportId={deniedReportId}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByTestId("work-report-unavailable-banner"),
+    ).toBeVisible();
+
+    const rosterPane = screen.getByTestId("work-reports-roster-pane");
+    const readerPane = screen.getByTestId("work-reports-reader-pane");
+
+    // On mobile, roster MUST stay visible (flex, NOT hidden!) and empty reader stays hidden on mobile (hidden md:flex)
+    expect(rosterPane.className.split(/\s+/)).toContain("flex");
+    expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("md:flex");
+
+    // Empty detail pane also keeps a safe mobile back-to-list escape hatch
+    expect(
+      screen.getByTestId("work-reports-empty-back-to-list"),
+    ).toBeInTheDocument();
+
+    // Clicking an authorized report in the roster opens mobile detail cleanly
+    fireEvent.click(
+      screen.getByRole("button", { name: /Linh Authorized/i }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Authorized Weekly Summary" }),
+    ).toBeVisible();
+    expect(rosterPane.className.split(/\s+/)).toContain("hidden");
+    expect(readerPane.className.split(/\s+/)).toContain("flex");
+    expect(readerPane.className.split(/\s+/)).not.toContain("hidden");
+  },
+);
+
+it("FE-R2-3: does not open wrong report while ?reportId= is pending or returns 503, and keeps mobile roster visible after period/scope switch following 403", async () => {
+  const deepLinkId = "751a2b3c4d5e6f7a8b9c0d66";
+  const otherReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d67",
+    memberId: "651a2b3c4d5e6f7a8b9c0e67",
+    memberName: "Wrong Fallback Member",
+    title: "Unrelated Report Should Not Auto Open",
+    content: "Unrelated content",
+  };
+  const olderPeriodStart = "2026-10-01T00:00:00.000Z";
+  const olderPeriodEnd = "2026-10-08T00:00:00.000Z";
+  const olderReport = {
+    ...report,
+    id: "751a2b3c4d5e6f7a8b9c0d68",
+    memberId: "651a2b3c4d5e6f7a8b9c0e68",
+    memberName: "Older Period Member",
+    periodStart: olderPeriodStart,
+    periodEnd: olderPeriodEnd,
+    dueAt: olderPeriodEnd,
+    title: "Older Period Report",
+    content: "Older content",
+  };
+
+  let rejectDeepLink: ((err: Error) => void) | undefined;
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${deepLinkId}`) {
+      return new Promise((_resolve, reject) => {
+        rejectDeepLink = reject;
+      });
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [otherReport, olderReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const first = render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={deepLinkId}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  // 1. While deep-link GET is pending: roster stays visible on mobile and unrelated report MUST NOT open!
+  const rosterPane = await screen.findByTestId("work-reports-roster-pane");
+  expect(rosterPane.className.split(/\s+/)).toContain("flex");
+  expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+  expect(
+    screen.queryByRole("heading", {
+      name: "Unrelated Report Should Not Auto Open",
+    }),
+  ).not.toBeInTheDocument();
+
+  // 2. When deep-link GET fails with 503: STILL does NOT open wrong fallback report and keeps roster visible on mobile
+  rejectDeepLink?.(new ApiError(503, "SERVICE_UNAVAILABLE", "Temporary error"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /temporary error/i,
+  );
+  expect(rosterPane.className.split(/\s+/)).toContain("flex");
+  expect(rosterPane.className.split(/\s+/)).not.toContain("hidden");
+  expect(
+    screen.queryByRole("heading", {
+      name: "Unrelated Report Should Not Auto Open",
+    }),
+  ).not.toBeInTheDocument();
+  first.unmount();
+
+  // 3. After 403 deep-link failure, switching Period or Scope resets mobileDetailOpen so roster stays visible on mobile!
+  api.mockImplementation(async (path) => {
+    if (path.includes("/work-report-settings")) {
+      return {
+        projectId,
+        scope: "MEMBER",
+        actorRole: "LEADER",
+        frequency: "WEEKLY",
+        effectiveAt: report.periodStart,
+        updatedBy: report.memberId,
+        history: [],
+        permissions: { canConfigure: true },
+      } as never;
+    }
+    if (path === `/capture/projects/${projectId}/work-reports/${deepLinkId}`) {
+      throw new ApiError(403, "FORBIDDEN", "Forbidden");
+    }
+    if (path.includes("/work-reports?")) {
+      return {
+        scope: "MEMBER",
+        data: [otherReport, olderReport],
+        pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+      } as never;
+    }
+    throw new Error(`Unexpected API request: ${path}`);
+  });
+
+  const client2 = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client2}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectWorkReportsWorkspace
+          projectId={projectId}
+          initialReportId={deepLinkId}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByTestId("work-report-unavailable-banner"),
+  ).toBeVisible();
+  const rosterAfter403 = screen.getByTestId("work-reports-roster-pane");
+  expect(rosterAfter403.className.split(/\s+/)).toContain("flex");
+
+  // Switch period dropdown -> mobile roster MUST remain visible (not snap into detail!)
+  const periodSelect = screen.getByLabelText("Select reporting period");
+  fireEvent.change(periodSelect, { target: { value: olderPeriodStart } });
+  expect(rosterAfter403.className.split(/\s+/)).toContain("flex");
+  expect(rosterAfter403.className.split(/\s+/)).not.toContain("hidden");
+
+  // Switch scope tab -> mobile roster MUST remain visible
+  fireEvent.click(
+    screen.getByRole("button", { name: /Leader Report to Manager/i }),
+  );
+  await waitFor(() => {
+    const pane = screen.getByTestId("work-reports-roster-pane");
+    expect(pane.className.split(/\s+/)).toContain("flex");
+    expect(pane.className.split(/\s+/)).not.toContain("hidden");
+  });
 });

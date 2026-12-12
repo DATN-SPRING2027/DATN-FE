@@ -48,7 +48,11 @@
     "copy": "Sao chép",
     "copied": "Đã sao chép",
     "toggleTheme": "Chuyển giao diện sáng/tối",
-    "localeCode": "vi"
+    "localeCode": "vi",
+    "backToContext": "Quay lại ngữ cảnh trước",
+    "openSource": "Mở nguồn gốc",
+    "askAiChat": "Hỏi trong AI Chat",
+    "relatedContext": "Ngữ cảnh liên quan"
   },
   "roleLabels": {
     "platformOperator": "Quản trị hệ thống",
@@ -3146,7 +3150,13 @@
       "colAssignee": "Người phụ trách",
       "tableEmpty": "Không có công việc nào khớp bộ lọc mức ưu tiên hiện tại.",
       "countAndPercent": "{count} ({percent}%)"
-    }
+    },
+    "relatedContextTitle": "Ngữ cảnh liên quan",
+    "viewTaskNotes": "Xem Ghi chú công việc",
+    "askAiAboutTask": "Hỏi trong AI Chat",
+    "askAiAboutTaskPrompt": "Giúp tôi rà soát ngữ cảnh, ghi chú và vướng mắc của công việc {key}: {title}.",
+    "linkedWorkReportsLabel": "Báo cáo công việc",
+    "linkedHandoversLabel": "Bàn giao"
   },
   "organizationMembers": {
     "handoverTitle": "Bàn giao vai trò Trưởng nhóm dự án",
@@ -3156,6 +3166,32 @@
     "handoverSelect": "Chọn Trưởng nhóm thay thế",
     "handoverNoCandidates": "Không có thành viên Tổ chức đang hoạt động nào khác khả dụng.",
     "handoverInvalid": "Không thể hoàn tất bàn giao do thông tin Dự án hoặc thành viên thay thế đã thay đổi. Hãy làm mới danh sách và chọn lại.",
+    "knowledgeHandoverTitle": "Sẵn sàng bàn giao tri thức",
+    "knowledgeHandoverAdvisoryBadge": "Tham khảo",
+    "knowledgeHandoverChecking": "Đang kiểm tra trạng thái bàn giao tri thức…",
+    "knowledgeHandoverSeparateNote": "Bàn giao tri thức và thu hồi quyền truy cập Tổ chức là hai thao tác độc lập. Bạn vẫn có thể thu hồi quyền ngay và hoàn tất bàn giao sau.",
+    "knowledgeHandoverUnavailableBadge": "Chưa xác minh",
+    "knowledgeHandoverUnavailableMessage": "Hiện không thể xác minh trạng thái bàn giao tri thức. Kiểm tra này chỉ mang tính tham khảo và không chặn việc tạm ngưng hoặc xóa quyền truy cập.",
+    "knowledgeHandoverRetryCheck": "Kiểm tra lại",
+    "knowledgeHandoverReadyBadge": "Sẵn sàng",
+    "knowledgeHandoverReadyMessage": "Không tìm thấy hồ sơ bàn giao tri thức đang mở hoặc Dự án hoạt động chưa bàn giao nào cho thành viên này.",
+    "knowledgeHandoverHiddenPrivateNote": "Có {count} Dự án riêng tư được ẩn vì bạn không phải là thành viên.",
+    "knowledgeHandoverOpenDepartingLabel": "Bàn giao đang mở",
+    "knowledgeHandoverPendingSuccessorLabel": "Chưa có người kế nhiệm",
+    "knowledgeHandoverUncoveredProjectsLabel": "Dự án chưa bàn giao",
+    "knowledgeHandoverOpenCoordinatorLabel": "Đang điều phối bàn giao",
+    "knowledgeHandoverOpenSuccessorLabel": "Đang tiếp nhận bàn giao",
+    "knowledgeHandoverVisibleProjectsHeading": "Dự án hiển thị",
+    "knowledgeHandoverProjectOpenBadge": "{count} bàn giao đang mở",
+    "knowledgeHandoverProjectPendingSuccessorBadge": "{count} chưa có người kế nhiệm",
+    "knowledgeHandoverProjectCoordinatorBadge": "Điều phối ({count})",
+    "knowledgeHandoverProjectSuccessorBadge": "Tiếp nhận ({count})",
+    "knowledgeHandoverProjectNoHandoverBadge": "Chưa có bàn giao mở",
+    "knowledgeHandoverOpenWorkspace": "Mở bàn giao",
+    "knowledgeHandoverInitiateLink": "Tạo bàn giao",
+    "knowledgeHandoverCoordinatorRecoveryTitle": "Khôi phục điều phối viên cho Dự án hạn chế",
+    "knowledgeHandoverCoordinatorRecoveryHint": "Thành viên này đang điều phối các bàn giao mở trong Dự án riêng tư mà bạn không tham gia. Tên Dự án được ẩn để bảo mật; bạn có thể chuyển người điều phối qua chế độ siêu dữ liệu.",
+    "knowledgeHandoverReassignCoordinatorLink": "Bàn giao hạn chế #{index} — Đổi điều phối viên",
     "title": "Thành viên tổ chức",
     "home": "Trang chủ",
     "breadcrumbLabel": "Đường dẫn điều hướng",
@@ -3476,6 +3512,12 @@
     "removing": "Đang gỡ…",
     "cancel": "Hủy",
     "confirmHint": "Gỡ {userId} khỏi quyền truy cập hoạt động của dự án? Lịch sử tư cách thành viên vẫn được lưu giữ.",
+    "orgMembershipUnaffectedHint": "Việc gỡ thành viên khỏi Dự án này không làm thay đổi tư cách thành viên Tổ chức của họ.",
+    "handoverCheckLoading": "Đang kiểm tra các bàn giao tri thức đang mở trong Dự án…",
+    "handoverCheckUnavailable": "Hiện không thể xác minh bàn giao tri thức đang mở. Bạn vẫn có thể gỡ thành viên này khỏi Dự án.",
+    "openHandoversAdvisoryTitle": "Có {count} bàn giao tri thức đang mở liên quan đến thành viên này",
+    "openHandoversAdvisoryHint": "Thông báo này chỉ mang tính tham khảo và không chặn việc gỡ khỏi Dự án. Bạn có thể xem hoặc phân công lại tại không gian Bàn giao của Dự án.",
+    "openProjectHandoverLink": "Mở Bàn giao Dự án",
     "status": "Trạng thái thành viên",
     "statusColumn": "Trạng thái",
     "role": "Vai trò",
@@ -3686,7 +3728,10 @@
       "autoApproveToggleOff": "Lưu ở trạng thái Chờ duyệt (chưa đẩy SAG)",
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
-      "shortContentNudge": "Chưa đủ 30 ký tự ({count}/30) · Tự động giữ ở Chờ duyệt"
+      "shortContentNudge": "Chưa đủ 30 ký tự ({count}/30) · Tự động giữ ở Chờ duyệt",
+      "viewAllTaskNotes": "Xem tất cả ghi chú công việc",
+      "openInTaskNotes": "Mở trong Ghi chú công việc",
+      "retryIndexError": "Không thể thử lại lập chỉ mục AI. Vui lòng thử lại."
     },
     "documents": {
       "title": "Tài liệu dự án",
@@ -4045,7 +4090,14 @@
         "DESIGN": "Thiết kế",
         "TECHNICAL_SPECIFICATION": "Đặc tả kỹ thuật",
         "OTHER": "Khác"
-      }
+      },
+      "askAiChat": "Hỏi trong AI Chat",
+      "askAiChatPrompt": "Tóm tắt các điểm chính và ràng buộc từ tài liệu \"{title}\".",
+      "relatedContextHeading": "Ngữ cảnh liên quan",
+      "linkedReportsLabel": "Được dẫn chiếu trong báo cáo",
+      "linkedHandoversLabel": "Nằm trong gói bàn giao",
+      "documentUnavailable": "Tài liệu này không khả dụng hoặc bạn không còn quyền truy cập.",
+      "versionSplitLiveNotice": "v{activeVersion} vẫn đang phục vụ AI Search trong khi v{currentVersion} ({status}) đang được xử lý."
     },
     "reports": {
       "title": "Báo cáo công việc định kỳ",
@@ -4296,7 +4348,10 @@
         "leaderSeedNoMatchingDraft": "Chưa có bản nháp báo cáo Leader có thể chỉnh sửa cho kỳ {period}. Không thể tự động nạp sườn để tránh ghi đè sang kỳ khác."
       },
       "reviewRoutingMemberHint": "Gửi báo cáo sẽ chuyển sang Chờ duyệt để Trưởng nhóm dự án hoặc Quản lý tổ chức xét duyệt độc lập trước khi đồng bộ SAG.",
-      "reviewRoutingLeaderHint": "Gửi báo cáo Trưởng nhóm sẽ chuyển sang Chờ duyệt để Quản lý tổ chức xét duyệt độc lập trước khi đồng bộ SAG."
+      "reviewRoutingLeaderHint": "Gửi báo cáo Trưởng nhóm sẽ chuyển sang Chờ duyệt để Quản lý tổ chức xét duyệt độc lập trước khi đồng bộ SAG.",
+      "reportUnavailable": "Báo cáo công việc này không khả dụng hoặc bạn không còn quyền truy cập.",
+      "referencedDocumentsHeading": "Tài liệu dẫn chiếu",
+      "referencedDocumentChip": "Tài liệu #{code}"
     },
     "projectCode": "Dự án {code}",
     "breadcrumb": "Đường dẫn Ghi chú công việc",
@@ -6477,7 +6532,8 @@
     "citationSessionHoverTitle": "Bộ nhớ ngữ cảnh hội thoại",
     "citationSourcesStripLabel": "Nguồn tham chiếu",
     "citationExpandSources": "Xem chi tiết nguồn",
-    "citationCollapseSources": "Thu gọn nguồn"
+    "citationCollapseSources": "Thu gọn nguồn",
+    "openSourceDocumentAria": "Mở tài liệu {title}"
   },
   "handover": {
     "aiCoverage": {
@@ -6942,7 +6998,8 @@
       "batchLabel": "Lô {id}",
       "epochLabel": "Đợt #{epoch}",
       "reconcileErrorFallback": "Không thể đối soát lô chuyển giao.",
-      "taskFallbackLabel": "Công việc {id}"
+      "taskFallbackLabel": "Công việc {id}",
+      "driftedAfterTransferBadge": "Đã đổi người phụ trách"
     },
     "qa": {
       "title": "Hỏi đáp có trích dẫn từ gói bàn giao",
@@ -7286,7 +7343,8 @@
       "evidenceLinksLabel": "Liên kết HTTPS minh chứng (tùy chọn)",
       "evidenceCountBadge": "{count} lần nộp",
       "evidenceHideForm": "Ẩn biểu mẫu",
-      "evidenceHideHistory": "Ẩn lịch sử minh chứng"
+      "evidenceHideHistory": "Ẩn lịch sử minh chứng",
+      "revokedSourcesCount": "{count} đã thu hồi"
     },
     "fiveStep": {
       "previewError": "Chưa tải được bản xem trước bàn giao.",
@@ -7495,6 +7553,193 @@
       "readinessUnderstood": "B đã hiểu {done}/{total}",
       "readinessOpenClarifications": "{count} câu hỏi mở",
       "readinessSourceAlert": "{count} nguồn thay đổi"
+    },
+    "preflight": {
+      "sectionAria": "Kiểm tra sẵn sàng trước khi phát hành bàn giao",
+      "modalTitle": "Kiểm tra sẵn sàng trước khi phát hành",
+      "modalDesc": "Xác minh ghi chú công việc, quyền đọc nguồn của người tiếp nhận và các lỗi chặn trước khi phát hành bản bàn giao bất biến.",
+      "confirmPublishCta": "Phát hành gói bàn giao",
+      "openFullDraftCta": "Mở Bản nháp đầy đủ",
+      "loading": "Đang kiểm tra phạm vi bàn giao, ghi chú công việc và quyền truy cập...",
+      "errorTitle": "Không thể hoàn tất kiểm tra sẵn sàng",
+      "errorFallback": "Hiện không thể chạy kiểm tra sẵn sàng cho gói bàn giao.",
+      "rerunCta": "Kiểm tra lại",
+      "recheckCta": "Kiểm tra lại",
+      "staleTitle": "Kết quả kiểm tra đã cũ",
+      "staleBody": "Công việc, ghi chú hoặc quyền truy cập nguồn đã thay đổi kể từ lần kiểm tra trước. Hãy xem lại tóm tắt mới bên dưới trước khi phát hành.",
+      "historicalUnavailableTitle": "Chưa ghi nhận kiểm tra sẵn sàng",
+      "historicalUnavailableBody": "Gói bàn giao này được phát hành trước khi tính năng kiểm tra sẵn sàng được áp dụng.",
+      "statusBlockedTitle": "Không thể phát hành nhanh",
+      "statusBlockedDesc": "Hãy xử lý toàn bộ lỗi chặn bên dưới hoặc mở trình soạn thảo Bản nháp đầy đủ để chuẩn bị thủ công.",
+      "statusWarningsTitle": "Sẵn sàng kèm cảnh báo",
+      "statusWarningsDesc": "Vui lòng rà soát và xác nhận rõ ràng các cảnh báo bên dưới trước khi phát hành nhanh.",
+      "statusReadyTitle": "Sẵn sàng phát hành",
+      "statusReadyDesc": "Tất cả công việc đã chọn và nguồn tri thức người tiếp nhận có quyền đọc đều đạt tiêu chuẩn.",
+      "statusReviewTitle": "Xem lại trạng thái sẵn sàng",
+      "countTasksLabel": "Công việc đã chọn",
+      "countNotesLabel": "Công việc có ghi chú",
+      "countReadableSourcesLabel": "Nguồn đọc được",
+      "countExcludedSourcesLabel": "Nguồn bị loại trừ",
+      "hardBlockersHeading": "Lỗi chặn bắt buộc ({count})",
+      "nonBypassableBadge": "Không thể bỏ qua",
+      "warningsHeading": "Cảnh báo cần xác nhận ({count})",
+      "acknowledgeWarningsLabel": "Tôi đã xem xét các cảnh báo sẵn sàng trên và xác nhận phát hành gói bàn giao này.",
+      "missingNotesHeading": "Công việc chưa có ghi chú bàn giao ({count})",
+      "criticalMissingBadge": "{count} ưu tiên cao",
+      "addNoteLinkCta": "Thêm ghi chú",
+      "openTaskLinkCta": "Mở công việc",
+      "excludedSourcesHeading": "Nguồn bị loại khỏi gói của người tiếp nhận ({count})",
+      "revokedSourceOpaqueLabel": "Nguồn tri thức đã thu hồi",
+      "taskHasNoteBadge": "Có ghi chú",
+      "taskNoteCountBadge": "{count} ghi chú",
+      "taskMissingNoteBadge": "Thiếu ghi chú",
+      "issueCode": {
+        "HANDOVER_EMPTY_SCOPE": "Cần ít nhất một công việc chưa hoàn thành hoặc một nguồn người tiếp nhận đọc được để phát hành.",
+        "TASK_NOT_IN_HANDOVER_SELECTION": "Một hoặc nhiều công việc đã chọn không còn hợp lệ cho gói bàn giao này.",
+        "SOURCE_NOT_ELIGIBLE": "Một hoặc nhiều nguồn đã chọn không đủ điều kiện phát hành bàn giao.",
+        "SOURCE_VERSION_NOT_CURRENT": "Một hoặc nhiều nguồn đã có phiên bản mới hơn. Hãy làm mới và chọn phiên bản mới nhất.",
+        "SOURCE_REVOKED": "Một hoặc nhiều nguồn đã chọn bị thu hồi và không thể phát hành.",
+        "SUCCESSOR_NOT_ACTIVE_PROJECT_MEMBER": "Người tiếp nhận được chỉ định không còn là thành viên hoạt động của dự án nên không thể tiếp nhận gói bàn giao này.",
+        "CRITICAL_TASKS_MISSING_NOTES": "{count} công việc ưu tiên cao chưa có ghi chú bàn giao được xác nhận.",
+        "TASKS_MISSING_NOTES": "{count} công việc đã chọn chưa có ghi chú bàn giao được xác nhận.",
+        "SOURCES_EXCLUDED_FOR_RECIPIENT": "{count} nguồn đã chọn không khả dụng với người tiếp nhận và sẽ bị loại khỏi gói.",
+        "SUCCESSOR_UNASSIGNED": "Chưa chỉ định người tiếp nhận. Quyền truy cập được kiểm tra theo mức thành viên tối thiểu.",
+        "SOURCES_NOT_INDEXED_IN_AI": "{count} nguồn đã chọn chưa được lập chỉ mục AI, có thể làm giảm độ phủ của Hỏi đáp AI."
+      },
+      "exclusionReason": {
+        "RECIPIENT_ACL_DENIED": "Người nhận không có quyền",
+        "NO_EXCERPT": "Không có nội dung trích xuất",
+        "CAP_EXCEEDED": "Vượt giới hạn số nguồn",
+        "SOURCE_REVOKED": "Đã thu hồi"
+      }
+    },
+    "postAcceptance": {
+      "sectionAria": "Không gian hành động sau khi xác nhận tiếp nhận",
+      "workspaceTitle": "Trạng thái tiếp nhận & quyền sở hữu thực tế",
+      "unavailableTitle": "Chưa có tóm tắt sau tiếp nhận trực tiếp",
+      "unavailableBody": "Gói bàn giao lịch sử này không ghi nhận dữ liệu sở hữu trực tiếp. Hãy dùng các mục bên dưới để kiểm tra công việc, nguồn tri thức và câu hỏi làm rõ.",
+      "acceptedBadge": "Đã xác nhận tiếp nhận",
+      "awaitingAcceptanceBadge": "Chờ xác nhận tiếp nhận",
+      "acceptanceReceiptLine": "Phiên bản #{revision} · Kỳ phân công v{epoch} · Xác nhận lúc {acceptedAt} UTC",
+      "acceptancePendingLine": "Phiên bản #{revision} · Kỳ phân công v{epoch} · Chưa xác nhận",
+      "lifecycleStepperAria": "Tiến trình hoàn tất bàn giao",
+      "stageAccepted": "Đã xác nhận gói",
+      "stageTasksTransferred": "Đã chuyển giao việc",
+      "stageFollowUps": "Xử lý điểm cần làm rõ",
+      "stageCompleted": "Hoàn tất bàn giao",
+      "separationInvariantNote": "Xác nhận tiếp nhận gói không tự động chuyển công việc hay đóng bàn giao — quyền sở hữu thực tế và bước xác nhận của Leader được theo dõi độc lập.",
+      "blockersLabel": "Điều kiện hoàn tất còn lại:",
+      "headerSummaryTransferAttention": "Đã xác nhận gói — một hoặc nhiều công việc có xung đột hoặc thay đổi người phụ trách, cần Leader đối soát.",
+      "headerSummaryAcceptedPendingTransfer": "Đã xác nhận gói — đang chờ Leader chuyển giao các công việc đã ghim cho bạn.",
+      "headerSummaryFollowUpsInProgress": "Đã xác minh công việc — hãy xử lý các mục kiến thức hoặc điểm theo dõi còn mở trước khi hoàn tất.",
+      "headerSummaryReadyToComplete": "Mọi công việc và mục kiểm tra đã đạt — sẵn sàng để Leader hoàn tất bàn giao.",
+      "tasksSectionTitle": "Công việc đã ghim & quyền sở hữu thực tế",
+      "jumpTasksCta": "Mở toàn bộ công việc",
+      "taskStatTransferred": "Đã chuyển giao",
+      "taskStatAlreadyAssigned": "Đã thuộc về bạn",
+      "taskStatPending": "Chờ chuyển",
+      "taskStatConflict": "Xung đột",
+      "taskStatUnknown": "Đang đối soát",
+      "taskStatLiveTerminal": "Đã đóng",
+      "noSelectedTasks": "Không có công việc nào được ghim trong gói bàn giao này.",
+      "ownedByYouBadge": "Bạn đang phụ trách",
+      "taskNotesCount": "{count} ghi chú",
+      "sourcesHealthTitle": "Trạng thái nguồn tri thức",
+      "jumpSourcesCta": "Mở nguồn tri thức",
+      "sourceStatCurrent": "Đọc được & mới nhất",
+      "sourceStatDrifted": "Đã cập nhật mới",
+      "sourceStatIndexed": "Đã lập chỉ mục AI",
+      "sourceStatPendingIndex": "Đang chờ lập chỉ mục",
+      "revokedSourcesOpaqueNotice": "{count} nguồn đã ghim bị thu hồi và không còn quyền truy cập. Tiêu đề và nội dung đã được ẩn.",
+      "followUpsTitle": "Điểm theo dõi & làm rõ đang mở",
+      "jumpFollowUpsCta": "Mở mục làm rõ",
+      "followUpStatOpen": "{count} đang mở",
+      "followUpStatMine": "{count} giao cho bạn",
+      "followUpStatResolved": "{count} đã xong",
+      "followUpsEmpty": "Chưa có mục theo dõi nào cho phiên bản này.",
+      "followUpDueDate": "Hạn {date}",
+      "assignedToMeBadge": "Giao cho bạn",
+      "nextActionsHeading": "Hành động tiếp theo đề xuất",
+      "lifecycleStage": {
+        "AWAITING_ACCEPTANCE": "Chờ xác nhận tiếp nhận",
+        "ACCEPTED_PENDING_TRANSFER": "Đã nhận gói · Chờ chuyển việc",
+        "TRANSFER_ATTENTION_REQUIRED": "Cần xử lý xung đột chuyển việc",
+        "IN_PROGRESS_FOLLOW_UPS": "Đang xử lý điểm làm rõ",
+        "READY_TO_COMPLETE": "Sẵn sàng hoàn tất",
+        "COMPLETED": "Đã hoàn tất",
+        "CANCELLED": "Đã hủy"
+      },
+      "assigneeScope": {
+        "DEPARTING": "Đang giao người bàn giao",
+        "SUCCESSOR": "Đang giao người tiếp nhận",
+        "THIRD_PARTY": "Đã giao cho thành viên khác",
+        "UNASSIGNED": "Chưa phân công",
+        "UNAVAILABLE": "Công việc không khả dụng"
+      },
+      "redactedTaskTitle": {
+        "DEPARTING": "Công việc đã ghim",
+        "SUCCESSOR": "Công việc đã ghim",
+        "THIRD_PARTY": "Công việc đã chuyển cho người khác (ẩn chi tiết)",
+        "UNASSIGNED": "Công việc chưa phân công",
+        "UNAVAILABLE": "Không thể truy cập công việc"
+      },
+      "transferState": {
+        "PENDING": "Chờ chuyển giao",
+        "COMMITTED": "Đã chuyển giao",
+        "ALREADY_ASSIGNED": "Đã được giao sẵn",
+        "CONFLICT": "Xung đột chuyển giao",
+        "UNKNOWN": "Đang kiểm tra trạng thái",
+        "DRIFTED": "Thay đổi người phụ trách",
+        "SKIPPED": "Đã đóng trước khi chuyển"
+      },
+      "conflictCode": {
+        "TASK_REASSIGNED_AFTER_DISPATCH": "Công việc này đã được giao lại cho người khác sau khi chuyển giao. Hãy liên hệ Leader dự án để đối soát.",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Người phụ trách thực tế không còn khớp với người tiếp nhận bàn giao. Cần Leader dự án đối soát.",
+        "TASK_VERSION_CONFLICT": "Công việc bị cập nhật đồng thời trong lúc chuyển giao. Cần Leader dự án đối soát trạng thái.",
+        "TASK_NOT_FOUND": "Không tìm thấy công việc đã ghim trong dự án. Cần Leader dự án đối soát.",
+        "GENERIC": "Cần Leader dự án đối soát chuyển giao trước khi xác minh quyền sở hữu."
+      },
+      "blocker": {
+        "HANDOVER_NOT_OPEN": "Bàn giao không ở trạng thái mở",
+        "SUCCESSOR_NOT_ASSIGNED": "Chưa chỉ định người tiếp nhận",
+        "NO_PUBLISHED_REVISION": "Chưa có phiên bản phát hành",
+        "PACKAGE_NOT_ACCEPTED_BY_CURRENT_SUCCESSOR": "Chưa xác nhận tiếp nhận gói",
+        "REQUIRED_ITEM_DEPENDENCY_UNAVAILABLE": "Nguồn bắt buộc không khả dụng",
+        "REQUIRED_ITEM_SOURCE_OUTDATED": "Nguồn bắt buộc đã thay đổi",
+        "REQUIRED_ITEM_GAP_REMAINS": "Vẫn còn khoảng trống kiến thức",
+        "REQUIRED_ITEM_NOT_UNDERSTOOD": "Mục kiến thức chưa được xác nhận hiểu",
+        "REQUIRED_ITEM_EVIDENCE_UNAPPROVED": "Minh chứng chờ Leader phê duyệt",
+        "OPTIONAL_ITEM_UNRESOLVED_WITHOUT_EXCEPTION": "Mục tùy chọn chưa có ngoại lệ",
+        "TASK_TRANSFER_PENDING": "Chuyển giao công việc đang chờ",
+        "TASK_TRANSFER_DISPATCHED": "Đang thực thi chuyển giao việc",
+        "TASK_TRANSFER_UNKNOWN": "Trạng thái chuyển giao chưa rõ",
+        "TASK_TRANSFER_PARTIAL": "Chuyển giao mới hoàn tất một phần",
+        "TASK_TRANSFER_CONFLICT": "Có xung đột chuyển giao việc",
+        "SELECTED_TASK_TRANSFER_NOT_CONFIRMED": "Công việc đã chọn chưa hoàn tất chuyển giao",
+        "SELECTED_TASK_NOT_FOUND": "Không tìm thấy công việc đã ghim",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Người phụ trách công việc đã thay đổi",
+        "GENERIC": "Còn điều kiện hoàn tất đang mở"
+      },
+      "ownerRole": {
+        "DEPARTING": "Người bàn giao",
+        "SUCCESSOR": "Người tiếp nhận",
+        "LEADER": "Leader",
+        "OTHER": "Thành viên dự án"
+      },
+      "followUpStatus": {
+        "OPEN": "Đang mở",
+        "RESOLVED": "Đã xử lý"
+      },
+      "nextAction": {
+        "ACCEPT_PACKAGE": "Xác nhận tiếp nhận gói",
+        "REVIEW_CHECKLIST": "Rà soát danh mục kiến thức",
+        "REQUEST_LEADER_TRANSFER": "Chờ Leader chuyển giao công việc",
+        "REVIEW_TRANSFERRED_TASKS": "Kiểm tra công việc đã chuyển giao",
+        "RECONCILE_CONFLICT": "Cần Leader đối soát xung đột công việc",
+        "RESOLVE_FOLLOW_UPS": "Xử lý các mục theo dõi đang mở",
+        "ASK_CLARIFICATION": "Hỏi AI hoặc gửi yêu cầu làm rõ",
+        "COMPLETE_HANDOVER": "Sẵn sàng để Leader hoàn tất bàn giao"
+      }
     }
   },
   "legalCenter": {
@@ -7602,7 +7847,13 @@
     "webgl": {
       "title": "Chế độ 3D WebGL không khả dụng trên trình duyệt này",
       "retry": "Thử bật lại 3D"
-    }
+    },
+    "openSource": "Mở nguồn gốc",
+    "askAiChat": "Hỏi trong AI Chat",
+    "askAiChatPrompt": "Giải thích đơn vị tri thức \"{label}\" và trích dẫn các nguồn dự án liên quan.",
+    "sourceRevokedTitle": "Nguồn đã bị thu hồi",
+    "sourceRevokedHint": "Nguồn này đã bị thu hồi và không còn khả dụng.",
+    "sourceUnavailableHint": "Liên kết nguồn gốc không khả dụng với phạm vi quyền hiện tại của bạn."
   },
   "pageTitles": {
     "defaultApp": "Continuum — Quản trị Dự án & Kế thừa Tri thức",
@@ -8656,6 +8907,46 @@
       "left": "Bạn đã rời cuộc họp",
       "duplicate": "Cuộc họp đã chuyển sang cửa sổ khác",
       "disconnected": "Bạn đã ngắt kết nối"
+    }
+  },
+  "knowledgeAvailability": {
+    "businessReviewLabel": "Phê duyệt",
+    "aiAvailabilityLabel": "Khả dụng AI",
+    "retryCta": "Thử lập chỉ mục lại",
+    "retryingCta": "Đang thử lại...",
+    "lastAttemptLabel": "Lần thử gần nhất: {time} UTC",
+    "versionSplit": "v{activeVersion} Đã lập chỉ mục · v{nextVersion} {nextState}",
+    "review": {
+      "APPROVED": "Đã duyệt",
+      "CONFIRMED": "Đã xác nhận",
+      "PENDING_REVIEW": "Chờ duyệt",
+      "CHANGES_REQUESTED": "Yêu cầu chỉnh sửa",
+      "REJECTED": "Bị từ chối",
+      "OVERDUE": "Quá hạn",
+      "DRAFT": "Bản nháp",
+      "ARCHIVED": "Đã lưu trữ",
+      "UNKNOWN": "Không xác định"
+    },
+    "indexState": {
+      "NOT_ELIGIBLE": "Chưa đủ điều kiện AI",
+      "QUEUED": "Đang chờ lập chỉ mục",
+      "INDEXING": "Đang lập chỉ mục",
+      "INDEXING_PROGRESS": "Đang lập chỉ mục {progress}%",
+      "INDEXED": "Đã lập chỉ mục AI",
+      "INDEXED_VERSION": "Đã lập chỉ mục v{version}",
+      "PAUSED": "Tạm dừng lập chỉ mục",
+      "FAILED": "Lập chỉ mục thất bại",
+      "REVOKED": "Đã thu hồi",
+      "UNVERIFIED": "Chưa xác minh trạng thái AI"
+    },
+    "errors": {
+      "SAG_UNAVAILABLE": "Dịch vụ xử lý tri thức tạm thời không khả dụng.",
+      "SAG_PARSE_FAILED": "Không thể phân tích nội dung tệp nguồn để lập chỉ mục.",
+      "SAG_EXTRACT_FAILED": "Trích xuất tri thức thất bại cho nguồn này.",
+      "SAG_INDEX_FAILED": "Lập chỉ mục tìm kiếm thất bại cho nguồn này.",
+      "SAG_TIMEOUT": "Quá trình xử lý tri thức bị quá thời gian trước khi hoàn tất.",
+      "SAG_STORAGE_ERROR": "Không thể đọc tệp nguồn từ hệ thống lưu trữ.",
+      "SAG_UNKNOWN_ERROR": "Quá trình xử lý tri thức thất bại do lỗi không xác định."
     }
   }
 }

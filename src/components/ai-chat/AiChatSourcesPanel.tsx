@@ -2,13 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertIcon, CloseLineIcon, DocsIcon, RefreshIcon } from "@/icons";
+import {
+  AlertIcon,
+  ArrowUpRightIcon,
+  CloseLineIcon,
+  DocsIcon,
+  RefreshIcon,
+} from "@/icons";
+import { Link } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api-client";
+import {
+  buildAiChatHref,
+  buildDocumentHref,
+} from "@/lib/navigation/context-links";
 import { useAiChatProjectSourcesQuery } from "@/lib/queries/ai-chat/useAiChat";
 import type { AiChatProjectSourceReadiness } from "@/lib/queries/ai-chat/ai-chat.types";
 import { cn } from "@/utils";
 
 const PAGE_SIZE = 25;
+const AI_CHAT_ALL_PROJECTS_SCOPE = "all";
 
 type ProjectSourcesErrorKind =
   | "AUTHENTICATION"
@@ -217,7 +229,7 @@ export default function AiChatSourcesPanel({
 
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 sm:px-5 dark:border-white/8">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-gray-800 dark:text-gray-100">
+            <p className="text-xs font-semibold tabular-nums text-gray-800 dark:text-gray-100">
               {t("projectSourcesSummary", {
                 ready: query.isError
                   ? "—"
@@ -321,70 +333,106 @@ export default function AiChatSourcesPanel({
               className="space-y-2.5"
               aria-label={t("projectSourcesListAria")}
             >
-              {data.data.map((source) => (
-                <li
-                  key={source.documentId}
-                  className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 shadow-theme-xs dark:border-white/10 dark:bg-gpt-popover"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-300">
-                      <DocsIcon aria-hidden="true" className="size-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs leading-5 font-semibold break-words text-gray-900 dark:text-gray-100">
-                        {source.title ||
-                          source.fileName ||
-                          t("projectSourcesUntitled")}
-                      </p>
-                      {source.fileName && source.title && (
-                        <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
-                          {source.fileName}
-                        </p>
-                      )}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {(source.projectCode || source.projectName) && (
-                          <span
-                            title={source.projectName ?? source.projectCode}
-                            className="inline-flex max-w-40 truncate rounded-full border border-brand-200 bg-brand-50/80 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200"
+              {data.data.map((source) => {
+                const targetProjectId = source.projectId || projectId;
+                const canLinkToDocument =
+                  Boolean(targetProjectId) &&
+                  targetProjectId !== AI_CHAT_ALL_PROJECTS_SCOPE &&
+                  Boolean(source.documentId);
+                const sourceTitle =
+                  source.title ||
+                  source.fileName ||
+                  t("projectSourcesUntitled");
+                const sourceHref = canLinkToDocument
+                  ? buildDocumentHref({
+                      projectId: targetProjectId,
+                      documentId: source.documentId,
+                      version: source.approvedVersion ?? source.currentVersion,
+                      returnUrl: buildAiChatHref({ projectId }),
+                    })
+                  : null;
+
+                return (
+                  <li
+                    key={source.documentId}
+                    className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 shadow-theme-xs dark:border-white/10 dark:bg-gpt-popover"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-300">
+                        <DocsIcon aria-hidden="true" className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        {sourceHref ? (
+                          <Link
+                            href={sourceHref}
+                            aria-label={t("openSourceDocumentAria", {
+                              title: sourceTitle,
+                            })}
+                            className="group/src inline-flex max-w-full items-start gap-1 text-xs leading-5 font-semibold break-words text-gray-900 transition-colors hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-gray-100 dark:hover:text-brand-300"
                           >
-                            {source.projectCode ?? source.projectName}
-                          </span>
+                            <span className="min-w-0 break-words">
+                              {sourceTitle}
+                            </span>
+                            <ArrowUpRightIcon
+                              aria-hidden="true"
+                              className="mt-0.5 size-3.5 shrink-0 text-gray-400 transition-colors group-hover/src:text-brand-500 dark:text-gray-500 dark:group-hover/src:text-brand-300"
+                            />
+                          </Link>
+                        ) : (
+                          <p className="text-xs leading-5 font-semibold break-words text-gray-900 dark:text-gray-100">
+                            {sourceTitle}
+                          </p>
                         )}
-                        <span
-                          className={cn(
-                            "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                            readinessTone(source.readinessStatus),
+                        {source.fileName && source.title && (
+                          <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
+                            {source.fileName}
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {(source.projectCode || source.projectName) && (
+                            <span
+                              title={source.projectName ?? source.projectCode}
+                              className="inline-flex max-w-40 truncate rounded-full border border-brand-200 bg-brand-50/80 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200"
+                            >
+                              {source.projectCode ?? source.projectName}
+                            </span>
                           )}
-                        >
-                          {t(readinessTranslationKey[source.readinessStatus])}
-                        </span>
-                        <span className="inline-flex rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:border-white/10 dark:text-gray-300">
-                          {t("projectSourceApproval", {
-                            status: t(
-                              approvalTranslationKey[source.approvalStatus] ??
-                                "projectApprovalOther",
-                            ),
-                          })}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-                        {source.approvedVersion === null
-                          ? t("projectSourceNoApprovedVersion", {
-                              current: source.currentVersion,
-                            })
-                          : source.approvedVersion === source.currentVersion
-                            ? t("projectSourceVersion", {
-                                version: source.approvedVersion,
-                              })
-                            : t("projectSourceVersionDrift", {
-                                approved: source.approvedVersion,
+                          <span
+                            className={cn(
+                              "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                              readinessTone(source.readinessStatus),
+                            )}
+                          >
+                            {t(readinessTranslationKey[source.readinessStatus])}
+                          </span>
+                          <span className="inline-flex rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:border-white/10 dark:text-gray-300">
+                            {t("projectSourceApproval", {
+                              status: t(
+                                approvalTranslationKey[source.approvalStatus] ??
+                                  "projectApprovalOther",
+                              ),
+                            })}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                          {source.approvedVersion === null
+                            ? t("projectSourceNoApprovedVersion", {
                                 current: source.currentVersion,
-                              })}
-                      </p>
+                              })
+                            : source.approvedVersion === source.currentVersion
+                              ? t("projectSourceVersion", {
+                                  version: source.approvedVersion,
+                                })
+                              : t("projectSourceVersionDrift", {
+                                  approved: source.approvedVersion,
+                                  current: source.currentVersion,
+                                })}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

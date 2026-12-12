@@ -10,6 +10,7 @@ import {
   formatHandoverEtag,
   getHandover,
   listHandovers,
+  preflightDepartingPreview,
   previewDepartingMember,
   publishHandoverRevision,
   quickAcceptHandover,
@@ -443,5 +444,63 @@ describe("handover.service", () => {
     expect(mockedApiClient.mock.calls[3]?.[0]).toBe(
       "/handover/projects/proj-1/handovers/ho-1/quick-transfer",
     );
+  });
+
+  it("calls POST /departing-preview/preflight with custom selection and CSRF header without Idempotency-Key or If-Match", async () => {
+    const serverPreflight = {
+      preflightHash: "c".repeat(64),
+      readyToPublish: false,
+      requiresFullDraftHint: false,
+      hardBlockers: [],
+      warnings: [
+        {
+          code: "TASKS_MISSING_NOTES" as const,
+          severity: "WARNING" as const,
+          message: "1 task missing note",
+          count: 1,
+        },
+      ],
+      excludedSources: [],
+      missingNoteTasks: [],
+      counts: {
+        selectedTaskCount: 1,
+        criticalOrHighMissingNotesCount: 0,
+        tasksWithNotesCount: 0,
+        tasksMissingNotesCount: 1,
+        selectedSourceCount: 1,
+        recipientReadableSourceCount: 1,
+        excludedSourceCount: 0,
+      },
+    };
+    mockedApiClient.mockResolvedValueOnce(serverPreflight);
+
+    const payload = {
+      departingUserId: "69e923c77859fd1c702d4a01",
+      successorUserId: "69e923c77859fd1c702d4a03",
+      taskIds: ["69e923c77859fd1c702d4b01"],
+      selectedSources: [
+        {
+          kind: "TASK_NOTE" as const,
+          id: "69e923c77859fd1c702d4c01",
+          version: "1",
+        },
+      ],
+    };
+
+    const result = await preflightDepartingPreview("proj-1", payload);
+
+    expect(result).toEqual(serverPreflight);
+    expect(mockedApiClient).toHaveBeenCalledTimes(1);
+    const [endpoint, options] = mockedApiClient.mock.calls[0]!;
+    expect(endpoint).toBe(
+      "/handover/projects/proj-1/handovers/departing-preview/preflight",
+    );
+    expect(options?.method).toBe("POST");
+    expect(options?.cache).toBe("no-store");
+    expect(JSON.parse(String(options?.body))).toEqual(payload);
+    const headers = options?.headers as Headers;
+    expect(headers.get("X-CSRF-Token")).toBe("csrf-test-token-123");
+    expect(headers.get("Idempotency-Key")).toBeNull();
+    expect(headers.get("If-Match")).toBeNull();
   });
 });

@@ -102,6 +102,7 @@ vi.mock("@/lib/queries/knowledge-universe/knowledge-universe.api", () => ({
   knowledgeUniverseApi: {
     overview: overviewMock,
     cluster: clusterMock,
+    unit: detailMock,
     detail: detailMock,
     search: searchMock,
   },
@@ -517,5 +518,645 @@ describe("KnowledgeUniverseWorkspace project synchronization", () => {
     } finally {
       document.removeEventListener("keydown", documentCtrlKListener);
     }
+  });
+
+  it("renders authorized Open Source, Ask in AI Chat, Open Project Documents, and revoked/unavailable hints in the unit detail panel", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const readyOverview = {
+      version: "v1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectId,
+          tree_version: "v1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "leaf-1",
+              parent_id: null,
+              depth: 0,
+              label: "Payments Architecture",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: ["Outbox"],
+            },
+          ],
+        },
+      ],
+    };
+
+    const clusterPayload = {
+      project_id: projectId,
+      tree_version: "v1",
+      node_id: "leaf-1",
+      total: 1,
+      next_cursor: null,
+      units: [
+        {
+          id: "unit-42",
+          document_id: "doc-77",
+          label: "Outbox Retry Policy",
+          kind: "FACT",
+          heading: "Retry Rules",
+          preview: "Outbox retries use exponential backoff with dead-letter recovery.",
+          document_name: "payments-spec.pdf",
+          page_from: 3,
+          page_to: 3,
+          source_id: "src-42",
+          entities: ["Outbox"],
+          evidence_count: 1,
+        },
+      ],
+      edges: [],
+    };
+
+    const baseDetail = {
+      id: "unit-42",
+      document_id: "doc-77",
+      project_id: projectId,
+      label: "Outbox Retry Policy",
+      kind: "FACT",
+      heading: "Retry Rules",
+      content: "Outbox retries use exponential backoff with dead-letter recovery.",
+      preview: "Outbox retries use exponential backoff with dead-letter recovery.",
+      document_name: "payments-spec.pdf",
+      source_name: "payments-spec.pdf",
+      page_from: 3,
+      page_to: 3,
+      source_id: "src-42",
+      entities: ["Outbox"],
+      evidence_count: 1,
+      synapses: [],
+    };
+
+    // 1. Authorized PROJECT_DOCUMENT source + safe ?returnUrl=
+    navState.search = `projectId=${projectId}&returnUrl=%2Fprojects%2F${projectId}%2Fdocuments`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    clusterMock.mockResolvedValue(clusterPayload);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      continuumSource: {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-77",
+        version: 2,
+        title: "Payments Spec",
+        isRevoked: false,
+      },
+    });
+
+    const first = render(<KnowledgeUniverseWorkspace />);
+
+    const backLink = await screen.findByTestId("universe-back-context-link");
+    expect(backLink).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents`,
+    );
+
+    // Open local unit drawer with '/' and select the unit
+    const openSlash = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      document.body.dispatchEvent(openSlash);
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    const openSourceDoc = await screen.findByTestId(
+      "universe-open-source-link",
+    );
+    expect(openSourceDoc).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents?documentId=doc-77&version=2&returnUrl=%2Fknowledge%3FprojectId%3D${projectId}%26unitId%3Dunit-42`,
+    );
+    expect(screen.getByTestId("universe-ask-ai-link").getAttribute("href")).toContain(
+      `/ai-chat?projectId=${projectId}`,
+    );
+    expect(
+      screen.getByTestId("universe-open-documents-link").getAttribute("href"),
+    ).toContain(`/projects/${projectId}/documents`);
+    first.unmount();
+
+    // 2. Revoked source -> hides Open Source link, redacts heading, shows revoked hint
+    navState.search = `projectId=${projectId}`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      label: "",
+      heading: "",
+      document_name: "",
+      source_name: "",
+      continuumSource: {
+        kind: "WORK_REPORT",
+        id: "rep-99",
+        title: "",
+        isRevoked: true,
+      },
+    });
+
+    const second = render(<KnowledgeUniverseWorkspace />);
+    await screen.findByTestId("neural-atlas-scene");
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+      );
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    expect(
+      await screen.findByTestId("universe-source-revoked-hint"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("universe-open-source-link"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "sourceRevokedTitle" }),
+    ).toBeVisible();
+    second.unmount();
+
+    // 3. Missing continuumSource (unauthorized / legacy) -> graceful unavailable hint
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    detailMock.mockResolvedValueOnce({
+      ...baseDetail,
+      continuumSource: undefined,
+    });
+
+    render(<KnowledgeUniverseWorkspace />);
+    await screen.findByTestId("neural-atlas-scene");
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+      );
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Outbox Retry Policy/i }),
+    );
+
+    expect(
+      await screen.findByTestId("universe-source-unavailable-hint"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("universe-open-source-link"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("FE-4: automatically opens the unit detail panel when navigating with ?unitId= without snapping back after close", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const readyOverview = {
+      version: "v1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectId,
+          tree_version: "v1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "node-1",
+              parent_id: null,
+              depth: 0,
+              label: "Architecture",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    navState.search = `projectId=${projectId}&unitId=unit-42&returnUrl=${encodeURIComponent(`/projects/${projectId}/documents?documentId=doc-77`)}`;
+    overviewMock.mockResolvedValueOnce(readyOverview);
+    clusterMock.mockResolvedValue({
+      project_id: projectId,
+      tree_version: "v1",
+      node_id: "node-1",
+      units: [
+        {
+          id: "unit-42",
+          label: "Outbox Retry Policy",
+          heading: "Outbox Retry Policy",
+          document_id: "sag-doc-77",
+          document_name: "OutboxSpec.md",
+          source_name: "Docs",
+          version_no: 2,
+          preview: "Delayed retry policy",
+          entities: ["Outbox"],
+          evidence_count: 1,
+          cross_doc_synapse_count: 0,
+        },
+      ],
+      edges: [],
+      next_cursor: null,
+    });
+    detailMock.mockResolvedValueOnce({
+      id: "unit-42",
+      label: "Outbox Retry Policy",
+      heading: "Outbox Retry Policy",
+      document_id: "sag-doc-77",
+      document_name: "OutboxSpec.md",
+      source_name: "Docs",
+      version_no: 2,
+      content: "Detailed retry policy body.",
+      preview: "Delayed retry policy",
+      entities: ["Outbox"],
+      evidence: [],
+      evidence_count: 1,
+      synapses: [],
+      cross_doc_synapse_count: 0,
+      continuumSource: {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-77",
+        version: 2,
+        title: "Outbox Retry Spec",
+        isRevoked: false,
+      },
+    });
+
+    render(<KnowledgeUniverseWorkspace />);
+
+    // Detail panel opens automatically from ?unitId=unit-42 without any manual click
+    await waitFor(() => {
+      expect(detailMock).toHaveBeenCalledWith(
+        projectId,
+        "unit-42",
+        "v1",
+        expect.anything(),
+      );
+    });
+    expect(await screen.findByTestId("universe-open-source-link")).toBeVisible();
+    expect(screen.getByTestId("universe-back-context-link")).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/documents?documentId=doc-77`,
+    );
+  });
+
+  it("FE-R2-3b: waits for Project B trees when switching from Project A to ?projectId=B&unitId=uB instead of locking onto stale Project A trees", async () => {
+    const projectA = "69e923c77859fd1c702d4c21";
+    const projectB = "69e923c77859fd1c702d4c99";
+
+    const overviewA = {
+      version: "vA-1",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectA,
+          tree_version: "vA-1",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "node-a-1",
+              parent_id: null,
+              depth: 0,
+              label: "Project A Architecture",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const overviewB = {
+      version: "vB-2",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectB,
+          tree_version: "vB-2",
+          projection: "tree",
+          node_count: 1,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "node-b-1",
+              parent_id: null,
+              depth: 0,
+              label: "Project B Engine",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    let resolveOverviewB: ((value: typeof overviewB) => void) | undefined;
+
+    overviewMock.mockImplementation((pid: string) => {
+      if (pid === projectA) return Promise.resolve(overviewA);
+      if (pid === projectB) {
+        return new Promise((resolve) => {
+          resolveOverviewB = resolve;
+        });
+      }
+      return Promise.resolve({ project_id: pid, trees: [] });
+    });
+
+    clusterMock.mockImplementation(
+      async (
+        pid: string,
+        params: { tree_version: string; node_id: string },
+      ) => ({
+        project_id: pid,
+        tree_version: params.tree_version,
+        node_id: params.node_id,
+        units:
+          pid === projectB
+            ? [
+                {
+                  id: "uB",
+                  label: "Project B Unit",
+                  heading: "Project B Unit",
+                  document_id: "sag-doc-b",
+                  document_name: "EngineSpec.md",
+                  source_name: "Docs",
+                  version_no: 1,
+                  preview: "Project B details",
+                  entities: ["Engine"],
+                  evidence_count: 1,
+                  cross_doc_synapse_count: 0,
+                },
+              ]
+            : [
+                {
+                  id: "uA",
+                  label: "Project A Unit",
+                  heading: "Project A Unit",
+                  document_id: "sag-doc-a",
+                  document_name: "CoreSpec.md",
+                  source_name: "Docs",
+                  version_no: 1,
+                  preview: "Project A details",
+                  entities: ["Core"],
+                  evidence_count: 1,
+                  cross_doc_synapse_count: 0,
+                },
+              ],
+        edges: [],
+        next_cursor: null,
+      }),
+    );
+
+    detailMock.mockResolvedValue({
+      id: "uB",
+      label: "Project B Unit",
+      heading: "Project B Unit",
+      document_id: "sag-doc-b",
+      document_name: "EngineSpec.md",
+      source_name: "Docs",
+      version_no: 1,
+      content: "Project B full content.",
+      preview: "Project B details",
+      entities: ["Engine"],
+      evidence: [],
+      evidence_count: 1,
+      synapses: [],
+      cross_doc_synapse_count: 0,
+      continuumSource: {
+        kind: "PROJECT_DOCUMENT",
+        id: "doc-b-1",
+        version: 1,
+        title: "Engine Spec",
+        isRevoked: false,
+      },
+    });
+
+    // 1. Mount on Project A and wait for Project A's overview + cluster to settle
+    navState.search = `projectId=${projectA}`;
+    const view = render(<KnowledgeUniverseWorkspace />);
+    await waitFor(() => {
+      expect(clusterMock).toHaveBeenCalledWith(
+        projectA,
+        expect.objectContaining({ tree_version: "vA-1", node_id: "node-a-1" }),
+        expect.anything(),
+      );
+    });
+
+    // 2. Switch URL to Project B with ?unitId=uB while Project B overview is STILL pending
+    navState.search = `projectId=${projectB}&unitId=uB`;
+    view.rerender(<KnowledgeUniverseWorkspace />);
+
+    await waitFor(() => {
+      expect(overviewMock).toHaveBeenCalledWith(projectB, expect.anything());
+    });
+
+    // MUST NEVER lock onto Project A's stale tree ("vA-1") while Project B is loading!
+    expect(detailMock).not.toHaveBeenCalled();
+
+    // 3. Resolve Project B's overview -> hydrates uB cleanly with Project B's real tree_version ("vB-2")!
+    await act(async () => {
+      resolveOverviewB?.(overviewB);
+    });
+
+    await waitFor(() => {
+      expect(detailMock).toHaveBeenCalledWith(
+        projectB,
+        "uB",
+        "vB-2",
+        expect.anything(),
+      );
+    });
+    expect(detailMock).not.toHaveBeenCalledWith(
+      projectB,
+      "uB",
+      "vA-1",
+      expect.anything(),
+    );
+    expect(detailMock).not.toHaveBeenCalledWith(
+      projectA,
+      "uB",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(await screen.findByTestId("universe-open-source-link")).toBeVisible();
+  });
+
+  it("FE-R2-4: preserves loaded manifest on unit 404/503, strips unitId on sidebar project switch, and waits for cluster() before hydrating multi-node ?unitId=", async () => {
+    const projectA = "69e923c77859fd1c702d4c21";
+    const projectB = "69e923c77859fd1c702d4c99";
+    const { ApiError } = await import("@/lib/api-client");
+
+    const multiNodeOverviewB = {
+      version: "vB-2",
+      status: "ready",
+      stale: false,
+      trees: [
+        {
+          project_id: projectB,
+          tree_version: "vB-2",
+          projection: "tree",
+          node_count: 2,
+          unit_count: 1,
+          source_count: 1,
+          nodes: [
+            {
+              id: "root-b",
+              parent_id: null,
+              depth: 0,
+              label: "Root B",
+              is_leaf: false,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+            {
+              id: "child-b-leaf",
+              parent_id: "root-b",
+              depth: 1,
+              label: "Payments Child",
+              is_leaf: true,
+              unit_count: 1,
+              source_count: 1,
+              document_count: 1,
+              top_entities: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    // 1. Multi-node tree: waits for cluster() to settle before calling detailMock so matched child cluster is used
+    let resolveChildCluster: ((val: unknown) => void) | undefined;
+    navState.search = `projectId=${projectB}&unitId=uB`;
+    overviewMock.mockResolvedValueOnce(multiNodeOverviewB);
+    clusterMock.mockImplementation((_pid: string, params: { node_id: string }) => {
+      if (params.node_id === "child-b-leaf") {
+        return new Promise((resolve) => {
+          resolveChildCluster = resolve;
+        });
+      }
+      return Promise.resolve({
+        project_id: projectB,
+        tree_version: "vB-2",
+        node_id: params.node_id,
+        units: [],
+        edges: [],
+        next_cursor: null,
+      });
+    });
+    detailMock.mockRejectedValueOnce(
+      new ApiError(404, "NOT_FOUND", "Unit not found"),
+    );
+
+    const first = render(<KnowledgeUniverseWorkspace />);
+
+    await waitFor(() => {
+      expect(clusterMock).toHaveBeenCalledWith(
+        projectB,
+        expect.objectContaining({ node_id: "child-b-leaf" }),
+        expect.anything(),
+      );
+    });
+    // Must wait for cluster() rather than hydrating immediately on overview resolve
+    expect(detailMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveChildCluster?.({
+        project_id: projectB,
+        tree_version: "vB-2",
+        node_id: "child-b-leaf",
+        units: [
+          {
+            id: "uB",
+            label: "Payment Webhook Spec",
+            heading: "Payment Webhook Spec",
+            document_id: "sag-doc-b",
+            document_name: "Webhook.md",
+            source_name: "Docs",
+            version_no: 1,
+            preview: "Webhook retry guide",
+            entities: ["Webhook"],
+            evidence_count: 1,
+            cross_doc_synapse_count: 0,
+          },
+        ],
+        edges: [],
+        next_cursor: null,
+      });
+    });
+
+    // unit() returned 404 -> workspace manifest/scene MUST stay mounted (NOT wiped!) and empty detail aside is closed
+    await waitFor(() => {
+      expect(detailMock).toHaveBeenCalledWith(
+        projectB,
+        "uB",
+        "vB-2",
+        expect.anything(),
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("complementary", { name: "details" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("neural-atlas-scene")).toBeInTheDocument();
+
+    // 2. Sidebar project switch from projectB (with ?unitId=uB) to projectA strips stale unitId from replaced URL!
+    replace.mockClear();
+    overviewMock.mockResolvedValueOnce({ project_id: projectA, trees: [] });
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("continuum:workspace-project-switch", {
+          detail: { projectId: projectA },
+        }),
+      );
+    });
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith(`/knowledge?projectId=${projectA}`);
+    });
+    first.unmount();
+
+    // 3. unit() returning 503 preserves manifest/scene and renders inline detail error inside the panel
+    navState.search = `projectId=${projectB}&unitId=uB-503`;
+    overviewMock.mockResolvedValueOnce(multiNodeOverviewB);
+    clusterMock.mockResolvedValue({
+      project_id: projectB,
+      tree_version: "vB-2",
+      node_id: "child-b-leaf",
+      units: [],
+      edges: [],
+      next_cursor: null,
+    });
+    detailMock.mockRejectedValueOnce(
+      new ApiError(503, "SERVICE_UNAVAILABLE", "Knowledge unit backend unavailable"),
+    );
+
+    render(<KnowledgeUniverseWorkspace />);
+
+    expect(
+      await screen.findByTestId("universe-detail-error"),
+    ).toHaveTextContent(/knowledge unit backend unavailable/i);
+    expect(screen.getByTestId("neural-atlas-scene")).toBeInTheDocument();
   });
 });

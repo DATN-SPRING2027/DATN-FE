@@ -13,6 +13,8 @@ import {
   useAutoBundleHandoverMutation,
   useCreateHandoverMutation,
   useDepartingMemberPreviewQuery,
+  useDepartingPreviewPreflightQuery,
+  usePreflightAutoBundleMutation,
 } from "@/lib/queries/handovers/useHandovers";
 import {
   formatHandoverEtag,
@@ -21,9 +23,11 @@ import {
 } from "@/lib/queries/handovers/handover.service";
 import type {
   AutoBundleHandoverDto,
+  AutoBundlePreflightDto,
   HandoverSummaryDto,
   SourceRefDto,
 } from "@/lib/queries/handovers/handover.types";
+import KnowledgeAvailabilityBadge from "@/components/common/KnowledgeAvailabilityBadge";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import {
@@ -34,6 +38,7 @@ import {
   ChevronLeftIcon,
   DocsIcon,
   HandShakeIcon,
+  LockIcon,
   TaskIcon,
   UserCircleIcon,
 } from "@/icons";
@@ -42,10 +47,12 @@ import HandoverDatePicker, { utcDateOffsetIso } from "./HandoverDatePicker";
 import HandoverMemberSelect, {
   type HandoverMemberOption,
 } from "./HandoverMemberSelect";
+import HandoverPreflightPanel from "./HandoverPreflightPanel";
 import {
   buildOrganizationSuccessorOptions,
   ensureProjectMemberBeforeHandover,
   extractHandoverErrorMessage,
+  extractPreflightFromApiError,
   formatHandoverSourceKind,
   formatHandoverTaskStatus,
   formatMemberOptionLabel,
@@ -137,10 +144,12 @@ export default function CreateHandoverModal({
   const t = useTranslations("handover.createModal");
   const t5 = useTranslations("handover.fiveStep");
   const tw = useTranslations("handover.wizard");
+  const tPreflight = useTranslations("handover.preflight");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const createMutation = useCreateHandoverMutation(projectId);
   const autoBundleMutation = useAutoBundleHandoverMutation(projectId, "");
+  const preflightMutation = usePreflightAutoBundleMutation(projectId, "");
   const leadersQuery = useProjectLeadersQuery(organizationId, projectId, {
     enabled: isOpen,
   });
@@ -257,8 +266,19 @@ export default function CreateHandoverModal({
     key: string;
   } | null>(null);
   const [bundleError, setBundleError] = useState<string | null>(null);
+  const [acknowledgedPreflightKey, setAcknowledgedPreflightKey] = useState<
+    string | null
+  >(null);
+  const [serverPreflightOverride, setServerPreflightOverride] =
+    useState<AutoBundlePreflightDto | null>(null);
+  const [pendingPreflightError, setPendingPreflightError] = useState<
+    string | null
+  >(null);
+  const [isStalePreflightError, setIsStalePreflightError] = useState(false);
+  const [isOpeningFullDraft, setIsOpeningFullDraft] = useState(false);
 
   const existingOpenForDeparting = useMemo(() => {
+    if (pendingBundle) return null;
     const cleanDeparting = departingUserId.trim();
     if (!cleanDeparting) return null;
     return (
@@ -266,27 +286,31 @@ export default function CreateHandoverModal({
         (h) => h.status === "OPEN" && h.departingUserId === cleanDeparting,
       ) ?? null
     );
-  }, [departingUserId, existingOpenHandovers]);
+  }, [departingUserId, existingOpenHandovers, pendingBundle]);
 
   const activeDuplicateHandover = useMemo(
     () =>
-      conflictHandover ??
-      (existingOpenForDeparting
-        ? {
-            id: existingOpenForDeparting.id,
-            title: existingOpenForDeparting.title,
-          }
-        : null),
-    [conflictHandover, existingOpenForDeparting],
+      pendingBundle
+        ? null
+        : (conflictHandover ??
+          (existingOpenForDeparting
+            ? {
+                id: existingOpenForDeparting.id,
+                title: existingOpenForDeparting.title,
+              }
+            : null)),
+    [conflictHandover, existingOpenForDeparting, pendingBundle],
   );
   const hasDuplicateHandover = Boolean(activeDuplicateHandover);
 
-  // Step 2: Auto-discovered scope via React Query (deduplicated & cached)
+  // Step 2: Auto-discovered scope via React Query (deduplicated & cached; passes successorUserId for recipient ACL preflight)
+  const cleanSuccessorForPreview = successorUserId.trim() || null;
   const departingPreviewQuery = useDepartingMemberPreviewQuery(
     projectId,
     departingUserId,
     {
       enabled: isOpen && !hasDuplicateHandover,
+      successorUserId: cleanSuccessorForPreview,
     },
   );
   const previewData = hasDuplicateHandover
@@ -302,7 +326,7 @@ export default function CreateHandoverModal({
     !hasDuplicateHandover && departingPreviewQuery.isError,
   );
   const [selectionOverride, setSelectionOverride] = useState<{
-    preview: typeof previewData;
+    departingUserId: string;
     taskIds: string[];
     sourceKeys: string[];
   } | null>(null);
@@ -325,28 +349,56 @@ export default function CreateHandoverModal({
     [previewData],
   );
 
-  const selectedTaskIds =
-    previewData && selectionOverride?.preview === previewData
-      ? selectionOverride.taskIds
-      : defaultSelectedTaskIds;
-  const selectedSourceKeys =
-    previewData && selectionOverride?.preview === previewData
-      ? selectionOverride.sourceKeys
-      : defaultSelectedSourceKeys;
+  const hasCustomSelection = Boolean(
+    previewData &&
+      selectionOverride?.departingUserId === departingUserId.trim(),
+  );
+
+  const selectedTaskIds = useMemo(() => {
+    if (!previewData || !hasCustomSelection || !selectionOverride) {
+      return defaultSelectedTaskIds;
+    }
+    const validSet = new Set(defaultSelectedTaskIds);
+    return selectionOverride.taskIds.filter((id) => validSet.has(id));
+  }, [
+    defaultSelectedTaskIds,
+    hasCustomSelection,
+    previewData,
+    selectionOverride,
+  ]);
+
+  const selectedSourceKeys = useMemo(() => {
+    if (!previewData || !hasCustomSelection || !selectionOverride) {
+      return defaultSelectedSourceKeys;
+    }
+    const validSet = new Set(defaultSelectedSourceKeys);
+    return selectionOverride.sourceKeys.filter((key) => validSet.has(key));
+  }, [
+    defaultSelectedSourceKeys,
+    hasCustomSelection,
+    previewData,
+    selectionOverride,
+  ]);
 
   const setSelectedTaskIds = (
     updater: string[] | ((prev: string[]) => string[]),
   ) => {
     if (!previewData) return;
+    setServerPreflightOverride(null);
+    setIsStalePreflightError(false);
+    setAcknowledgedPreflightKey(null);
+    const currentDeparting = departingUserId.trim();
     setSelectionOverride((prev) => {
       const baseTaskIds =
-        prev?.preview === previewData ? prev.taskIds : defaultSelectedTaskIds;
+        prev?.departingUserId === currentDeparting
+          ? prev.taskIds
+          : defaultSelectedTaskIds;
       const baseSourceKeys =
-        prev?.preview === previewData
+        prev?.departingUserId === currentDeparting
           ? prev.sourceKeys
           : defaultSelectedSourceKeys;
       return {
-        preview: previewData,
+        departingUserId: currentDeparting,
         taskIds:
           typeof updater === "function" ? updater(baseTaskIds) : updater,
         sourceKeys: baseSourceKeys,
@@ -358,20 +410,173 @@ export default function CreateHandoverModal({
     updater: string[] | ((prev: string[]) => string[]),
   ) => {
     if (!previewData) return;
+    setServerPreflightOverride(null);
+    setIsStalePreflightError(false);
+    setAcknowledgedPreflightKey(null);
+    const currentDeparting = departingUserId.trim();
     setSelectionOverride((prev) => {
       const baseTaskIds =
-        prev?.preview === previewData ? prev.taskIds : defaultSelectedTaskIds;
+        prev?.departingUserId === currentDeparting
+          ? prev.taskIds
+          : defaultSelectedTaskIds;
       const baseSourceKeys =
-        prev?.preview === previewData
+        prev?.departingUserId === currentDeparting
           ? prev.sourceKeys
           : defaultSelectedSourceKeys;
       return {
-        preview: previewData,
+        departingUserId: currentDeparting,
         taskIds: baseTaskIds,
         sourceKeys:
           typeof updater === "function" ? updater(baseSourceKeys) : updater,
       };
     });
+  };
+
+  const selectionMatchesDefaultPreview = useMemo(() => {
+    if (selectedTaskIds.length !== defaultSelectedTaskIds.length) return false;
+    if (selectedSourceKeys.length !== defaultSelectedSourceKeys.length) {
+      return false;
+    }
+    const taskSet = new Set(selectedTaskIds);
+    if (defaultSelectedTaskIds.some((id) => !taskSet.has(id))) return false;
+    const sourceSet = new Set(selectedSourceKeys);
+    if (defaultSelectedSourceKeys.some((key) => !sourceSet.has(key))) {
+      return false;
+    }
+    return true;
+  }, [
+    defaultSelectedSourceKeys,
+    defaultSelectedTaskIds,
+    selectedSourceKeys,
+    selectedTaskIds,
+  ]);
+
+  const selectedSourcesPayload = useMemo<SourceRefDto[]>(() => {
+    const selectedSet = new Set(selectedSourceKeys);
+    return (previewData?.sources ?? [])
+      .filter((src) =>
+        selectedSet.has(`${src.kind}:${src.id}:${String(src.version)}`),
+      )
+      .map((src) => ({
+        kind: src.kind,
+        id: src.id,
+        version: String(src.version),
+      }));
+  }, [previewData, selectedSourceKeys]);
+
+  const previewReady =
+    !activeDuplicateHandover &&
+    !isPreviewLoading &&
+    !previewError &&
+    previewData?.departingUserId === departingUserId.trim();
+
+  const needsCustomScopeServerPreflight = Boolean(
+    isOpen &&
+      wizardStep === 3 &&
+      !pendingBundle &&
+      !activeDuplicateHandover &&
+      previewReady &&
+      !selectionMatchesDefaultPreview,
+  );
+
+  const customPreflightQuery = useDepartingPreviewPreflightQuery(
+    projectId,
+    {
+      departingUserId: departingUserId.trim(),
+      successorUserId: cleanSuccessorForPreview,
+      taskIds: selectedTaskIds,
+      selectedSources: selectedSourcesPayload,
+    },
+    { enabled: needsCustomScopeServerPreflight },
+  );
+
+  const isCustomPreflightLoading = Boolean(
+    needsCustomScopeServerPreflight &&
+      (customPreflightQuery.isPending || customPreflightQuery.isFetching),
+  );
+  const customPreflightErrorMessage =
+    needsCustomScopeServerPreflight &&
+    customPreflightQuery.isError &&
+    !customPreflightQuery.isFetching
+      ? extractHandoverErrorMessage(
+          customPreflightQuery.error,
+          tPreflight("errorFallback"),
+        )
+      : null;
+  const customPreflight =
+    needsCustomScopeServerPreflight &&
+    !customPreflightQuery.isFetching &&
+    !customPreflightQuery.isError
+      ? (customPreflightQuery.data ?? null)
+      : null;
+
+  const defaultPreviewPreflightErrorMessage =
+    wizardStep === 3 &&
+    !pendingBundle &&
+    !activeDuplicateHandover &&
+    previewError &&
+    !isPreviewLoading
+      ? extractHandoverErrorMessage(
+          departingPreviewQuery.error,
+          tPreflight("errorFallback"),
+        )
+      : null;
+
+  const step3PreflightErrorMessage = pendingBundle
+    ? pendingPreflightError
+    : (customPreflightErrorMessage ?? defaultPreviewPreflightErrorMessage);
+
+  const effectivePreflight: AutoBundlePreflightDto | null = useMemo(() => {
+    if (serverPreflightOverride) return serverPreflightOverride;
+    if (pendingBundle) return null;
+    if (!previewData || previewError || isPreviewLoading) return null;
+    if (selectionMatchesDefaultPreview) {
+      return previewData.preflight ?? null;
+    }
+    return customPreflight;
+  }, [
+    customPreflight,
+    isPreviewLoading,
+    pendingBundle,
+    previewData,
+    previewError,
+    selectionMatchesDefaultPreview,
+    serverPreflightOverride,
+  ]);
+
+  const serverPreflightHash = effectivePreflight?.preflightHash?.trim() || "";
+  const hasAuthoritativePreflightHash = Boolean(serverPreflightHash);
+  const hasPreflightHardBlockers =
+    (effectivePreflight?.hardBlockers.length ?? 0) > 0;
+  const hasPreflightWarnings =
+    !hasPreflightHardBlockers && (effectivePreflight?.warnings.length ?? 0) > 0;
+  const isPreflightBusy =
+    isPreviewLoading || isCustomPreflightLoading || preflightMutation.isPending;
+  const missingRequiredPreflight = Boolean(
+    wizardStep === 3 &&
+      (pendingBundle
+        ? Boolean(pendingPreflightError) ||
+          (isStalePreflightError && !hasAuthoritativePreflightHash)
+        : (needsCustomScopeServerPreflight ||
+            Boolean(previewData?.preflight) ||
+            previewError) &&
+          !hasAuthoritativePreflightHash),
+  );
+  const currentPreflightAckKey = useMemo(() => {
+    if (!effectivePreflight || !serverPreflightHash) return null;
+    return `hash:${serverPreflightHash}`;
+  }, [effectivePreflight, serverPreflightHash]);
+  const warningsAcknowledged = Boolean(
+    currentPreflightAckKey &&
+      !isPreflightBusy &&
+      acknowledgedPreflightKey === currentPreflightAckKey,
+  );
+  const handleWarningsAcknowledgedChange = (checked: boolean) => {
+    if (isPreflightBusy || !currentPreflightAckKey) {
+      setAcknowledgedPreflightKey(null);
+      return;
+    }
+    setAcknowledgedPreflightKey(checked ? currentPreflightAckKey : null);
   };
 
   const effectiveCoordinator = assignedLeaderId || defaultCoordinator;
@@ -427,7 +632,8 @@ export default function CreateHandoverModal({
   const isSubmitting =
     addProjectMemberMutation.isPending ||
     createMutation.isPending ||
-    isAutoBundling;
+    isAutoBundling ||
+    isOpeningFullDraft;
 
   const handleClose = () => {
     if (isSubmitting) return;
@@ -438,6 +644,10 @@ export default function CreateHandoverModal({
     setScopeFilter("ALL");
     if (!pendingBundle) {
       setBundleError(null);
+      setAcknowledgedPreflightKey(null);
+      setServerPreflightOverride(null);
+      setPendingPreflightError(null);
+      setIsStalePreflightError(false);
       setWizardStep(1);
     }
     createMutation.reset();
@@ -450,6 +660,10 @@ export default function CreateHandoverModal({
     setSelectionOverride(null);
     setConflictHandover(null);
     setBundleError(null);
+    setAcknowledgedPreflightKey(null);
+    setServerPreflightOverride(null);
+    setPendingPreflightError(null);
+    setIsStalePreflightError(false);
     setScopeFilter("ALL");
     setDepartingUserId(nextId);
     if (nextId && successorUserId === nextId) {
@@ -486,15 +700,42 @@ export default function CreateHandoverModal({
   const handleSuccessorChange = (nextId: string) => {
     setSuccessorUserId(nextId);
     setAutoAddError(null);
+    setServerPreflightOverride(null);
+    setPendingPreflightError(null);
+    setIsStalePreflightError(false);
+    setAcknowledgedPreflightKey(null);
     if (invalidField === "successor") {
       setInvalidField(null);
       setValidationError(null);
     }
   };
 
-  const submitBundle = async (intent: NonNullable<typeof pendingBundle>) => {
+  const resetWizardAfterSuccess = () => {
+    setPendingBundle(null);
+    setConflictHandover(null);
+    setAcknowledgedPreflightKey(null);
+    setServerPreflightOverride(null);
+    setPendingPreflightError(null);
+    setIsStalePreflightError(false);
+    setWizardStep(1);
+    setTitle("");
+    setTitleTouched(false);
+    setDepartingUserId("");
+    setSuccessorUserId("");
+  };
+
+  const submitBundle = async (
+    intent: NonNullable<typeof pendingBundle>,
+    preflightSnapshot?: AutoBundlePreflightDto | null,
+  ) => {
+    const snapshot = preflightSnapshot ?? effectivePreflight;
+    if (snapshot && !serverPreflightOverride) {
+      setServerPreflightOverride(snapshot);
+    }
     setPendingBundle(intent);
     setBundleError(null);
+    setPendingPreflightError(null);
+    setIsStalePreflightError(false);
     try {
       await autoBundleMutation.mutateAsync({
         overrideHandoverId: intent.id,
@@ -502,24 +743,178 @@ export default function CreateHandoverModal({
         input: intent.input,
         idempotencyKey: intent.key,
       });
-      setPendingBundle(null);
-      setConflictHandover(null);
-      setWizardStep(1);
-      setTitle("");
-      setTitleTouched(false);
-      setDepartingUserId("");
-      setSuccessorUserId("");
+      resetWizardAfterSuccess();
       onCreated(intent.id);
     } catch (error) {
+      const errorCode =
+        error instanceof ApiError
+          ? error.code
+          : (error as { code?: string })?.code;
+      const errorStatus =
+        error instanceof ApiError
+          ? error.status
+          : (error as { status?: number })?.status;
+      const freshPreflightFromError = extractPreflightFromApiError(error);
+
+      if (
+        errorStatus === 409 &&
+        (errorCode === "PREFLIGHT_STALE" ||
+          errorCode === "PREFLIGHT_WARNINGS_UNACKNOWLEDGED")
+      ) {
+        setAcknowledgedPreflightKey(null);
+        let refreshedPreflight = freshPreflightFromError;
+        let fallbackPreflightErr: unknown = null;
+        if (!refreshedPreflight) {
+          try {
+            refreshedPreflight = await preflightMutation.mutateAsync({
+              overrideHandoverId: intent.id,
+              input: {
+                taskIds: intent.input.taskIds,
+                selectedSources: intent.input.selectedSources,
+              },
+            });
+          } catch (preflightErr) {
+            fallbackPreflightErr = preflightErr;
+          }
+        }
+        if (refreshedPreflight) {
+          setServerPreflightOverride(refreshedPreflight);
+          setPendingPreflightError(null);
+          setPendingBundle({
+            ...intent,
+            input: {
+              taskIds: intent.input.taskIds,
+              selectedSources: intent.input.selectedSources,
+              ...(intent.input.declaredGaps
+                ? { declaredGaps: intent.input.declaredGaps }
+                : {}),
+              expectedPreflightHash: refreshedPreflight.preflightHash,
+            },
+            key: generateIdempotencyKey(),
+          });
+        } else {
+          setServerPreflightOverride(null);
+          setPendingPreflightError(
+            extractHandoverErrorMessage(
+              fallbackPreflightErr ?? error,
+              tPreflight("errorFallback"),
+            ),
+          );
+          setPendingBundle({
+            ...intent,
+            input: {
+              taskIds: intent.input.taskIds,
+              selectedSources: intent.input.selectedSources,
+              ...(intent.input.declaredGaps
+                ? { declaredGaps: intent.input.declaredGaps }
+                : {}),
+            },
+            key: generateIdempotencyKey(),
+          });
+        }
+        setIsStalePreflightError(errorCode === "PREFLIGHT_STALE");
+        setBundleError(
+          extractHandoverErrorMessage(error, t5("bundleRetryError")),
+        );
+        return;
+      }
+
+      if (freshPreflightFromError) {
+        setServerPreflightOverride(freshPreflightFromError);
+        setAcknowledgedPreflightKey(null);
+      }
       if (isDefinitiveClientFailure(error)) setPendingBundle(null);
       setBundleError(extractHandoverErrorMessage(error, t5("bundleRetryError")));
     }
   };
-  const previewReady =
-    !activeDuplicateHandover &&
-    !isPreviewLoading &&
-    !previewError &&
-    previewData?.departingUserId === departingUserId.trim();
+
+  const handleOpenFullDraftInstead = async () => {
+    if (isSubmitting) return;
+    if (pendingBundle) {
+      const createdId = pendingBundle.id;
+      resetWizardAfterSuccess();
+      onCreated(createdId);
+      return;
+    }
+    if (!validateStep1()) return;
+    const trimmedTitle = title.trim();
+    if (!effectiveCoordinator.trim()) {
+      setInvalidField("coordinator");
+      setValidationError(t("validationCoordinator"));
+      return;
+    }
+    const cleanSuccessor = successorUserId.trim() || null;
+    if (cleanSuccessor && cleanSuccessor === departingUserId.trim()) {
+      setInvalidField("successor");
+      setValidationError(t("validationSamePerson"));
+      return;
+    }
+    const parsedDate = new Date(`${targetDate}T00:00:00.000Z`);
+
+    setIsOpeningFullDraft(true);
+    try {
+      try {
+        await ensureProjectMemberBeforeHandover({
+          successorUserId: cleanSuccessor,
+          activeProjectUserIds,
+          addProjectMember: (uid) => addProjectMemberMutation.mutateAsync(uid),
+        });
+      } catch (err) {
+        setInvalidField("successor");
+        setAutoAddError(
+          extractHandoverErrorMessage(err, t("autoAddMemberFailed")),
+        );
+        return;
+      }
+
+      const result = await createMutation.mutateAsync({
+        title: trimmedTitle,
+        departingUserId: departingUserId.trim(),
+        assignedLeaderId: effectiveCoordinator.trim(),
+        successorUserId: cleanSuccessor,
+        teamId: null,
+        targetCompletionDate: parsedDate.toISOString(),
+      });
+      const createdId = result.data.handoverId;
+      resetWizardAfterSuccess();
+      onCreated(createdId);
+    } catch (err) {
+      const errStatus =
+        err instanceof ApiError
+          ? err.status
+          : (err as { status?: number })?.status;
+      const errCode =
+        err instanceof ApiError ? err.code : (err as { code?: string })?.code;
+      if (errStatus === 409 || errCode === "OPEN_HANDOVER_ALREADY_EXISTS") {
+        try {
+          const existingList = await listHandovers(projectId, {
+            limit: 50,
+            status: "OPEN",
+            departingUserId: departingUserId.trim(),
+          });
+          const existing = existingList.data.find(
+            (h) =>
+              h.status === "OPEN" &&
+              h.departingUserId === departingUserId.trim(),
+          );
+          if (existing) {
+            createMutation.reset();
+            setConflictHandover({ id: existing.id, title: existing.title });
+            setInvalidField("departing");
+            setValidationError(
+              t("duplicateOpenHandoverNotice", { title: existing.title }),
+            );
+            setWizardStep(1);
+            return;
+          }
+        } catch {
+          // Fall through to show server error message
+        }
+      }
+    } finally {
+      setIsOpeningFullDraft(false);
+    }
+  };
 
   const validateStep1 = (): boolean => {
     setBundleError(null);
@@ -590,9 +985,39 @@ export default function CreateHandoverModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isPreflightBusy) return;
+    if (missingRequiredPreflight) return;
+    if (hasPreflightHardBlockers) return;
+    if (
+      hasPreflightWarnings &&
+      (!warningsAcknowledged || !hasAuthoritativePreflightHash)
+    ) {
+      return;
+    }
     if (pendingBundle) {
-      await submitBundle(pendingBundle);
+      const resolvedPendingHash =
+        serverPreflightHash ||
+        pendingBundle.input.expectedPreflightHash?.trim() ||
+        "";
+      const canAckPending = Boolean(
+        hasPreflightWarnings && warningsAcknowledged && resolvedPendingHash,
+      );
+      if (hasPreflightWarnings && !canAckPending) return;
+      const nextInput: AutoBundleHandoverDto = {
+        taskIds: pendingBundle.input.taskIds,
+        selectedSources: pendingBundle.input.selectedSources,
+        ...(pendingBundle.input.declaredGaps
+          ? { declaredGaps: pendingBundle.input.declaredGaps }
+          : {}),
+        ...(resolvedPendingHash
+          ? { expectedPreflightHash: resolvedPendingHash }
+          : {}),
+        ...(canAckPending ? { acknowledgeWarnings: true } : {}),
+      };
+      await submitBundle({
+        ...pendingBundle,
+        input: nextInput,
+      });
       return;
     }
     if (wizardStep < 3) {
@@ -629,19 +1054,17 @@ export default function CreateHandoverModal({
       return;
     }
 
-    const selectedSources: SourceRefDto[] = (previewData?.sources ?? [])
-      .filter((src) =>
-        selectedSourceKeys.includes(
-          `${src.kind}:${src.id}:${String(src.version)}`,
-        ),
-      )
-      .map((src) => ({
-        kind: src.kind,
-        id: src.id,
-        version: String(src.version),
-      }));
-
-    const input = { taskIds: selectedTaskIds, selectedSources };
+    const canAckWarnings = Boolean(
+      hasPreflightWarnings && warningsAcknowledged && serverPreflightHash,
+    );
+    const input: AutoBundleHandoverDto = {
+      taskIds: selectedTaskIds,
+      selectedSources: selectedSourcesPayload,
+      ...(serverPreflightHash
+        ? { expectedPreflightHash: serverPreflightHash }
+        : {}),
+      ...(canAckWarnings ? { acknowledgeWarnings: true } : {}),
+    };
 
     if (activeDuplicateHandover) {
       setInvalidField("departing");
@@ -665,12 +1088,17 @@ export default function CreateHandoverModal({
       });
 
       const createdId = result.data.handoverId;
-      await submitBundle({
-        id: createdId,
-        etag: result.etag ?? formatHandoverEtag(createdId, result.data.version ?? 1),
-        input,
-        key: generateIdempotencyKey(),
-      });
+      await submitBundle(
+        {
+          id: createdId,
+          etag:
+            result.etag ??
+            formatHandoverEtag(createdId, result.data.version ?? 1),
+          input,
+          key: generateIdempotencyKey(),
+        },
+        effectivePreflight,
+      );
     } catch (err) {
       const errStatus =
         err instanceof ApiError
@@ -1068,6 +1496,23 @@ export default function CreateHandoverModal({
               {t("cancel")}
             </Button>
           )}
+          {wizardStep === 3 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="!px-3 !py-2"
+              isLoading={isOpeningFullDraft}
+              disabled={
+                Boolean(activeDuplicateHandover) ||
+                isSubmitting ||
+                (Boolean(departingUserId) && !pendingBundle && !previewReady)
+              }
+              onClick={() => void handleOpenFullDraftInstead()}
+            >
+              {tPreflight("openFullDraftCta")}
+            </Button>
+          )}
           {wizardStep < 3 && !pendingBundle ? (
             <Button
               type="button"
@@ -1090,9 +1535,14 @@ export default function CreateHandoverModal({
               variant="primary"
               size="sm"
               className="!px-3.5 !py-2"
-              isLoading={isSubmitting}
+              isLoading={isSubmitting && !isOpeningFullDraft}
               disabled={
                 Boolean(activeDuplicateHandover) ||
+                isPreflightBusy ||
+                missingRequiredPreflight ||
+                hasPreflightHardBlockers ||
+                (hasPreflightWarnings &&
+                  (!warningsAcknowledged || !hasAuthoritativePreflightHash)) ||
                 (Boolean(departingUserId) && !pendingBundle && !previewReady)
               }
             >
@@ -1547,12 +1997,17 @@ export default function CreateHandoverModal({
                         {previewData.tasks.map((task) => {
                           const tid = task.id ?? task.taskId ?? "";
                           const checked = selectedTaskIds.includes(tid);
+                          const priUpper = (task.priority ?? "").toUpperCase();
+                          const isCriticalOrHigh =
+                            priUpper === "CRITICAL" ||
+                            priUpper === "URGENT" ||
+                            priUpper === "HIGH";
                           return (
                             <label
                               key={tid || task.key}
-                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                              className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
                             >
-                              <div className="flex min-w-0 items-center gap-2">
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -1573,12 +2028,38 @@ export default function CreateHandoverModal({
                                   {task.title}
                                 </span>
                               </div>
-                              <Badge color="warning" size="sm">
-                                {formatHandoverTaskStatus(
-                                  task.status,
-                                  localeCode,
+                              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                {task.hasConfirmedNote === true && (
+                                  <Badge color="success" size="sm">
+                                    <span className="tabular-nums">
+                                      {typeof task.confirmedNoteCount ===
+                                        "number" && task.confirmedNoteCount > 1
+                                        ? tPreflight("taskNoteCountBadge", {
+                                            count: String(
+                                              task.confirmedNoteCount,
+                                            ),
+                                          })
+                                        : tPreflight("taskHasNoteBadge")}
+                                    </span>
+                                  </Badge>
                                 )}
-                              </Badge>
+                                {task.hasConfirmedNote === false && (
+                                  <Badge
+                                    color={
+                                      isCriticalOrHigh ? "error" : "warning"
+                                    }
+                                    size="sm"
+                                  >
+                                    {tPreflight("taskMissingNoteBadge")}
+                                  </Badge>
+                                )}
+                                <Badge color="warning" size="sm">
+                                  {formatHandoverTaskStatus(
+                                    task.status,
+                                    localeCode,
+                                  )}
+                                </Badge>
+                              </div>
                             </label>
                           );
                         })}
@@ -1621,12 +2102,26 @@ export default function CreateHandoverModal({
                           {filteredPreviewSources.map((src) => {
                             const key = `${src.kind}:${src.id}:${String(src.version)}`;
                             const checked = selectedSourceKeys.includes(key);
+                            const isRevoked =
+                              src.recipientExclusionReason ===
+                                "SOURCE_REVOKED" ||
+                              src.knowledgeIndexState === "REVOKED" ||
+                              src.knowledgeAvailability?.indexState ===
+                                "REVOKED";
+                            const displayTitle = isRevoked
+                              ? tPreflight("revokedSourceOpaqueLabel")
+                              : src.title;
+                            const availabilitySummary =
+                              src.knowledgeAvailability ??
+                              (src.knowledgeIndexState
+                                ? { indexState: src.knowledgeIndexState }
+                                : null);
                             return (
                               <label
                                 key={key}
-                                className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
+                                className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2 text-xs transition-colors hover:bg-gray-100/70 dark:border-gray-800 dark:bg-gray-800/40 dark:hover:bg-gray-800"
                               >
-                                <div className="flex min-w-0 items-center gap-2">
+                                <div className="flex min-w-0 flex-1 items-center gap-2">
                                   <input
                                     type="checkbox"
                                     checked={checked}
@@ -1639,12 +2134,33 @@ export default function CreateHandoverModal({
                                     }
                                     className="size-3.5 rounded border-gray-300 text-brand-600"
                                   />
-                                  <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                                  {isRevoked ? (
+                                    <LockIcon className="size-3.5 shrink-0 text-error-600 dark:text-error-400" />
+                                  ) : (
+                                    <DocsIcon className="size-3.5 shrink-0 text-success-600 dark:text-success-400" />
+                                  )}
                                   <span className="truncate font-medium text-gray-900 dark:text-white">
-                                    {src.title}
+                                    {displayTitle}
                                   </span>
                                 </div>
-                                <span className="shrink-0 whitespace-nowrap">
+                                <div className="flex shrink-0 flex-wrap items-center gap-1.5 whitespace-nowrap">
+                                  {src.recipientReadable === false && (
+                                    <Badge
+                                      color={isRevoked ? "error" : "warning"}
+                                      size="sm"
+                                    >
+                                      {tPreflight(
+                                        `exclusionReason.${src.recipientExclusionReason ?? "RECIPIENT_ACL_DENIED"}`,
+                                      )}
+                                    </Badge>
+                                  )}
+                                  {availabilitySummary && (
+                                    <KnowledgeAvailabilityBadge
+                                      availability={availabilitySummary}
+                                      variant="compact"
+                                      showReviewPill={false}
+                                    />
+                                  )}
                                   <Badge color="info" size="sm">
                                     {formatHandoverSourceKind(
                                       src.kind,
@@ -1652,7 +2168,7 @@ export default function CreateHandoverModal({
                                     )}{" "}
                                     · v{src.version}
                                   </Badge>
-                                </span>
+                                </div>
                               </label>
                             );
                           })}
@@ -1845,19 +2361,92 @@ export default function CreateHandoverModal({
                   </div>
                 </dl>
               </div>
-
-              {selectedSourcesOnlyTaskNotes && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-warning-200/90 bg-warning-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
-                  <AlertIcon
-                    className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
-                    aria-hidden="true"
-                  />
-                  <span>{tw("taskNotesOnlyHint")}</span>
-                </div>
-              )}
             </div>
           )}
         </fieldset>
+
+        {/* G01 Readiness Preflight Summary & Warning Acknowledgment Gate
+            Kept OUTSIDE the disabled fieldset so post-draft recovery (acknowledge warnings,
+            Recheck preflight, or Open Full Draft) stays interactive when pendingBundle is set. */}
+        {wizardStep === 3 && (
+          <div className="space-y-4">
+            {(effectivePreflight ||
+              isPreflightBusy ||
+              Boolean(step3PreflightErrorMessage)) && (
+              <HandoverPreflightPanel
+                projectId={projectId}
+                preflight={effectivePreflight}
+                isLoading={isPreflightBusy || isSubmitting}
+                errorMessage={step3PreflightErrorMessage}
+                isStaleError={isStalePreflightError}
+                warningsAcknowledged={warningsAcknowledged}
+                onWarningsAcknowledgedChange={handleWarningsAcknowledgedChange}
+                onRerunPreflight={() => {
+                  setAcknowledgedPreflightKey(null);
+                  setPendingPreflightError(null);
+                  if (pendingBundle) {
+                    void preflightMutation
+                      .mutateAsync({
+                        overrideHandoverId: pendingBundle.id,
+                        input: {
+                          taskIds: pendingBundle.input.taskIds,
+                          selectedSources: pendingBundle.input.selectedSources,
+                        },
+                      })
+                      .then((fresh) => {
+                        setServerPreflightOverride(fresh);
+                        setPendingPreflightError(null);
+                        setIsStalePreflightError(false);
+                        setAcknowledgedPreflightKey(null);
+                        setPendingBundle((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                input: {
+                                  ...prev.input,
+                                  expectedPreflightHash: fresh.preflightHash,
+                                },
+                                key: generateIdempotencyKey(),
+                              }
+                            : null,
+                        );
+                      })
+                      .catch((err) => {
+                        setServerPreflightOverride(null);
+                        setAcknowledgedPreflightKey(null);
+                        setPendingPreflightError(
+                          extractHandoverErrorMessage(
+                            err,
+                            tPreflight("errorFallback"),
+                          ),
+                        );
+                      });
+                  } else if (previewError || selectionMatchesDefaultPreview) {
+                    setServerPreflightOverride(null);
+                    setIsStalePreflightError(false);
+                    void departingPreviewQuery.refetch();
+                  } else {
+                    setServerPreflightOverride(null);
+                    setIsStalePreflightError(false);
+                    void customPreflightQuery.refetch();
+                  }
+                }}
+                onOpenFullDraft={() => void handleOpenFullDraftInstead()}
+                returnUrl={`/projects/${encodeURIComponent(projectId)}/handover`}
+              />
+            )}
+
+            {selectedSourcesOnlyTaskNotes && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-warning-200/90 bg-warning-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+                <AlertIcon
+                  className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
+                  aria-hidden="true"
+                />
+                <span>{tw("taskNotesOnlyHint")}</span>
+              </div>
+            )}
+          </div>
+        )}
       </form>
     </HandoverDialogShell>
   );

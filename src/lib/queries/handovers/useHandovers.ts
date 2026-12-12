@@ -32,6 +32,8 @@ import {
   listHandoverItemEvidence,
   listHandovers,
   listHandoverTaskTransfers,
+  preflightAutoBundleHandover,
+  preflightDepartingPreview,
   previewDepartingMember,
   proposeHandoverSources,
   publishHandoverRevision,
@@ -52,9 +54,11 @@ import type {
   AcceptRequestDto,
   AcknowledgeRequestDto,
   AutoBundleHandoverDto,
+  AutoBundlePreflightRequestDto,
   CancelRequestDto,
   CompleteRequestDto,
   CreateHandoverDto,
+  DepartingPreviewPreflightRequestDto,
   DraftRequestDto,
   GenerateRequestDto,
   HandoverResource,
@@ -797,21 +801,113 @@ export function useResolveHandoverFollowUpMutation(
 export function useDepartingMemberPreviewQuery(
   projectId: string,
   departingUserId: string | null | undefined,
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    successorUserId?: string | null;
+    handoverId?: string | null;
+  },
 ) {
   const cleanId = departingUserId?.trim() ?? "";
+  const cleanSuccessorId = options?.successorUserId?.trim() ?? "";
+  const cleanHandoverId = options?.handoverId?.trim() ?? "";
   return useQuery({
     queryKey: [
       ...handoverKeys.project(projectId),
       "departingPreview",
       cleanId,
+      cleanSuccessorId,
+      cleanHandoverId,
     ] as const,
-    queryFn: ({ signal }) => previewDepartingMember(projectId, cleanId, signal),
+    queryFn: ({ signal }) =>
+      cleanSuccessorId || cleanHandoverId
+        ? previewDepartingMember(
+            projectId,
+            cleanId,
+            {
+              ...(cleanSuccessorId ? { successorUserId: cleanSuccessorId } : {}),
+              ...(cleanHandoverId ? { handoverId: cleanHandoverId } : {}),
+            },
+            signal,
+          )
+        : previewDepartingMember(projectId, cleanId, signal),
     enabled: Boolean(
       projectId && /^[a-f0-9]{24}$/i.test(cleanId) && (options?.enabled ?? true),
     ),
     retry: false,
     staleTime: 30_000,
+  });
+}
+
+export function useDepartingPreviewPreflightQuery(
+  projectId: string,
+  input: DepartingPreviewPreflightRequestDto | null | undefined,
+  options?: {
+    enabled?: boolean;
+  },
+) {
+  const cleanDepartingId = input?.departingUserId?.trim() ?? "";
+  const cleanSuccessorId = input?.successorUserId?.trim() ?? "";
+  const canonicalTaskIds =
+    input?.taskIds !== undefined ? [...input.taskIds].sort() : null;
+  const canonicalSources =
+    input?.selectedSources !== undefined
+      ? [...input.selectedSources]
+          .map((src) => ({
+            kind: src.kind,
+            id: src.id,
+            version: String(src.version),
+          }))
+          .sort((a, b) =>
+            `${a.kind}:${a.id}:${a.version}`.localeCompare(
+              `${b.kind}:${b.id}:${b.version}`,
+            ),
+          )
+      : null;
+
+  return useQuery({
+    queryKey: [
+      ...handoverKeys.project(projectId),
+      "departingPreviewPreflight",
+      cleanDepartingId,
+      cleanSuccessorId,
+      canonicalTaskIds,
+      canonicalSources,
+    ] as const,
+    queryFn: ({ signal }) =>
+      preflightDepartingPreview(
+        projectId,
+        {
+          departingUserId: cleanDepartingId,
+          successorUserId: cleanSuccessorId || null,
+          ...(input?.taskIds !== undefined ? { taskIds: input.taskIds } : {}),
+          ...(input?.selectedSources !== undefined
+            ? { selectedSources: input.selectedSources }
+            : {}),
+        },
+        signal,
+      ),
+    enabled: Boolean(
+      projectId &&
+        /^[a-f0-9]{24}$/i.test(cleanDepartingId) &&
+        (options?.enabled ?? true),
+    ),
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+export function usePreflightAutoBundleMutation(
+  projectId: string,
+  handoverId: string,
+) {
+  return useMutation({
+    mutationFn: (vars?: {
+      input?: AutoBundlePreflightRequestDto;
+      overrideHandoverId?: string;
+    }) => {
+      const targetId = vars?.overrideHandoverId ?? handoverId;
+      return preflightAutoBundleHandover(projectId, targetId, vars?.input ?? {});
+    },
   });
 }
 

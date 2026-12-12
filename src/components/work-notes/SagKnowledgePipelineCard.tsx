@@ -28,13 +28,16 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
 import {
+  deriveKnowledgeAvailability,
   type ArtifactFileMetadata,
   type DocumentKnowledgeChunksResponse,
   type DocumentKnowledgeControlAction,
   type DocumentKnowledgeStatus,
   type DocumentStatus,
   type DocumentStorageReference,
+  type KnowledgeAvailabilityDto,
   type TaskNoteReviewStatus,
   type WorkReportStatus,
 } from "@/lib/queries/work-notes/useWorkNotes";
@@ -216,6 +219,10 @@ export interface PurgeArtifactOptions {
 export function SagKnowledgePipelineCard({
   status,
   knowledgeSync,
+  knowledgeAvailability,
+  activeApprovedKnowledgeSync,
+  version,
+  approvedVersion,
   file,
   storageReference,
   canControl = false,
@@ -230,6 +237,10 @@ export function SagKnowledgePipelineCard({
 }: Readonly<{
   status: GovernanceReviewStatus;
   knowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
+  version?: number;
+  approvedVersion?: number | null;
   file?: ArtifactFileMetadata;
   storageReference?: DocumentStorageReference;
   canControl?: boolean;
@@ -254,9 +265,20 @@ export function SagKnowledgePipelineCard({
   const normalizedStatus = normalizeToDocumentStatus(status);
   const isApproved = normalizedStatus === "APPROVED";
   const isFlush = variant === "flush";
+  const resolvedAvailability = deriveKnowledgeAvailability({
+    reviewVerdict: status,
+    knowledgeAvailability:
+      knowledgeAvailability ?? knowledgeSync?.knowledgeAvailability,
+    knowledgeSync,
+    activeApprovedKnowledgeSync:
+      activeApprovedKnowledgeSync ?? knowledgeSync?.activeApprovedKnowledgeSync,
+    currentVersion: version ?? knowledgeSync?.version ?? 1,
+    approvedVersion: approvedVersion ?? knowledgeSync?.approvedVersion,
+    canControlKnowledge: canControl,
+  });
   useDialogFocus(lifecycleDialogRef, isApproved && isLifecycleModalOpen);
 
-  // Pre-approval: Honest Governance Gate (NEVER show fake 4-step SAG progress bar!)
+  // Pre-approval: Honest Governance Gate (NEVER show fake 4-step SAG progress bar or broken PENDING_REVIEW Sync SAG button!)
   if (!isApproved) {
     const gateDesc =
       normalizedStatus === "CHANGES_REQUESTED"
@@ -278,6 +300,7 @@ export function SagKnowledgePipelineCard({
       <section
         aria-label={tg("gateTitle")}
         className={cn(
+          "space-y-3",
           isFlush
             ? "px-4 py-3.5"
             : cn("rounded-xl border px-4 py-3.5", gateTone),
@@ -297,26 +320,28 @@ export function SagKnowledgePipelineCard({
               </p>
             </div>
           </div>
-          {normalizedStatus === "PENDING_REVIEW" && canControl && onAction ? (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void onAction("SYNC")}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 disabled:opacity-50"
-            >
-              <RefreshCw
-                className={cn("h-3 w-3", isBusy && "animate-spin")}
-                aria-hidden="true"
-              />
-              <span>{tg("btnSyncSag")}</span>
-            </button>
-          ) : null}
         </div>
+
+        <KnowledgeAvailabilityBadge
+          availability={{ ...resolvedAvailability, canRetry: false }}
+          variant="detailed"
+        />
       </section>
     );
   }
 
   const pipeline = resolvePipelineDisplay(normalizedStatus, knowledgeSync);
+  const isRevoked =
+    pipeline.phase === "revoked" ||
+    resolvedAvailability.indexState === "REVOKED";
+  const canRetryIndex = Boolean(
+    canControl &&
+      onAction &&
+      !isRevoked &&
+      (resolvedAvailability.canRetry ||
+        pipeline.phase === "failed" ||
+        pipeline.phase === "not_started"),
+  );
   const stageProgressMap = knowledgeSync?.stageProgress ?? null;
 
   const sagStages: ReadonlyArray<{
@@ -521,14 +546,41 @@ export function SagKnowledgePipelineCard({
             })}
           </div>
 
-          {(pipeline.phase === "failed" || Boolean(controlError)) && (
+          <div className="mt-3">
+            <KnowledgeAvailabilityBadge
+              availability={{
+                ...resolvedAvailability,
+                canRetry: canRetryIndex,
+              }}
+              variant="detailed"
+              onRetry={
+                canRetryIndex
+                  ? () => {
+                      if (
+                        pipeline.phase === "failed" &&
+                        knowledgeSync?.sagDocumentId
+                      ) {
+                        void handleTrigger("REPROCESS");
+                      } else {
+                        void handleTrigger("SYNC");
+                      }
+                    }
+                  : undefined
+              }
+              isRetrying={isBusy}
+            />
+          </div>
+
+          {Boolean(controlError) ||
+          (pipeline.phase === "failed" &&
+            !resolvedAvailability.sanitizedErrorCode) ? (
             <p
               role="alert"
               className="mt-2.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
             >
               {controlError || pipeline.errorMessage || t("pipelineFailedHint")}
             </p>
-          )}
+          ) : null}
         </div>
 
         {/* Row 2: Explicit Labeled Operational Controls */}
@@ -537,9 +589,9 @@ export function SagKnowledgePipelineCard({
             <div className="flex flex-wrap items-center gap-1.5">
               {canControl && onAction && (
                 <>
-                  {(pipeline.phase === "not_started" ||
-                    pipeline.phase === "revoked" ||
-                    pipeline.phase === "failed") && (
+                  {!isRevoked &&
+                    (pipeline.phase === "not_started" ||
+                      pipeline.phase === "failed") && (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -1742,6 +1794,10 @@ export function PinnedReviewDecisionBar({
 export function KnowledgeTelemetryDock({
   status,
   knowledgeSync,
+  knowledgeAvailability,
+  activeApprovedKnowledgeSync,
+  version,
+  approvedVersion,
   file,
   storageReference,
   reviewHistoryCount = 0,
@@ -1753,6 +1809,10 @@ export function KnowledgeTelemetryDock({
 }: Readonly<{
   status: GovernanceReviewStatus;
   knowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
+  version?: number;
+  approvedVersion?: number | null;
   file?: ArtifactFileMetadata;
   storageReference?: DocumentStorageReference;
   reviewHistoryCount?: number;
@@ -1769,6 +1829,20 @@ export function KnowledgeTelemetryDock({
   const docStatus = normalizeToDocumentStatus(status);
   const pipeline = resolvePipelineDisplay(docStatus, knowledgeSync);
   const isApproved = status === "APPROVED";
+  const resolvedAvailability = deriveKnowledgeAvailability({
+    reviewVerdict: status,
+    knowledgeAvailability:
+      knowledgeAvailability ?? knowledgeSync?.knowledgeAvailability,
+    knowledgeSync,
+    activeApprovedKnowledgeSync:
+      activeApprovedKnowledgeSync ?? knowledgeSync?.activeApprovedKnowledgeSync,
+    currentVersion: version ?? knowledgeSync?.version ?? 1,
+    approvedVersion: approvedVersion ?? knowledgeSync?.approvedVersion,
+    canControlKnowledge: canControl,
+  });
+  const isRevoked =
+    pipeline.phase === "revoked" ||
+    resolvedAvailability.indexState === "REVOKED";
   const externalRefs = storageReference?.externalDocumentRefs ?? 0;
   const isLocalStorage = storageReference?.provider === "LOCAL";
 
@@ -1779,18 +1853,14 @@ export function KnowledgeTelemetryDock({
     >
       {isApproved ? (
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-xs">
+          <KnowledgeAvailabilityBadge
+            availability={{ ...resolvedAvailability, canRetry: false }}
+            variant="compact"
+            showReviewPill={false}
+            className="shrink-0"
+          />
+
           <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-gray-800 dark:text-gray-200">
-            {pipeline.phase === "processing" ? (
-              <UploadProgressArcIcon className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-500" />
-            ) : pipeline.phase === "ready" ? (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-            ) : pipeline.phase === "paused" ? (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-            ) : pipeline.phase === "failed" ? (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
-            ) : (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-gray-400" />
-            )}
             <span className="truncate">{td(pipeline.stageKey)}</span>
             {pipeline.phase === "processing" && pipeline.percent !== null ? (
               <span className="shrink-0 font-mono text-[11px] tabular-nums text-brand-600 dark:text-brand-400">
@@ -1839,7 +1909,13 @@ export function KnowledgeTelemetryDock({
           )}
         </div>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs text-gray-500 dark:text-gray-400">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-xs text-gray-500 dark:text-gray-400">
+          <KnowledgeAvailabilityBadge
+            availability={{ ...resolvedAvailability, canRetry: false }}
+            variant="compact"
+            showReviewPill={false}
+            className="shrink-0"
+          />
           <Lock className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
           <span className="truncate">
             {status === "DRAFT"
@@ -1854,11 +1930,11 @@ export function KnowledgeTelemetryDock({
       <div className="flex shrink-0 items-center gap-1.5">
         {canControl &&
         onQuickSync &&
-        ((isApproved &&
-          (pipeline.phase === "not_started" ||
-            pipeline.phase === "failed" ||
-            pipeline.phase === "revoked")) ||
-          status === "PENDING_REVIEW") ? (
+        isApproved &&
+        !isRevoked &&
+        (resolvedAvailability.canRetry ||
+          pipeline.phase === "not_started" ||
+          pipeline.phase === "failed") ? (
           <button
             type="button"
             disabled={isBusy}
@@ -1898,11 +1974,14 @@ export function KnowledgeGovernanceDrawer({
   status,
   statusLabel,
   version,
+  approvedVersion,
   previewFileName,
   previewByteLength = 0,
   file,
   storageReference,
   knowledgeSync,
+  knowledgeAvailability,
+  activeApprovedKnowledgeSync,
   chunksData,
   isChunksPending = false,
   reviewHistory = [],
@@ -1923,11 +2002,14 @@ export function KnowledgeGovernanceDrawer({
   status: GovernanceReviewStatus;
   statusLabel: string;
   version: number;
+  approvedVersion?: number | null;
   previewFileName: string;
   previewByteLength?: number;
   file?: ArtifactFileMetadata;
   storageReference?: DocumentStorageReference;
   knowledgeSync?: DocumentKnowledgeStatus;
+  knowledgeAvailability?: KnowledgeAvailabilityDto;
+  activeApprovedKnowledgeSync?: DocumentKnowledgeStatus;
   chunksData?: DocumentKnowledgeChunksResponse;
   isChunksPending?: boolean;
   reviewHistory?: readonly GovernanceReviewHistoryEntry[];
@@ -2163,6 +2245,10 @@ export function KnowledgeGovernanceDrawer({
               <SagKnowledgePipelineCard
                 status={status}
                 knowledgeSync={knowledgeSync}
+                knowledgeAvailability={knowledgeAvailability}
+                activeApprovedKnowledgeSync={activeApprovedKnowledgeSync}
+                version={version}
+                approvedVersion={approvedVersion}
                 file={file}
                 storageReference={storageReference}
                 canControl={canControl}

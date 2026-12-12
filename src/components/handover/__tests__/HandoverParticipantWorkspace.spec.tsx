@@ -244,12 +244,15 @@ describe("HandoverParticipantWorkspace", () => {
     const rowHrefOrder = rows.map((row) =>
       within(row).getAllByRole("link")[0]?.getAttribute("href"),
     );
-    // Business-priority order: BLOCKED -> HIGH -> MEDIUM overdue -> DONE
+    // Business-priority order: BLOCKED -> HIGH -> MEDIUM overdue -> DONE (using canonical G07 task links + section returnUrl)
+    const expectedReturnUrl = encodeURIComponent(
+      `/projects/${PROJECT_ID}/handover/${handover.id}?section=tasks`,
+    );
     expect(rowHrefOrder).toEqual([
-      `/projects/${PROJECT_ID}/work?taskId=${blocked.id}`,
-      `/projects/${PROJECT_ID}/work?taskId=${dueSoon.id}`,
-      `/projects/${PROJECT_ID}/work?taskId=${overdue.id}`,
-      `/projects/${PROJECT_ID}/work?taskId=${completed.id}`,
+      `/projects/${PROJECT_ID}/work/${blocked.key}?returnUrl=${expectedReturnUrl}`,
+      `/projects/${PROJECT_ID}/work/${dueSoon.key}?returnUrl=${expectedReturnUrl}`,
+      `/projects/${PROJECT_ID}/work/${overdue.key}?returnUrl=${expectedReturnUrl}`,
+      `/projects/${PROJECT_ID}/work/${completed.key}?returnUrl=${expectedReturnUrl}`,
     ]);
     expect(within(table).getByText("Pending transfer")).toBeVisible();
 

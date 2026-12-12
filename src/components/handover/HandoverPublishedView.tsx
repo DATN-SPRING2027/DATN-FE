@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
 import { Link } from "@/i18n/navigation";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
+import KnowledgeAvailabilityBadge from "@/components/common/KnowledgeAvailabilityBadge";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Modal } from "@/components/ui/modal";
@@ -50,6 +51,7 @@ function AvailableItemCard({
   members,
   participantCopy,
   hideParticipantReceiveForms = false,
+  returnUrl = null,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -61,13 +63,18 @@ function AvailableItemCard({
   members: readonly ProjectMembership[];
   participantCopy?: boolean;
   hideParticipantReceiveForms?: boolean;
+  returnUrl?: string | null;
 }) {
   const t = useTranslations("handover.published");
   const t5 = useTranslations("handover.fiveStep");
   const tHandover = useTranslations("handover");
+  const tPreflight = useTranslations("handover.preflight");
   const common = useTranslations("common");
   const localeCode = common("localeCode");
   const tParticipant = useTranslations("handover.participant");
+  const sourceProjectionMap = new Map(
+    item.sources.map((src) => [`${src.kind}:${src.id}`, src]),
+  );
   const canReceive =
     capabilities.includes("RECEIVE") && handover.status === "OPEN";
   const showReceiveForms = canReceive && !hideParticipantReceiveForms;
@@ -384,38 +391,82 @@ function AvailableItemCard({
               </h4>
               <div className="mt-2 flex flex-wrap gap-2">
                 {item.citations.map((cit, idx) => {
-                  const href = buildSourceWorkspaceHref(
-                    projectId,
-                    cit.source.kind,
-                    cit.source.id,
+                  const projected = sourceProjectionMap.get(
+                    `${cit.source.kind}:${cit.source.id}`,
                   );
+                  const availabilitySummary =
+                    projected?.knowledgeAvailability ??
+                    (projected?.knowledgeIndexState
+                      ? { indexState: projected.knowledgeIndexState }
+                      : null);
+                  const isRevoked =
+                    availabilitySummary?.indexState === "REVOKED";
+                  const href = isRevoked
+                    ? null
+                    : buildSourceWorkspaceHref(
+                        projectId,
+                        cit.source.kind,
+                        cit.source.id,
+                        {
+                          version:
+                            cit.source.kind === "PROJECT_DOCUMENT"
+                              ? cit.source.version
+                              : undefined,
+                          returnUrl,
+                        },
+                      );
                   const kindLabel = formatHandoverSourceKind(
                     cit.source.kind,
                     localeCode,
                   );
-                  const label = `${kindLabel} ${formatShortId(cit.source.id)} (v${cit.source.version}) · ${cit.locator.kind}: ${cit.locator.value}`;
-                  return href ? (
-                    <Link
-                      key={`${idx}-${cit.source.id}`}
-                      href={href}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/60 px-2.5 py-1 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 [overflow-wrap:anywhere] dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300"
-                    >
-                      <DocsIcon
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{label}</span>
-                    </Link>
-                  ) : (
+                  const label = isRevoked
+                    ? `${tPreflight("revokedSourceOpaqueLabel")} (${kindLabel})`
+                    : `${kindLabel} ${formatShortId(cit.source.id)} (v${cit.source.version}) · ${cit.locator.kind}: ${cit.locator.value}`;
+                  return (
                     <span
                       key={`${idx}-${cit.source.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 [overflow-wrap:anywhere] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                      className="inline-flex flex-wrap items-center gap-1.5"
                     >
-                      <DocsIcon
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{label}</span>
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/60 px-2.5 py-1 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 [overflow-wrap:anywhere] dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300"
+                        >
+                          <DocsIcon
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{label}</span>
+                        </Link>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere] ${
+                            isRevoked
+                              ? "border-error-200 bg-error-50/70 text-error-800 dark:border-error-500/35 dark:bg-error-500/10 dark:text-error-200"
+                              : "border-gray-200 bg-gray-100 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                          }`}
+                        >
+                          {isRevoked ? (
+                            <LockIcon
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <DocsIcon
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{label}</span>
+                        </span>
+                      )}
+                      {availabilitySummary && (
+                        <KnowledgeAvailabilityBadge
+                          availability={availabilitySummary}
+                          variant="compact"
+                          showReviewPill={false}
+                        />
+                      )}
                     </span>
                   );
                 })}
@@ -777,6 +828,7 @@ export default function HandoverPublishedView({
   members,
   hidePackageAcceptance = false,
   hideParticipantReceiveForms = false,
+  returnUrl = null,
 }: {
   projectId: string;
   handover: HandoverSummaryDto;
@@ -787,6 +839,7 @@ export default function HandoverPublishedView({
   members: readonly ProjectMembership[];
   hidePackageAcceptance?: boolean;
   hideParticipantReceiveForms?: boolean;
+  returnUrl?: string | null;
 }) {
   const t = useTranslations("handover.published");
   const tDetail = useTranslations("handover.detail");
@@ -934,6 +987,7 @@ export default function HandoverPublishedView({
               members={members}
               participantCopy={hidePackageAcceptance}
               hideParticipantReceiveForms={hideParticipantReceiveForms}
+              returnUrl={returnUrl}
             />
           );
         })}

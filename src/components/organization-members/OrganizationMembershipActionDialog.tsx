@@ -11,16 +11,22 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import {
   AlertCircleFilledIcon,
+  AlertCircleIcon,
+  CheckCircleIcon,
   CheckLineIcon,
   ExternalLinkIcon,
+  HandShakeIcon,
+  LockIcon,
   TimeIcon,
 } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import Label from "@/components/form/Label";
 import Alert from "@/components/ui/alert/Alert";
 import { Modal } from "@/components/ui/modal";
+import { buildHandoverHref } from "@/lib/navigation/context-links";
 import type {
   AdminInvitation,
+  MemberOffboardingHandoverSummaryDto,
   OrganizationMembership,
   MembershipActionReason,
   SuspensionReason,
@@ -118,12 +124,406 @@ function formatShortDate(isoDate: string): string {
   }).format(new Date(parsed));
 }
 
+function KnowledgeHandoverReadinessCard({
+  summary,
+  isLoading,
+  isError,
+  onRetry,
+}: {
+  summary?: MemberOffboardingHandoverSummaryDto;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry?: () => void;
+}) {
+  const t = useTranslations("organizationMembers");
+
+  if (isLoading && (!summary || isError)) {
+    return (
+      <section
+        aria-label={t("knowledgeHandoverTitle")}
+        className="mb-5 space-y-2.5 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HandShakeIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-gray-500 dark:text-gray-400"
+            />
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white/90">
+              {t("knowledgeHandoverTitle")}
+            </h3>
+          </div>
+          <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+            {t("knowledgeHandoverAdvisoryBadge")}
+          </span>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs text-gray-600 dark:text-gray-300"
+        >
+          {t("knowledgeHandoverChecking")}
+        </p>
+        <div aria-hidden="true" className="grid grid-cols-3 gap-2">
+          <div className="h-11 motion-safe:animate-pulse rounded-lg bg-gray-200/80 dark:bg-gray-700/70" />
+          <div className="h-11 motion-safe:animate-pulse rounded-lg bg-gray-200/80 dark:bg-gray-700/70" />
+          <div className="h-11 motion-safe:animate-pulse rounded-lg bg-gray-200/80 dark:bg-gray-700/70" />
+        </div>
+        <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
+          {t("knowledgeHandoverSeparateNote")}
+        </p>
+      </section>
+    );
+  }
+
+  if (isError) {
+    return (
+      <section
+        aria-label={t("knowledgeHandoverTitle")}
+        className="mb-5 space-y-2.5 rounded-xl border border-warning-200 bg-warning-50/80 p-4 dark:border-warning-500/30 dark:bg-warning-500/10"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircleIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-warning-600 dark:text-warning-400"
+            />
+            <h3 className="text-sm font-semibold text-warning-900 dark:text-warning-200">
+              {t("knowledgeHandoverTitle")}
+            </h3>
+          </div>
+          <span className="inline-flex items-center rounded-full border border-warning-300 bg-white px-2 py-0.5 text-[11px] font-medium text-warning-800 dark:border-warning-500/40 dark:bg-gray-900 dark:text-warning-300">
+            {t("knowledgeHandoverUnavailableBadge")}
+          </span>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs leading-5 text-warning-800 dark:text-warning-200"
+        >
+          {t("knowledgeHandoverUnavailableMessage")}
+        </p>
+        {onRetry && (
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onRetry}
+              className="h-8 px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+            >
+              {t("knowledgeHandoverRetryCheck")}
+            </Button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (!summary) return null;
+
+  const { counts, visibleProjects, coordinatorRecoveryRefs } = summary;
+  const hasAttentionItems =
+    counts.openAsDepartingCount > 0 ||
+    counts.pendingSuccessorCount > 0 ||
+    counts.openAsCoordinatorCount > 0 ||
+    counts.openAsSuccessorCount > 0 ||
+    counts.activeProjectsWithoutOpenHandoverCount > 0 ||
+    coordinatorRecoveryRefs.length > 0;
+
+  if (!hasAttentionItems) {
+    return (
+      <section
+        aria-label={t("knowledgeHandoverTitle")}
+        className="mb-5 space-y-2 rounded-xl border border-success-200 bg-success-50/60 p-4 dark:border-success-500/30 dark:bg-success-500/10"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircleIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-success-600 dark:text-success-400"
+            />
+            <h3 className="text-sm font-semibold text-success-900 dark:text-success-200">
+              {t("knowledgeHandoverTitle")}
+            </h3>
+          </div>
+          <span className="inline-flex items-center rounded-full border border-success-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-success-700 dark:border-success-500/40 dark:bg-gray-900 dark:text-success-300">
+            {t("knowledgeHandoverReadyBadge")}
+          </span>
+        </div>
+        <p className="text-xs leading-5 text-success-800 dark:text-success-200">
+          {t("knowledgeHandoverReadyMessage")}
+        </p>
+        {counts.hiddenPrivateProjectCount > 0 && (
+          <p className="flex items-start gap-1.5 text-xs leading-5 text-gray-600 tabular-nums dark:text-gray-300">
+            <LockIcon
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0 text-gray-500 dark:text-gray-400"
+            />
+            <span>
+              {t("knowledgeHandoverHiddenPrivateNote", {
+                count: counts.hiddenPrivateProjectCount,
+              })}
+            </span>
+          </p>
+        )}
+        <p className="text-xs leading-5 text-gray-600 dark:text-gray-300">
+          {t("knowledgeHandoverSeparateNote")}
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label={t("knowledgeHandoverTitle")}
+      className="mb-5 space-y-3 rounded-xl border border-warning-200 bg-warning-50/60 p-4 dark:border-warning-500/30 dark:bg-warning-500/10"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <HandShakeIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-warning-700 dark:text-warning-300"
+          />
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white/90">
+            {t("knowledgeHandoverTitle")}
+          </h3>
+        </div>
+        <span className="inline-flex items-center rounded-full border border-warning-300 bg-white px-2 py-0.5 text-[11px] font-medium text-warning-800 dark:border-warning-500/40 dark:bg-gray-900 dark:text-warning-300">
+          {t("knowledgeHandoverAdvisoryBadge")}
+        </span>
+      </div>
+
+      <p className="text-xs leading-5 text-gray-700 dark:text-gray-200">
+        {t("knowledgeHandoverSeparateNote")}
+      </p>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="rounded-lg border border-gray-200/80 bg-white/90 px-2.5 py-2 dark:border-gray-800 dark:bg-gray-900/80">
+          <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+            {t("knowledgeHandoverOpenDepartingLabel")}
+          </p>
+          <p className="mt-0.5 text-base font-semibold tabular-nums text-gray-900 dark:text-white/90">
+            {counts.openAsDepartingCount}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200/80 bg-white/90 px-2.5 py-2 dark:border-gray-800 dark:bg-gray-900/80">
+          <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+            {t("knowledgeHandoverPendingSuccessorLabel")}
+          </p>
+          <p
+            className={`mt-0.5 text-base font-semibold tabular-nums ${
+              counts.pendingSuccessorCount > 0
+                ? "text-warning-700 dark:text-warning-300"
+                : "text-gray-900 dark:text-white/90"
+            }`}
+          >
+            {counts.pendingSuccessorCount}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200/80 bg-white/90 px-2.5 py-2 dark:border-gray-800 dark:bg-gray-900/80">
+          <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+            {t("knowledgeHandoverUncoveredProjectsLabel")}
+          </p>
+          <p
+            className={`mt-0.5 text-base font-semibold tabular-nums ${
+              counts.activeProjectsWithoutOpenHandoverCount > 0
+                ? "text-warning-700 dark:text-warning-300"
+                : "text-gray-900 dark:text-white/90"
+            }`}
+          >
+            {counts.activeProjectsWithoutOpenHandoverCount}
+          </p>
+        </div>
+        {counts.openAsCoordinatorCount > 0 && (
+          <div className="rounded-lg border border-gray-200/80 bg-white/90 px-2.5 py-2 dark:border-gray-800 dark:bg-gray-900/80">
+            <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+              {t("knowledgeHandoverOpenCoordinatorLabel")}
+            </p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-warning-700 dark:text-warning-300">
+              {counts.openAsCoordinatorCount}
+            </p>
+          </div>
+        )}
+        {counts.openAsSuccessorCount > 0 && (
+          <div className="rounded-lg border border-gray-200/80 bg-white/90 px-2.5 py-2 dark:border-gray-800 dark:bg-gray-900/80">
+            <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+              {t("knowledgeHandoverOpenSuccessorLabel")}
+            </p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-gray-900 dark:text-white/90">
+              {counts.openAsSuccessorCount}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {counts.hiddenPrivateProjectCount > 0 && (
+        <p className="flex items-start gap-1.5 rounded-lg border border-gray-200/70 bg-white/80 px-3 py-2 text-xs leading-5 text-gray-700 tabular-nums dark:border-gray-800 dark:bg-gray-900/70 dark:text-gray-300">
+          <LockIcon
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0 text-gray-500 dark:text-gray-400"
+          />
+          <span>
+            {t("knowledgeHandoverHiddenPrivateNote", {
+              count: counts.hiddenPrivateProjectCount,
+            })}
+          </span>
+        </p>
+      )}
+
+      {visibleProjects.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+            {t("knowledgeHandoverVisibleProjectsHeading")}
+          </p>
+          <ul className="space-y-1.5">
+            {visibleProjects.map((project) => {
+              const singleHandoverId =
+                project.openHandoverIds.length === 1
+                  ? project.openHandoverIds[0]
+                  : undefined;
+              const targetHref =
+                project.canOpenHandoverWorkspace && singleHandoverId
+                  ? buildHandoverHref({
+                      projectId: project.projectId,
+                      handoverId: singleHandoverId,
+                    })
+                  : buildHandoverHref({ projectId: project.projectId });
+              const showLink =
+                project.canOpenHandoverWorkspace || project.canInitiateHandover;
+              const hasAnyOpen =
+                project.openAsDepartingCount > 0 ||
+                project.openAsCoordinatorCount > 0 ||
+                project.openAsSuccessorCount > 0;
+
+              return (
+                <li
+                  key={project.projectId}
+                  className="flex flex-col gap-2 rounded-lg border border-gray-200/80 bg-white px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800 dark:bg-gray-900"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold text-gray-900 dark:text-white/90">
+                        {project.name}
+                      </span>
+                      {project.key.trim() && (
+                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                          {project.key}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
+                      {project.openAsDepartingCount > 0 && (
+                        <span className="rounded-full bg-warning-100 px-2 py-0.5 font-medium text-warning-800 dark:bg-warning-500/20 dark:text-warning-300">
+                          {t("knowledgeHandoverProjectOpenBadge", {
+                            count: project.openAsDepartingCount,
+                          })}
+                        </span>
+                      )}
+                      {project.pendingSuccessorCount > 0 && (
+                        <span className="rounded-full bg-error-50 px-2 py-0.5 font-medium text-error-700 dark:bg-error-500/15 dark:text-error-300">
+                          {t("knowledgeHandoverProjectPendingSuccessorBadge", {
+                            count: project.pendingSuccessorCount,
+                          })}
+                        </span>
+                      )}
+                      {project.openAsCoordinatorCount > 0 && (
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                          {t("knowledgeHandoverProjectCoordinatorBadge", {
+                            count: project.openAsCoordinatorCount,
+                          })}
+                        </span>
+                      )}
+                      {project.openAsSuccessorCount > 0 && (
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                          {t("knowledgeHandoverProjectSuccessorBadge", {
+                            count: project.openAsSuccessorCount,
+                          })}
+                        </span>
+                      )}
+                      {!hasAnyOpen && (
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                          {t("knowledgeHandoverProjectNoHandoverBadge")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {showLink && (
+                    <Link
+                      href={targetHref}
+                      className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-brand-200 bg-brand-50/70 px-2.5 py-1.5 text-xs font-medium text-brand-700 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:self-center dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                    >
+                      <span>
+                        {project.openHandoverIds.length > 0 &&
+                        project.canOpenHandoverWorkspace
+                          ? t("knowledgeHandoverOpenWorkspace")
+                          : t("knowledgeHandoverInitiateLink")}
+                      </span>
+                      <ExternalLinkIcon
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 rtl:-scale-x-100"
+                      />
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {coordinatorRecoveryRefs.length > 0 && (
+        <div className="rounded-lg border border-warning-200/80 bg-white/90 p-3 dark:border-warning-500/25 dark:bg-gray-900/80">
+          <div className="flex items-center gap-1.5">
+            <LockIcon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-warning-700 dark:text-warning-300"
+            />
+            <p className="text-xs font-semibold text-gray-900 dark:text-white/90">
+              {t("knowledgeHandoverCoordinatorRecoveryTitle")}
+            </p>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
+            {t("knowledgeHandoverCoordinatorRecoveryHint")}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {coordinatorRecoveryRefs.map((ref, index) => (
+              <Link
+                key={`${ref.projectId}:${ref.handoverId}`}
+                href={buildHandoverHref({
+                  projectId: ref.projectId,
+                  handoverId: ref.handoverId,
+                })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-warning-300 bg-warning-50/70 px-2.5 py-1.5 text-xs font-medium text-warning-900 transition hover:bg-warning-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-warning-500/40 dark:bg-warning-500/15 dark:text-warning-200 dark:hover:bg-warning-500/25"
+              >
+                <span className="tabular-nums">
+                  {t("knowledgeHandoverReassignCoordinatorLink", {
+                    index: index + 1,
+                  })}
+                </span>
+                <ExternalLinkIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 rtl:-scale-x-100"
+                />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function OrganizationMembershipActionDialog({
   target,
   leaderProjects,
   candidates,
   handoverLoading,
   handoverError,
+  knowledgeHandoverSummary,
+  knowledgeHandoverLoading = false,
+  knowledgeHandoverError = false,
+  onRetryKnowledgeHandover,
   error,
   isPending,
   isSuccess = false,
@@ -141,6 +541,10 @@ export default function OrganizationMembershipActionDialog({
   candidates: readonly OrganizationMembership[];
   handoverLoading: boolean;
   handoverError: boolean;
+  knowledgeHandoverSummary?: MemberOffboardingHandoverSummaryDto;
+  knowledgeHandoverLoading?: boolean;
+  knowledgeHandoverError?: boolean;
+  onRetryKnowledgeHandover?: () => void;
   error?: unknown;
   isPending: boolean;
   isSuccess?: boolean;
@@ -249,7 +653,7 @@ export default function OrganizationMembershipActionDialog({
   function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab") return;
     const elements = dialogRef.current?.querySelectorAll<HTMLElement>(
-      "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)",
+      "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]",
     );
     if (!elements?.length) return;
     const first = elements[0];
@@ -775,7 +1179,7 @@ export default function OrganizationMembershipActionDialog({
         if (!busy && !hasUnresolvedError) setConfirmCloseOpen(true);
       }}
       showCloseButton={false}
-      className="mx-4 max-h-[90dvh] max-w-lg overflow-y-auto"
+      className="mx-4 max-h-[90dvh] max-w-xl overflow-y-auto"
     >
       <div
         ref={dialogRef}
@@ -854,6 +1258,14 @@ export default function OrganizationMembershipActionDialog({
             ))}
             {!handoverLoading && !handoverError && candidates.length === 0 && <p role="alert" className="text-sm text-warning-700 dark:text-warning-300">{t("handoverNoCandidates")}</p>}
           </div>
+        )}
+        {(activeTarget.action === "suspend" || activeTarget.action === "remove") && (
+          <KnowledgeHandoverReadinessCard
+            summary={knowledgeHandoverSummary}
+            isLoading={knowledgeHandoverLoading}
+            isError={knowledgeHandoverError}
+            onRetry={onRetryKnowledgeHandover}
+          />
         )}
         {reasonOptions.length > 0 && (
           <div className="mb-5">

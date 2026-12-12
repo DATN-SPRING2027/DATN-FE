@@ -65,6 +65,7 @@ export const ADMIN_NAMESPACES = [
   "projectVisibility",
   "work",
   "workNotes",
+  "knowledgeAvailability",
   "AiChat",
   "TokenUsage",
   "chat",

@@ -25,6 +25,7 @@ import {
 import {
   autoBundleHandover,
   listHandovers,
+  preflightDepartingPreview,
   previewDepartingMember,
   setHandoverCoordinator,
   setHandoverSuccessor,
@@ -88,6 +89,7 @@ vi.mock("@/lib/queries/handovers/handover.service", async (importOriginal) => {
     setHandoverCoordinator: vi.fn(),
     setHandoverSuccessor: vi.fn(),
     previewDepartingMember: vi.fn(),
+    preflightDepartingPreview: vi.fn(),
     autoBundleHandover: vi.fn(),
     updateHandoverMetadata: vi.fn(),
   };
@@ -166,6 +168,24 @@ describe("HandoverListWorkspace", () => {
     vi.mocked(previewDepartingMember).mockReset().mockImplementation(async (projectId, departingUserId) => ({
       projectId, departingUserId, relatedProjects: [], tasks: [], sources: [],
     }));
+    vi.mocked(preflightDepartingPreview).mockReset().mockResolvedValue({
+      preflightHash: "f".repeat(64),
+      readyToPublish: true,
+      requiresFullDraftHint: false,
+      hardBlockers: [],
+      warnings: [],
+      excludedSources: [],
+      missingNoteTasks: [],
+      counts: {
+        selectedTaskCount: 1,
+        criticalOrHighMissingNotesCount: 0,
+        tasksWithNotesCount: 1,
+        tasksMissingNotesCount: 0,
+        selectedSourceCount: 1,
+        recipientReadableSourceCount: 1,
+        excludedSourceCount: 0,
+      },
+    });
     vi.mocked(autoBundleHandover).mockReset().mockResolvedValue({ data: {} } as never);
     vi.mocked(updateHandoverMetadata).mockReset().mockResolvedValue({} as never);
     pushMock.mockReset();

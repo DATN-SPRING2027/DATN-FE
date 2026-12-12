@@ -3,10 +3,13 @@ import type {
   AcceptRequestDto,
   AcknowledgeRequestDto,
   AutoBundleHandoverDto,
+  AutoBundlePreflightDto,
+  AutoBundlePreflightRequestDto,
   CancelRequestDto,
   CompleteRequestDto,
   CreateHandoverDto,
   DepartingMemberPreviewDto,
+  DepartingPreviewPreflightRequestDto,
   DraftProjectionDto,
   DraftRequestDto,
   DraftResource,
@@ -36,6 +39,7 @@ import type {
   SetSuccessorDto,
   SourceCandidatesDto,
   SourceJobRequestDto,
+  SourceRefKind,
   StartTransferDto,
   SubmitEvidenceDto,
   TransferDto,
@@ -138,6 +142,9 @@ export interface HandoverListFilter {
   status?: HandoverStatus | "ALL";
   departingUserId?: string;
   successorUserId?: string;
+  taskId?: string;
+  sourceKind?: SourceRefKind;
+  sourceId?: string;
   search?: string;
   cursor?: string;
   limit?: number;
@@ -155,6 +162,11 @@ export async function listHandovers(
   if (filter.status && filter.status !== "ALL") query.set("status", filter.status);
   if (filter.departingUserId) query.set("departingUserId", filter.departingUserId);
   if (filter.successorUserId) query.set("successorUserId", filter.successorUserId);
+  const trimmedTaskId = filter.taskId?.trim();
+  if (trimmedTaskId) query.set("taskId", trimmedTaskId);
+  if (filter.sourceKind) query.set("sourceKind", filter.sourceKind);
+  const trimmedSourceId = filter.sourceId?.trim();
+  if (trimmedSourceId) query.set("sourceId", trimmedSourceId);
   const trimmedSearch = filter.search?.trim();
   if (trimmedSearch) query.set("search", trimmedSearch);
 
@@ -713,16 +725,86 @@ export async function resolveHandoverFollowUp(
 }
 
 
+export interface PreviewDepartingMemberOptions {
+  successorUserId?: string | null;
+  handoverId?: string | null;
+}
+
+function isAbortSignalLike(value: unknown): value is AbortSignal {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "aborted" in value &&
+    typeof (value as AbortSignal).aborted === "boolean"
+  );
+}
+
 export async function previewDepartingMember(
   projectId: string,
   departingUserId: string,
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | PreviewDepartingMemberOptions,
+  maybeSignal?: AbortSignal,
 ): Promise<DepartingMemberPreviewDto> {
+  const options = isAbortSignalLike(signalOrOptions)
+    ? undefined
+    : signalOrOptions;
+  const signal = isAbortSignalLike(signalOrOptions)
+    ? signalOrOptions
+    : maybeSignal;
   const params = new URLSearchParams({ departingUserId });
+  const cleanSuccessorId = options?.successorUserId?.trim();
+  if (cleanSuccessorId) {
+    params.set("successorUserId", cleanSuccessorId);
+  }
+  const cleanHandoverId = options?.handoverId?.trim();
+  if (cleanHandoverId) {
+    params.set("handoverId", cleanHandoverId);
+  }
   return apiClient<DepartingMemberPreviewDto>(
     `${projectHandoversPath(projectId, "/departing-preview")}?${params.toString()}`,
     { cache: "no-store", signal },
   );
+}
+
+export const getDepartingMemberPreview = previewDepartingMember;
+
+export async function preflightDepartingPreview(
+  projectId: string,
+  input: DepartingPreviewPreflightRequestDto,
+  signal?: AbortSignal,
+): Promise<AutoBundlePreflightDto> {
+  return apiClient<AutoBundlePreflightDto>(
+    projectHandoversPath(projectId, "/departing-preview/preflight"),
+    {
+      method: "POST",
+      headers: buildMutationHeaders({ includeIdempotency: false }),
+      body: JSON.stringify(input),
+      cache: "no-store",
+      signal,
+    },
+  );
+}
+
+export async function preflightAutoBundleHandover(
+  projectId: string,
+  handoverId: string,
+  input: AutoBundlePreflightRequestDto = {},
+  signal?: AbortSignal,
+): Promise<AutoBundlePreflightDto> {
+  const result = await apiClient<AutoBundlePreflightDto>(
+    projectHandoversPath(
+      projectId,
+      `/${encodeURIComponent(handoverId)}/auto-bundle/preflight`,
+    ),
+    {
+      method: "POST",
+      headers: buildMutationHeaders({ includeIdempotency: false }),
+      body: JSON.stringify(input),
+      cache: "no-store",
+      signal,
+    },
+  );
+  return result;
 }
 
 export async function autoBundleHandover(

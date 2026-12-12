@@ -16,6 +16,7 @@ import type {
   HandoverQaSourceScopeDto,
   HandoverReadinessSummaryDto,
   HandoverSummaryDto,
+  PostAcceptanceWorkspaceDto,
   RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
 import TaskNotesPanel from "@/components/work-notes/TaskNotesPanel";
@@ -37,6 +38,7 @@ import {
   useScopedHandoverQaSession,
 } from "./HandoverQaPanel";
 import SuccessorHandoverHeader from "./SuccessorHandoverHeader";
+import SuccessorPostAcceptanceWorkspace from "./SuccessorPostAcceptanceWorkspace";
 import {
   HANDOVER_SECTION_CHANGE_EVENT,
   dispatchHandoverNavSync,
@@ -94,6 +96,7 @@ export default function HandoverParticipantWorkspace({
   currentUserId,
   membersById,
   readinessSummary,
+  postAcceptanceWorkspace,
   qaSourceScope,
   accessRevoked = false,
   canManage,
@@ -113,6 +116,7 @@ export default function HandoverParticipantWorkspace({
   currentUserId: string;
   membersById?: ReadonlyMap<string, ProjectMembership>;
   readinessSummary?: HandoverReadinessSummaryDto;
+  postAcceptanceWorkspace?: PostAcceptanceWorkspaceDto;
   qaSourceScope?: HandoverQaSourceScopeDto;
   accessRevoked?: boolean;
   canManage: boolean;
@@ -212,6 +216,10 @@ export default function HandoverParticipantWorkspace({
   const driftedSourcesCount =
     readinessSummary?.driftedSourceCount ??
     view.sources.filter((s) => s.isCurrent === false).length;
+  const revokedSourcesCount =
+    postAcceptanceWorkspace?.sourceHealth.revokedCount ??
+    readinessSummary?.revokedSourceCount ??
+    0;
 
   // Departing readiness percentage
   const departingCheckTotal = (totalTasks > 0 ? 1 : 0) + 2;
@@ -356,6 +364,7 @@ export default function HandoverParticipantWorkspace({
           handover={handover}
           isSuccessor={isSuccessor}
           tasks={tasks}
+          postAcceptanceTasks={postAcceptanceWorkspace?.taskItems}
           membersById={resolvedMembersById}
           localeCode={localeCode}
           showTaskAiActions={showQaPanel}
@@ -381,10 +390,12 @@ export default function HandoverParticipantWorkspace({
       ) : activeSection === "sources" ? (
         <HandoverSourcesSubView
           projectId={projectId}
+          handoverId={handover.id}
           isSuccessor={isSuccessor}
           published={published}
           sources={view.sources}
           driftedSourcesCount={driftedSourcesCount}
+          revokedSourcesCount={revokedSourcesCount}
         >
           {children}
         </HandoverSourcesSubView>
@@ -442,12 +453,29 @@ export default function HandoverParticipantWorkspace({
               understoodItems={understoodItems}
               openQuestions={openQuestions}
               hasChecklistSection={hasChecklistSection}
+              postAcceptanceWorkspace={postAcceptanceWorkspace}
               busy={busy}
               actionError={actionError}
               onAccept={onAccept}
               onJumpToChecklist={() => selectSection("notes")}
             />
           )}
+
+          {isSuccessor &&
+            published &&
+            (Boolean(postAcceptanceWorkspace) || view.packageAccepted) && (
+              <SuccessorPostAcceptanceWorkspace
+                projectId={projectId}
+                handover={handover}
+                workspace={postAcceptanceWorkspace}
+                packageAccepted={view.packageAccepted}
+                localeCode={localeCode}
+                onJumpSection={selectSection}
+                onAccept={onAccept}
+                canQuickAccept={view.canQuickAccept}
+                busy={busy}
+              />
+            )}
 
           <HandoverQuickAccessHub
             role={view.role}

@@ -34,6 +34,7 @@ import type {
 import {
   useCancelOrganizationInvitation,
   useInviteOrganizationMember,
+  useMemberOffboardingHandoverSummaryQuery,
   useOrganizationInvitationsQuery,
   useOrganizationMembershipsQuery,
   useRemoveOrganizationMembership,
@@ -203,6 +204,17 @@ function ScopedOrganizationMemberships({
   const leaderProjects = target && "membership" in target && (target.action === "suspend" || target.action === "remove")
     ? activeProjects.projects.filter((project) => project.leaders?.some((leader) => leader.userId === target.membership.userId))
     : [];
+  const offboardingTargetUserId =
+    target &&
+    "membership" in target &&
+    (target.action === "suspend" || target.action === "remove")
+      ? target.membership.userId
+      : null;
+  const knowledgeHandoverSummary = useMemberOffboardingHandoverSummaryQuery(
+    organizationId,
+    offboardingTargetUserId,
+    { enabled: Boolean(offboardingTargetUserId) },
+  );
   const handoverCandidates = useQuery({
     queryKey: ["organization-handover-candidates", actorId, organizationId],
     enabled: Boolean(target && leaderProjects.length > 0),
@@ -754,6 +766,10 @@ function ScopedOrganizationMemberships({
         candidates={handoverCandidates.data?.filter((member) => member.userId !== (target && "membership" in target ? target.membership.userId : "")) ?? []}
         handoverLoading={leaderProjects.length > 0 && handoverCandidates.isPending}
         handoverError={leaderProjects.length > 0 && handoverCandidates.isError}
+        knowledgeHandoverSummary={knowledgeHandoverSummary.data}
+        knowledgeHandoverLoading={Boolean(offboardingTargetUserId) && knowledgeHandoverSummary.isPending}
+        knowledgeHandoverError={Boolean(offboardingTargetUserId) && knowledgeHandoverSummary.isError}
+        onRetryKnowledgeHandover={() => { void knowledgeHandoverSummary.refetch(); }}
         error={modalError}
         isPending={actionMutation?.isPending ?? false}
         isSuccess={target?.action === "resend" && resendSuccess}

@@ -13,6 +13,11 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Button from "@/components/ui/button/Button";
+import { Link } from "@/i18n/navigation";
+import {
+  buildTaskHref,
+  buildWorkReportHref,
+} from "@/lib/navigation/context-links";
 import { cn } from "@/utils";
 import { MarkdownDocumentView } from "../MarkdownArtifactStrip";
 import {
@@ -34,6 +39,7 @@ export interface WorkReportPeriodPulseDrawerProps {
   projectId: string;
   periodStart?: string;
   actorRole?: "MANAGER" | "LEADER" | "MEMBER";
+  returnUrl?: string;
   onSeedLeaderDraft?: (seed: LeaderDraftSeedPayload) => void;
 }
 
@@ -52,11 +58,13 @@ export default function WorkReportPeriodPulseDrawer({
   projectId,
   periodStart,
   actorRole,
+  returnUrl,
   onSeedLeaderDraft,
 }: Readonly<WorkReportPeriodPulseDrawerProps>) {
   const t = useTranslations("workNotes.reports.ai");
   const locale = useLocale();
   const language: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
+  const resolvedReturnUrl = returnUrl ?? buildWorkReportHref({ projectId });
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -362,12 +370,19 @@ export default function WorkReportPeriodPulseDrawer({
                         {cluster.relatedTasks.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1">
                             {cluster.relatedTasks.map((task) => (
-                              <span
+                              <Link
                                 key={task.taskId}
-                                className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-mono text-[10px] text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                                href={buildTaskHref({
+                                  projectId,
+                                  taskKey: task.taskKey,
+                                  taskId: task.taskId,
+                                  returnUrl: resolvedReturnUrl,
+                                })}
+                                onClick={onClose}
+                                className="rounded border border-brand-200/80 bg-brand-50/50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
                               >
                                 [{task.taskKey}] {task.status}
-                              </span>
+                              </Link>
                             ))}
                           </div>
                         )}
@@ -401,9 +416,17 @@ export default function WorkReportPeriodPulseDrawer({
                         className="rounded-xl border border-rose-200/80 bg-rose-50/40 px-3.5 py-2.5 text-xs dark:border-rose-500/25 dark:bg-rose-500/10"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-gray-900 dark:text-white">
+                          <Link
+                            href={buildWorkReportHref({
+                              projectId,
+                              reportId: item.reportId,
+                              returnUrl: resolvedReturnUrl,
+                            })}
+                            onClick={onClose}
+                            className="font-semibold text-gray-900 underline decoration-rose-300/80 underline-offset-2 transition-colors hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-white dark:hover:text-brand-300"
+                          >
                             {item.memberName}
-                          </span>
+                          </Link>
                           <span className="font-mono text-[10px] tabular-nums text-rose-700 dark:text-rose-300">
                             {item.statusConflictCount} {t("shortConflict")} ·{" "}
                             {item.hiddenBlockerCount} {t("shortHiddenBlocker")}

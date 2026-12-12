@@ -96,6 +96,7 @@ vi.mock("@/lib/queries/handovers/useHandovers", () => ({
   usePublishHandoverRevisionMutation: vi.fn(),
   useAskHandoverQuestionMutation: vi.fn(),
   useAutoBundleHandoverMutation: vi.fn(),
+  usePreflightAutoBundleMutation: vi.fn(),
   useQuickAcceptHandoverMutation: vi.fn(),
   useQuickTransferHandoverTasksMutation: vi.fn(),
 }));
@@ -407,6 +408,9 @@ describe("HandoverDetailWorkspace", () => {
     ).mockReturnValue(idleMutation() as never);
     vi.mocked(
       useHandoversModule.useAutoBundleHandoverMutation,
+    ).mockReturnValue(idleMutation() as never);
+    vi.mocked(
+      useHandoversModule.usePreflightAutoBundleMutation,
     ).mockReturnValue(idleMutation() as never);
     vi.mocked(
       useHandoversModule.useQuickAcceptHandoverMutation,
