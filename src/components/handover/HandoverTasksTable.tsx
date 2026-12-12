@@ -35,6 +35,15 @@ import { formatUtcDate, resolveMemberName } from "./handover-ui.utils";
 
 type ParticipantTask = HandoverParticipantView["tasks"][number];
 
+function resolveTaskTransferState(
+  task: ParticipantTask,
+  live?: PostAcceptanceWorkspaceTaskItemDto,
+): PostAcceptanceWorkspaceTaskItemDto["transferState"] {
+  if (live) return live.transferState;
+  if (task.disposition === "DEPARTING") return "PENDING";
+  return task.disposition === "TRANSFERRED" ? "COMMITTED" : "ALREADY_ASSIGNED";
+}
+
 const WORK_STATUS_SET = new Set<string>([
   "TODO",
   "IN_PROGRESS",
@@ -141,10 +150,15 @@ export default function HandoverTasksTable({
     return tasks.filter((item) => {
       if (statusFilter !== "ALL" && item.status !== statusFilter) return false;
 
-      if (secondaryFilter === "PENDING_TRANSFER" && item.disposition !== "DEPARTING") {
+      const state = resolveTaskTransferState(item, liveTaskMap.get(item.id));
+      if (secondaryFilter === "PENDING_TRANSFER" && state !== "PENDING") {
         return false;
       }
-      if (secondaryFilter === "TRANSFERRED" && item.disposition === "DEPARTING") {
+      if (
+        secondaryFilter === "TRANSFERRED" &&
+        state !== "COMMITTED" &&
+        state !== "ALREADY_ASSIGNED"
+      ) {
         return false;
       }
       if (secondaryFilter === "HAS_NOTE" && item.hasNote !== true) return false;
@@ -158,7 +172,7 @@ export default function HandoverTasksTable({
         item.title.toLowerCase().includes(normalized)
       );
     });
-  }, [tasks, statusFilter, secondaryFilter, query]);
+  }, [tasks, statusFilter, secondaryFilter, query, liveTaskMap]);
 
   const isFiltered =
     query.trim().length > 0 ||
@@ -386,11 +400,8 @@ export default function HandoverTasksTable({
                 const isClosed =
                   task.status === "DONE" || task.status === "CANCELLED";
                 const liveTask = liveTaskMap.get(task.id);
-                const liveConflict =
-                  liveTask &&
-                  (liveTask.transferState === "CONFLICT" ||
-                    liveTask.transferState === "DRIFTED" ||
-                    Boolean(liveTask.safeConflictCode));
+                const state = resolveTaskTransferState(task, liveTask);
+                const liveConflict = state === "CONFLICT" || state === "DRIFTED";
                 const ownedBySuccessorLive = liveTask
                   ? liveTask.ownedBySuccessor
                   : task.disposition !== "DEPARTING";
@@ -451,7 +462,7 @@ export default function HandoverTasksTable({
                               aria-hidden="true"
                             />
                             <span>
-                              {tPost(`transferState.${liveTask.transferState}`)}
+                              {tPost(`transferState.${state}`)}
                             </span>
                           </span>
                         ) : (
@@ -459,9 +470,9 @@ export default function HandoverTasksTable({
                             <div className="min-w-0 truncate">
                               <PersonLabel person={assigneePerson} size="sm" />
                             </div>
-                            {isSuccessor && !ownedBySuccessorLive && (
+                            {isSuccessor && (liveTask || state === "PENDING") && (
                               <span className="block truncate ps-8 text-[10px] font-medium text-brand-600 dark:text-brand-400">
-                                {t("disposition.PENDING_TRANSFER")}
+                                {tPost(`transferState.${state}`)}
                               </span>
                             )}
                           </>

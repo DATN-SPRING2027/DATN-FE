@@ -1,3 +1,4 @@
+import HandoverTasksTable from "../HandoverTasksTable";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
@@ -2928,5 +2929,69 @@ describe("Wave 2 G01 / G02 / G04 / G07 Handover Frontend", () => {
         screen.getByRole("button", { name: /retry publication/i }),
       ).toBeDisabled();
     });
+  });
+});
+
+describe("Successor task transfer filters", () => {
+  it("uses live transfer state independently of ownership and falls back for missing rows", () => {
+    const states = [
+      "PENDING",
+      "COMMITTED",
+      "ALREADY_ASSIGNED",
+      "DRIFTED",
+      "CONFLICT",
+      "UNKNOWN",
+      "SKIPPED",
+    ] as const;
+    const tasks = [...states, "legacy"].map((title, i) => ({
+      id: String(i),
+      key: "TASK-" + i,
+      title,
+      status: "TODO",
+      dueDate: null,
+      disposition: i === 0 ? ("TRANSFERRED" as const) : ("DEPARTING" as const),
+      canAddNote: false,
+    }));
+    const live = states.map((transferState, i) => ({
+      ...makeWorkspace().taskItems[0]!,
+      taskId: String(i),
+      transferState,
+      ownedBySuccessor: true,
+    }));
+    const table = (items: typeof live) => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <HandoverTasksTable
+          projectId={PROJECT_ID}
+          handover={makeHandover()}
+          isSuccessor
+          tasks={tasks}
+          postAcceptanceTasks={items}
+          membersById={new Map()}
+          localeCode="en"
+          showTaskAiActions={false}
+          onOpenNote={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(table(live));
+    expect(screen.getByText("PENDING").closest("tr")).toHaveTextContent(
+      "Pending transfer",
+    );
+    expect(screen.getByText("DRIFTED").closest("tr")).toHaveTextContent(
+      "Reassigned after transfer",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pending transfer" }));
+    expect(screen.getByText("PENDING")).toBeInTheDocument();
+    expect(screen.getByText("legacy")).toBeInTheDocument();
+    expect(screen.queryByText("COMMITTED")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Transferred to you" }));
+    for (const state of states) {
+      expect(Boolean(screen.queryByText(state))).toBe(
+        ["COMMITTED", "ALREADY_ASSIGNED"].includes(state),
+      );
+    }
+    rerender(table([]));
+    expect(screen.getByText("PENDING")).toBeInTheDocument();
+    expect(screen.queryByText("COMMITTED")).toBeNull();
   });
 });
