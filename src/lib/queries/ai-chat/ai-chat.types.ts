@@ -112,15 +112,63 @@ export type AiChatRetrievalStep = Readonly<{
   resultSummary?: string;
 }>;
 
+export type AiChatProgressPhase =
+  | "searching_knowledge"
+  | "selecting_evidence"
+  | "generating_answer"
+  | "verifying_answer"
+  | "finalizing";
+
+export type AiChatProgressEventData = Readonly<{
+  phase: AiChatProgressPhase;
+  label: string;
+  elapsedMs: number;
+}>;
+
+export type AiChatDeltaVerificationTier =
+  | "deterministic_sentence_block"
+  | "post_verification_buffered"
+  | "unverified_open_chat";
+
+export type AiChatAnswerStatus = "answered" | "no_answer";
+
+export type AiChatAnswerDisposition =
+  | "answered"
+  | "partial_answered"
+  | "cited_abstention"
+  | "pure_abstention";
+
+export type AiChatStreamTimings = Readonly<{
+  retrievalMs: number;
+  firstProgressMs: number | null;
+  firstRawProviderTokenMs: number | null;
+  firstVerifiedAnswerMs: number | null;
+  e2eMs: number;
+  cancellationMs: number | null;
+}>;
+
+export type AiChatClientStreamTelemetry = Readonly<{
+  startedAtMs: number;
+  firstProgressMs: number | null;
+  firstVerifiedAnswerMs: number | null;
+  completedMs: number | null;
+  cancelledMs: number | null;
+}>;
+
 export type AiChatMessage = Readonly<{
   id: string;
   role: "user" | "assistant";
   content: string;
   status: "ok" | "failed" | "cancelled";
+  answerStatus?: AiChatAnswerStatus;
+  answerDisposition?: AiChatAnswerDisposition;
+  noAnswerReason?: string;
+  abstentionExplanation?: string;
   errorCode?: string;
   citations: readonly AiChatCitation[];
   sessionCitations: readonly AiChatSessionCitation[];
   retrievalSteps: readonly AiChatRetrievalStep[];
+  revokedBySecurityGuard?: boolean;
   createdAt: string;
   replyToMessageId?: string;
   regeneratedFromMessageId?: string;
@@ -141,15 +189,25 @@ export type AiChatStartedEventData = Readonly<{
 
 export type AiChatDeltaEventData = Readonly<{
   text: string;
+  verified?: boolean;
+  verificationTier?: AiChatDeltaVerificationTier;
 }>;
 
 export type AiChatCompletedEventData = Readonly<{
   messageId: string;
   content: string;
-  answerStatus: "answered" | "no_answer";
+  answerStatus: AiChatAnswerStatus;
+  answerDisposition?: AiChatAnswerDisposition;
+  abstentionExplanation?: string;
+  partial?: boolean;
+  noAnswerReason?: string;
+  degraded?: boolean;
+  degradedReason?: string;
+  revokedBySecurityGuard?: boolean;
   citations: readonly AiChatCitation[];
   sessionCitations: readonly AiChatSessionCitation[];
   retrievalSteps: readonly AiChatRetrievalStep[];
+  timings?: AiChatStreamTimings;
   replyToMessageId?: string;
   regeneratedFromMessageId?: string;
 }>;
@@ -161,6 +219,8 @@ export type AiChatFailedEventData = Readonly<{
   messageId?: string;
   replyToMessageId?: string;
   regeneratedFromMessageId?: string;
+  revokedBySecurityGuard?: boolean;
+  timings?: AiChatStreamTimings;
 }>;
 
 export type AiChatThoughtEventData = Readonly<{
@@ -170,6 +230,7 @@ export type AiChatThoughtEventData = Readonly<{
 
 export type AiChatStreamEvent =
   | Readonly<{ event: "started"; data: AiChatStartedEventData }>
+  | Readonly<{ event: "progress"; data: AiChatProgressEventData }>
   | Readonly<{ event: "step"; data: AiChatRetrievalStep }>
   | Readonly<{ event: "thought"; data: AiChatThoughtEventData }>
   | Readonly<{ event: "delta"; data: AiChatDeltaEventData }>
@@ -218,6 +279,7 @@ export type AiPublicAnswer = Readonly<{
   id: string;
   content: string;
   citations: readonly AiChatCitation[];
+  revokedBySecurityGuard?: boolean;
 }>;
 
 export type AiSharedQuestion = Readonly<{
