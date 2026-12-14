@@ -1707,4 +1707,154 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
       screen.queryByTestId("ai-chat-back-context-link"),
     ).not.toBeInTheDocument();
   });
+
+  it("W35-08: displays non-sensitive progress phase while streaming and clears stale text fail-closed on mid-stream revocation", async () => {
+    createThreadMutateAsync.mockResolvedValueOnce({
+      id: "thread-w35",
+      title: "Security stream check",
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    });
+
+    let emitEvent!: (event: AiChatStreamEvent) => void;
+    let resolveStream!: () => void;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({ onEvent }: { onEvent: (event: AiChatStreamEvent) => void }) => {
+        emitEvent = onEvent;
+        return new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+      },
+    );
+
+    renderWorkspace();
+
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, {
+      target: { value: "Check revoked document handling" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Emit safe non-sensitive progress event first
+    act(() => {
+      emitEvent({
+        event: "started",
+        data: { runId: "r-w35", threadId: "thread-w35", userMessageId: "u-w35" },
+      });
+      emitEvent({
+        event: "progress",
+        data: {
+          phase: "verifying_answer",
+          label: "Verifying citations and grounding",
+          elapsedMs: 40,
+        },
+      });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      messages.AiChat.progressVerifyingAnswer,
+    );
+
+    // Even if a partial delta arrived before revocation, fail-closed completed MUST clear it completely
+    act(() => {
+      emitEvent({
+        event: "delta",
+        data: { text: "STALE_PRE_REVOCATION_TEXT_MUST_DISAPPEAR" },
+      });
+      emitEvent({
+        event: "completed",
+        data: {
+          messageId: "a-w35-rev",
+          content: "Withheld",
+          answerStatus: "no_answer",
+          answerDisposition: "pure_abstention",
+          noAnswerReason: "membership_revoked_in_flight",
+          revokedBySecurityGuard: true,
+          citations: [],
+          sessionCitations: [],
+          retrievalSteps: [],
+        },
+      });
+      resolveStream();
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const withheldCard = screen.getByTestId("ai-chat-security-withheld-card");
+    expect(withheldCard).toBeVisible();
+    expect(withheldCard).toHaveTextContent(
+      messages.AiChat.securityWithheldMembershipBody,
+    );
+    expect(
+      screen.queryByText(/STALE_PRE_REVOCATION_TEXT_MUST_DISAPPEAR/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.AiChat.shareAction }),
+    ).not.toBeInTheDocument();
+    // Permission banner must also alert the user when membership was revoked in flight
+    expect(screen.getAllByText(messages.AiChat.permissionDeniedBody).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("W35-08: aborts active SSE stream cleanly via AbortController when Stop generating is clicked", async () => {
+    createThreadMutateAsync.mockResolvedValueOnce({
+      id: "thread-abort",
+      title: "Abort check",
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    });
+
+    let capturedSignal: AbortSignal | undefined;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({
+        signal,
+        onEvent,
+      }: {
+        signal?: AbortSignal;
+        onEvent: (event: AiChatStreamEvent) => void;
+      }) => {
+        capturedSignal = signal;
+        onEvent({
+          event: "progress",
+          data: {
+            phase: "searching_knowledge",
+            label: "Searching project knowledge",
+            elapsedMs: 15,
+          },
+        });
+        return new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        });
+      },
+    );
+
+    renderWorkspace();
+
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, { target: { value: "Long streaming prompt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(capturedSignal?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Stop generating" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(screen.getAllByText(messages.AiChat.statusCancelled).length).toBeGreaterThanOrEqual(1);
+  });
 });

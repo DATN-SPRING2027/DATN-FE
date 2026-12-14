@@ -40,6 +40,7 @@ import {
   streamAiChatRegenerate,
 } from "@/lib/queries/ai-chat/ai-chat-stream";
 import type {
+  AiChatClientStreamTelemetry,
   AiChatMessage,
   AiChatMessagePage,
   AiChatRetrievalStep,
@@ -462,6 +463,19 @@ function AiChatWorkspaceContent() {
   const [answerStatusByMessageId, setAnswerStatusByMessageId] = useState<
     Record<string, "answered" | "no_answer">
   >({});
+  const [answerMetaByMessageId, setAnswerMetaByMessageId] = useState<
+    Record<
+      string,
+      Pick<
+        DisplayAiChatMessage,
+        | "answerDisposition"
+        | "noAnswerReason"
+        | "abstentionExplanation"
+        | "revokedBySecurityGuard"
+        | "streamTelemetry"
+      >
+    >
+  >({});
   const [retrievalStepsByMessageId, setRetrievalStepsByMessageId] = useState<
     Record<string, readonly AiChatRetrievalStep[]>
   >({});
@@ -728,7 +742,11 @@ function AiChatWorkspaceContent() {
         if (!seen.has(item.id)) {
           seen.add(item.id);
           const rememberedAnswerStatus = answerStatusByMessageId[item.id];
+          const rememberedMeta = answerMetaByMessageId[item.id];
           const rememberedSteps = retrievalStepsByMessageId[item.id];
+          const isRevoked =
+            Boolean(item.revokedBySecurityGuard) ||
+            Boolean(rememberedMeta?.revokedBySecurityGuard);
           ordered.push({
             ...item,
             ...(item.retrievalSteps.length === 0 &&
@@ -739,6 +757,40 @@ function AiChatWorkspaceContent() {
             ...(rememberedAnswerStatus
               ? { answerStatus: rememberedAnswerStatus }
               : {}),
+            ...(rememberedMeta
+              ? {
+                  ...(item.answerDisposition === undefined &&
+                  rememberedMeta.answerDisposition !== undefined
+                    ? { answerDisposition: rememberedMeta.answerDisposition }
+                    : {}),
+                  ...(item.noAnswerReason === undefined &&
+                  rememberedMeta.noAnswerReason !== undefined
+                    ? { noAnswerReason: rememberedMeta.noAnswerReason }
+                    : {}),
+                  ...(!isRevoked &&
+                  item.abstentionExplanation === undefined &&
+                  rememberedMeta.abstentionExplanation !== undefined
+                    ? {
+                        abstentionExplanation:
+                          rememberedMeta.abstentionExplanation,
+                      }
+                    : {}),
+                  ...(rememberedMeta.streamTelemetry
+                    ? { streamTelemetry: rememberedMeta.streamTelemetry }
+                    : {}),
+                }
+              : {}),
+            ...(isRevoked
+              ? {
+                  content: "",
+                  answerStatus: "no_answer" as const,
+                  answerDisposition: "pure_abstention" as const,
+                  abstentionExplanation: undefined,
+                  citations: [],
+                  sessionCitations: [],
+                  revokedBySecurityGuard: true,
+                }
+              : {}),
             ...activityTimingsByMessageId[item.id],
           });
         }
@@ -747,6 +799,7 @@ function AiChatWorkspaceContent() {
     return ordered;
   }, [
     activityTimingsByMessageId,
+    answerMetaByMessageId,
     answerStatusByMessageId,
     messagesQuery.data,
     retrievalStepsByMessageId,
@@ -761,13 +814,34 @@ function AiChatWorkspaceContent() {
     const enrichedServer = serverMessages.map((msg) => {
       const localMatch = localById.get(msg.id);
       if (!localMatch) return msg;
+      const isRevoked =
+        Boolean(msg.revokedBySecurityGuard) ||
+        Boolean(localMatch.revokedBySecurityGuard);
       return {
         ...msg,
         retrievalSteps:
           msg.retrievalSteps.length > 0
             ? msg.retrievalSteps
             : localMatch.retrievalSteps,
-        answerStatus: msg.answerStatus ?? localMatch.answerStatus,
+        answerStatus: isRevoked
+          ? ("no_answer" as const)
+          : (msg.answerStatus ?? localMatch.answerStatus),
+        answerDisposition: isRevoked
+          ? ("pure_abstention" as const)
+          : (msg.answerDisposition ?? localMatch.answerDisposition),
+        noAnswerReason: msg.noAnswerReason ?? localMatch.noAnswerReason,
+        abstentionExplanation: isRevoked
+          ? undefined
+          : (msg.abstentionExplanation ?? localMatch.abstentionExplanation),
+        streamTelemetry: msg.streamTelemetry ?? localMatch.streamTelemetry,
+        ...(isRevoked
+          ? {
+              content: "",
+              citations: [],
+              sessionCitations: [],
+              revokedBySecurityGuard: true,
+            }
+          : {}),
         errorCode: msg.errorCode ?? localMatch.errorCode,
         errorMessage: localMatch.errorMessage ?? msg.errorMessage,
         retryQuery: localMatch.retryQuery ?? msg.retryQuery,
@@ -811,6 +885,7 @@ function AiChatWorkspaceContent() {
       );
       setBranchNotice(null);
       setBranchingMessageId(null);
+      setAnswerMetaByMessageId({});
       setRetrievalStepsByMessageId({});
       setValidationError(null);
       setPermissionBanner(null);
@@ -1165,6 +1240,18 @@ function AiChatWorkspaceContent() {
         let collectedSteps: AiChatRetrievalStep[] = [];
         let pendingDeltaText = "";
         let localDeltaRafId: number | null = null;
+        let latestTelemetry: AiChatClientStreamTelemetry | undefined;
+
+        const discardPendingDelta = () => {
+          if (localDeltaRafId !== null && typeof window !== "undefined") {
+            window.cancelAnimationFrame(localDeltaRafId);
+            if (deltaRafIdRef.current === localDeltaRafId) {
+              deltaRafIdRef.current = null;
+            }
+            localDeltaRafId = null;
+          }
+          pendingDeltaText = "";
+        };
 
         const flushPendingDelta = () => {
           if (localDeltaRafId !== null && typeof window !== "undefined") {
@@ -1217,6 +1304,9 @@ function AiChatWorkspaceContent() {
             threadId: targetThreadId,
             query: trimmed,
             signal: controller.signal,
+            onTelemetry: (telemetry) => {
+              latestTelemetry = telemetry;
+            },
             onEvent: (event) => {
               if (event.event === "started") {
                 const realUserMessageId = event.data.userMessageId;
@@ -1235,6 +1325,19 @@ function AiChatWorkspaceContent() {
                     }),
                   );
                 }
+                return;
+              }
+
+              if (event.event === "progress") {
+                updateLocalTurn(
+                  targetThreadId,
+                  activeAssistantTurnId,
+                  (turn) => ({
+                    ...turn,
+                    liveProgressPhase: event.data.phase,
+                    liveProgressElapsedMs: event.data.elapsedMs,
+                  }),
+                );
                 return;
               }
 
@@ -1279,13 +1382,27 @@ function AiChatWorkspaceContent() {
               }
 
               if (event.event === "completed") {
-                flushPendingDelta();
+                const isSecurityRevoked =
+                  Boolean(event.data.revokedBySecurityGuard) ||
+                  event.data.noAnswerReason === "source_revoked_in_flight" ||
+                  event.data.noAnswerReason ===
+                    "membership_revoked_in_flight" ||
+                  event.data.noAnswerReason ===
+                    "source_authorization_unavailable";
+                if (isSecurityRevoked) {
+                  discardPendingDelta();
+                } else {
+                  flushPendingDelta();
+                }
                 const finalId = event.data.messageId || activeAssistantTurnId;
                 const finishedAt = Date.now();
                 const resolvedSteps =
                   event.data.retrievalSteps.length > 0
                     ? event.data.retrievalSteps
-                    : settleRunningSteps(collectedSteps, "completed");
+                    : settleRunningSteps(
+                        collectedSteps,
+                        isSecurityRevoked ? "failed" : "completed",
+                      );
                 setActivityTimingsByMessageId((prev) => ({
                   ...prev,
                   [finalId]: {
@@ -1295,7 +1412,31 @@ function AiChatWorkspaceContent() {
                 }));
                 setAnswerStatusByMessageId((prev) => ({
                   ...prev,
-                  [finalId]: event.data.answerStatus,
+                  [finalId]: isSecurityRevoked
+                    ? "no_answer"
+                    : event.data.answerStatus,
+                }));
+                setAnswerMetaByMessageId((prev) => ({
+                  ...prev,
+                  [finalId]: {
+                    answerDisposition: isSecurityRevoked
+                      ? "pure_abstention"
+                      : event.data.answerDisposition,
+                    noAnswerReason:
+                      event.data.noAnswerReason ??
+                      (isSecurityRevoked
+                        ? "source_revoked_in_flight"
+                        : undefined),
+                    abstentionExplanation: isSecurityRevoked
+                      ? undefined
+                      : event.data.abstentionExplanation,
+                    ...(isSecurityRevoked
+                      ? { revokedBySecurityGuard: true }
+                      : {}),
+                    ...(latestTelemetry
+                      ? { streamTelemetry: latestTelemetry }
+                      : {}),
+                  },
                 }));
                 if (resolvedSteps.length > 0) {
                   setRetrievalStepsByMessageId((prev) => ({
@@ -1303,53 +1444,117 @@ function AiChatWorkspaceContent() {
                     [finalId]: resolvedSteps,
                   }));
                 }
+                if (
+                  event.data.noAnswerReason === "membership_revoked_in_flight"
+                ) {
+                  setPermissionBanner(t("permissionDeniedBody"));
+                }
                 updateLocalTurn(
                   targetThreadId,
                   activeAssistantTurnId,
                   (turn) => ({
                     ...turn,
                     id: finalId,
-                    content: event.data.content || turn.content,
+                    content: isSecurityRevoked
+                      ? ""
+                      : event.data.content || turn.content,
                     status: "ok",
                     isStreaming: false,
+                    liveProgressPhase: undefined,
                     activityFinishedAt: finishedAt,
-                    answerStatus: event.data.answerStatus,
+                    answerStatus: isSecurityRevoked
+                      ? "no_answer"
+                      : event.data.answerStatus,
+                    answerDisposition: isSecurityRevoked
+                      ? "pure_abstention"
+                      : event.data.answerDisposition,
+                    noAnswerReason:
+                      event.data.noAnswerReason ??
+                      (isSecurityRevoked
+                        ? "source_revoked_in_flight"
+                        : undefined),
+                    abstentionExplanation: isSecurityRevoked
+                      ? undefined
+                      : event.data.abstentionExplanation,
+                    ...(isSecurityRevoked
+                      ? { revokedBySecurityGuard: true }
+                      : {}),
+                    ...(latestTelemetry
+                      ? { streamTelemetry: latestTelemetry }
+                      : {}),
                     ...(event.data.replyToMessageId
                       ? { replyToMessageId: event.data.replyToMessageId }
                       : {}),
-                    citations: event.data.citations,
-                    sessionCitations: event.data.sessionCitations,
+                    citations: isSecurityRevoked ? [] : event.data.citations,
+                    sessionCitations: isSecurityRevoked
+                      ? []
+                      : event.data.sessionCitations,
                     retrievalSteps:
                       resolvedSteps.length > 0
                         ? resolvedSteps
-                        : settleRunningSteps(turn.retrievalSteps, "completed"),
+                        : settleRunningSteps(
+                            turn.retrievalSteps,
+                            isSecurityRevoked ? "failed" : "completed",
+                          ),
                   }),
                 );
-                window.dispatchEvent(
-                  new CustomEvent("continuum:ai-chat-completed", {
-                    detail: {
-                      projectId: requestProjectId,
-                      threadId: targetThreadId,
-                      messageId: finalId,
-                    },
-                  }),
-                );
+                if (!isSecurityRevoked) {
+                  window.dispatchEvent(
+                    new CustomEvent("continuum:ai-chat-completed", {
+                      detail: {
+                        projectId: requestProjectId,
+                        threadId: targetThreadId,
+                        messageId: finalId,
+                      },
+                    }),
+                  );
+                }
                 activeAssistantTurnId = finalId;
                 return;
               }
 
               if (event.event === "failed") {
-                flushPendingDelta();
+                const isSecurityRevokedFailure =
+                  Boolean(event.data.revokedBySecurityGuard) ||
+                  event.data.code === "SOURCE_REVOKED_IN_FLIGHT" ||
+                  event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT";
+                if (isSecurityRevokedFailure) {
+                  discardPendingDelta();
+                } else {
+                  flushPendingDelta();
+                }
                 const failedId = event.data.messageId || activeAssistantTurnId;
+                if (event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT") {
+                  setPermissionBanner(t("permissionDeniedBody"));
+                }
                 updateLocalTurn(
                   targetThreadId,
                   activeAssistantTurnId,
                   (turn) => ({
                     ...turn,
                     id: failedId,
+                    ...(isSecurityRevokedFailure
+                      ? {
+                          content: "",
+                          citations: [],
+                          sessionCitations: [],
+                          answerStatus: "no_answer" as const,
+                          answerDisposition: "pure_abstention" as const,
+                          noAnswerReason:
+                            event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT"
+                              ? "membership_revoked_in_flight"
+                              : "source_revoked_in_flight",
+                          abstentionExplanation: undefined,
+                          revokedBySecurityGuard: true,
+                        }
+                      : {}),
                     status: "failed",
                     isStreaming: false,
+                    liveProgressPhase: undefined,
                     activityFinishedAt: Date.now(),
+                    ...(latestTelemetry
+                      ? { streamTelemetry: latestTelemetry }
+                      : {}),
                     retrievalSteps: settleRunningSteps(
                       turn.retrievalSteps,
                       "failed",
@@ -1411,7 +1616,9 @@ function AiChatWorkspaceContent() {
               ...turn,
               status: "cancelled",
               isStreaming: false,
+              liveProgressPhase: undefined,
               activityFinishedAt: Date.now(),
+              ...(latestTelemetry ? { streamTelemetry: latestTelemetry } : {}),
             }));
           } else if (isProjectOrAuthAccessError(error)) {
             if (error.status === 401) {
@@ -1543,6 +1750,18 @@ function AiChatWorkspaceContent() {
       let collectedSteps: AiChatRetrievalStep[] = [];
       let pendingDeltaText = "";
       let localDeltaRafId: number | null = null;
+      let latestTelemetry: AiChatClientStreamTelemetry | undefined;
+
+      const discardPendingDelta = () => {
+        if (localDeltaRafId !== null && typeof window !== "undefined") {
+          window.cancelAnimationFrame(localDeltaRafId);
+          if (deltaRafIdRef.current === localDeltaRafId) {
+            deltaRafIdRef.current = null;
+          }
+          localDeltaRafId = null;
+        }
+        pendingDeltaText = "";
+      };
 
       const flushPendingDelta = () => {
         if (localDeltaRafId !== null && typeof window !== "undefined") {
@@ -1595,6 +1814,9 @@ function AiChatWorkspaceContent() {
           threadId: targetThreadId,
           messageId: targetMessage.id,
           signal: controller.signal,
+          onTelemetry: (telemetry) => {
+            latestTelemetry = telemetry;
+          },
           onEvent: (event) => {
             if (event.event === "started") {
               if (event.data.userMessageId) {
@@ -1603,6 +1825,15 @@ function AiChatWorkspaceContent() {
                   replyToMessageId: event.data.userMessageId,
                 }));
               }
+              return;
+            }
+
+            if (event.event === "progress") {
+              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
+                ...turn,
+                liveProgressPhase: event.data.phase,
+                liveProgressElapsedMs: event.data.elapsedMs,
+              }));
               return;
             }
 
@@ -1636,13 +1867,26 @@ function AiChatWorkspaceContent() {
             }
 
             if (event.event === "completed") {
-              flushPendingDelta();
+              const isSecurityRevoked =
+                Boolean(event.data.revokedBySecurityGuard) ||
+                event.data.noAnswerReason === "source_revoked_in_flight" ||
+                event.data.noAnswerReason === "membership_revoked_in_flight" ||
+                event.data.noAnswerReason ===
+                  "source_authorization_unavailable";
+              if (isSecurityRevoked) {
+                discardPendingDelta();
+              } else {
+                flushPendingDelta();
+              }
               const finalId = event.data.messageId || activeRegenTurnId;
               const finishedAt = Date.now();
               const resolvedSteps =
                 event.data.retrievalSteps.length > 0
                   ? event.data.retrievalSteps
-                  : settleRunningSteps(collectedSteps, "completed");
+                  : settleRunningSteps(
+                      collectedSteps,
+                      isSecurityRevoked ? "failed" : "completed",
+                    );
               setActivityTimingsByMessageId((prev) => ({
                 ...prev,
                 [finalId]: {
@@ -1652,7 +1896,31 @@ function AiChatWorkspaceContent() {
               }));
               setAnswerStatusByMessageId((prev) => ({
                 ...prev,
-                [finalId]: event.data.answerStatus,
+                [finalId]: isSecurityRevoked
+                  ? "no_answer"
+                  : event.data.answerStatus,
+              }));
+              setAnswerMetaByMessageId((prev) => ({
+                ...prev,
+                [finalId]: {
+                  answerDisposition: isSecurityRevoked
+                    ? "pure_abstention"
+                    : event.data.answerDisposition,
+                  noAnswerReason:
+                    event.data.noAnswerReason ??
+                    (isSecurityRevoked
+                      ? "source_revoked_in_flight"
+                      : undefined),
+                  abstentionExplanation: isSecurityRevoked
+                    ? undefined
+                    : event.data.abstentionExplanation,
+                  ...(isSecurityRevoked
+                    ? { revokedBySecurityGuard: true }
+                    : {}),
+                  ...(latestTelemetry
+                    ? { streamTelemetry: latestTelemetry }
+                    : {}),
+                },
               }));
               if (resolvedSteps.length > 0) {
                 setRetrievalStepsByMessageId((prev) => ({
@@ -1660,20 +1928,48 @@ function AiChatWorkspaceContent() {
                   [finalId]: resolvedSteps,
                 }));
               }
+              if (
+                event.data.noAnswerReason === "membership_revoked_in_flight"
+              ) {
+                setPermissionBanner(t("permissionDeniedBody"));
+              }
               updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
                 ...turn,
                 id: finalId,
-                content: event.data.content || turn.content,
+                content: isSecurityRevoked
+                  ? ""
+                  : event.data.content || turn.content,
                 status: "ok",
                 isStreaming: false,
+                liveProgressPhase: undefined,
                 activityFinishedAt: finishedAt,
-                answerStatus: event.data.answerStatus,
-                citations: event.data.citations,
-                sessionCitations: event.data.sessionCitations,
+                answerStatus: isSecurityRevoked
+                  ? "no_answer"
+                  : event.data.answerStatus,
+                answerDisposition: isSecurityRevoked
+                  ? "pure_abstention"
+                  : event.data.answerDisposition,
+                noAnswerReason:
+                  event.data.noAnswerReason ??
+                  (isSecurityRevoked ? "source_revoked_in_flight" : undefined),
+                abstentionExplanation: isSecurityRevoked
+                  ? undefined
+                  : event.data.abstentionExplanation,
+                ...(isSecurityRevoked ? { revokedBySecurityGuard: true } : {}),
+                ...(latestTelemetry
+                  ? { streamTelemetry: latestTelemetry }
+                  : {}),
+                citations: isSecurityRevoked ? [] : event.data.citations,
+                sessionCitations: isSecurityRevoked
+                  ? []
+                  : event.data.sessionCitations,
                 retrievalSteps:
                   resolvedSteps.length > 0
                     ? resolvedSteps
-                    : settleRunningSteps(turn.retrievalSteps, "completed"),
+                    : settleRunningSteps(
+                        turn.retrievalSteps,
+                        isSecurityRevoked ? "failed" : "completed",
+                      ),
                 ...(event.data.replyToMessageId
                   ? { replyToMessageId: event.data.replyToMessageId }
                   : {}),
@@ -1689,18 +1985,49 @@ function AiChatWorkspaceContent() {
             }
 
             if (event.event === "failed") {
-              flushPendingDelta();
+              const isSecurityRevokedFailure =
+                Boolean(event.data.revokedBySecurityGuard) ||
+                event.data.code === "SOURCE_REVOKED_IN_FLIGHT" ||
+                event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT";
+              if (isSecurityRevokedFailure) {
+                discardPendingDelta();
+              } else {
+                flushPendingDelta();
+              }
               const failedId = event.data.messageId || activeRegenTurnId;
+              if (event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT") {
+                setPermissionBanner(t("permissionDeniedBody"));
+              }
               updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
                 ...turn,
                 id: failedId,
+                ...(isSecurityRevokedFailure
+                  ? {
+                      content: "",
+                      citations: [],
+                      sessionCitations: [],
+                      answerStatus: "no_answer" as const,
+                      answerDisposition: "pure_abstention" as const,
+                      noAnswerReason:
+                        event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT"
+                          ? "membership_revoked_in_flight"
+                          : "source_revoked_in_flight",
+                      abstentionExplanation: undefined,
+                      revokedBySecurityGuard: true,
+                    }
+                  : {}),
                 status: "failed",
                 isStreaming: false,
+                liveProgressPhase: undefined,
                 activityFinishedAt: Date.now(),
+                ...(latestTelemetry
+                  ? { streamTelemetry: latestTelemetry }
+                  : {}),
                 retrievalSteps: settleRunningSteps(
                   turn.retrievalSteps,
                   "failed",
                 ),
+                errorCode: event.data.code,
                 errorMessage: event.data.message || t("streamFailedDefault"),
                 ...(event.data.replyToMessageId
                   ? { replyToMessageId: event.data.replyToMessageId }
@@ -1772,7 +2099,9 @@ function AiChatWorkspaceContent() {
             ...turn,
             status: "cancelled",
             isStreaming: false,
+            liveProgressPhase: undefined,
             activityFinishedAt: Date.now(),
+            ...(latestTelemetry ? { streamTelemetry: latestTelemetry } : {}),
           }));
         } else if (isProjectOrAuthAccessError(error)) {
           if (error.status === 401) {

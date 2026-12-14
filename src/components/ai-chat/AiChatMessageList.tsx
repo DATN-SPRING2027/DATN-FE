@@ -18,12 +18,15 @@ import {
   BranchIcon,
   ChevronDownIcon,
   DocsIcon,
+  LockIcon,
   ShootingStarIcon,
   TimeIcon,
 } from "@/icons";
 import type {
   AiChatCitation,
+  AiChatClientStreamTelemetry,
   AiChatMessage,
+  AiChatProgressPhase,
   AiChatSessionCitation,
   AiChatThread,
 } from "@/lib/queries/ai-chat/ai-chat.types";
@@ -61,7 +64,9 @@ export type DisplayAiChatMessage = AiChatMessage & {
   activityStartedAt?: number;
   activityFinishedAt?: number;
   isStreaming?: boolean;
-  answerStatus?: "answered" | "no_answer";
+  liveProgressPhase?: AiChatProgressPhase;
+  liveProgressElapsedMs?: number;
+  streamTelemetry?: AiChatClientStreamTelemetry;
   errorMessage?: string;
   retryQuery?: string;
 };
@@ -467,6 +472,10 @@ function resolveLocalizedErrorMessage(
       return translate("errorConfiguration");
     case "STREAM_INTERRUPTED":
       return translate("errorStreamInterrupted");
+    case "SOURCE_REVOKED_IN_FLIGHT":
+      return translate("errorSourceRevokedInFlight");
+    case "MEMBERSHIP_REVOKED_IN_FLIGHT":
+      return translate("errorMembershipRevokedInFlight");
     case "STREAM_ERROR":
       return translate("streamFailedDefault");
     default:
@@ -1095,17 +1104,37 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     questionMessage,
   ]);
 
+  const isSecurityWithheld =
+    !message.isStreaming &&
+    (Boolean(message.revokedBySecurityGuard) ||
+      message.noAnswerReason === "source_revoked_in_flight" ||
+      message.noAnswerReason === "membership_revoked_in_flight" ||
+      message.noAnswerReason === "source_authorization_unavailable" ||
+      message.errorCode === "SOURCE_REVOKED_IN_FLIGHT" ||
+      message.errorCode === "MEMBERSHIP_REVOKED_IN_FLIGHT");
   const isEmptyEvidenceScope =
+    !isSecurityWithheld &&
     message.content.trim() ===
-    "[Answer hidden because its evidence is unavailable in the current source scope.]";
+      "[Answer hidden because its evidence is unavailable in the current source scope.]";
   const isNoAnswer =
+    !isSecurityWithheld &&
     message.status === "ok" &&
     !message.isStreaming &&
     (message.answerStatus === "no_answer" ||
+      message.answerDisposition === "cited_abstention" ||
+      message.answerDisposition === "pure_abstention" ||
       (message.answerStatus === undefined &&
         message.citations.length === 0 &&
         message.sessionCitations.length === 0 &&
         message.content.trim() === SAG_NO_ANSWER_TEXT));
+  const isCitedAbstention =
+    isNoAnswer && message.answerDisposition === "cited_abstention";
+  const isPartialAnswer =
+    !isSecurityWithheld &&
+    !isNoAnswer &&
+    message.status === "ok" &&
+    !message.isStreaming &&
+    message.answerDisposition === "partial_answered";
   const effectiveRetryQuery = (() => {
     if (message.retryQuery?.trim()) return message.retryQuery.trim();
     if (message.status !== "failed" && message.status !== "cancelled") {
@@ -1163,7 +1192,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           <span>{t("assistantRoleLabel")}</span>
         </span>
 
-        {message.sessionCitations.length > 0 && (
+        {!isSecurityWithheld && message.sessionCitations.length > 0 && (
           <span className="inline-flex items-center rounded-full border border-warning-500/30 bg-warning-500/10 px-2.5 py-0.5 text-xs font-medium text-warning-700 tabular-nums dark:text-warning-300">
             {t("ecceMemoryBadge", {
               count: message.sessionCitations.length,
@@ -1171,13 +1200,32 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           </span>
         )}
 
-        {message.status === "cancelled" && (
+        {isSecurityWithheld && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-warning-500/30 bg-warning-500/10 px-2.5 py-0.5 text-xs font-medium text-warning-700 dark:text-warning-300">
+            <LockIcon aria-hidden="true" className="size-3" />
+            <span>{t("statusSecurityWithheld")}</span>
+          </span>
+        )}
+
+        {isPartialAnswer && (
+          <span className="inline-flex items-center rounded-full border border-warning-500/30 bg-warning-500/10 px-2.5 py-0.5 text-xs font-medium text-warning-700 dark:text-warning-300">
+            {t("partialAnswerBadge")}
+          </span>
+        )}
+
+        {isCitedAbstention && (
+          <span className="inline-flex items-center rounded-full border border-gray-200/80 bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 dark:border-white/10 dark:bg-white/10 dark:text-gray-300">
+            {t("abstentionContextBadge")}
+          </span>
+        )}
+
+        {!isSecurityWithheld && message.status === "cancelled" && (
           <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300">
             {t("statusCancelled")}
           </span>
         )}
 
-        {message.status === "failed" && (
+        {!isSecurityWithheld && message.status === "failed" && (
           <span className="rounded-full bg-error-50 px-2.5 py-0.5 text-xs font-medium text-error-700 dark:bg-error-500/15 dark:text-error-300">
             {t("statusFailed")}
           </span>
@@ -1186,16 +1234,46 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
 
       <AiChatActivityProgress
         isStreaming={Boolean(message.isStreaming)}
-        hasContent={Boolean(message.content)}
+        hasContent={Boolean(message.content) && !isSecurityWithheld}
         status={message.status}
         steps={message.retrievalSteps}
+        progressPhase={
+          message.isStreaming ? (message.liveProgressPhase ?? null) : null
+        }
+        revokedBySecurityGuard={isSecurityWithheld}
         startedAt={message.activityStartedAt}
         finishedAt={message.activityFinishedAt}
         defaultExpanded={mode === "work"}
       />
 
-      {/* Borderless Answer Prose or Clean Empty-Evidence Scope Callout */}
-      {isEmptyEvidenceScope ? (
+      {/* Fail-Closed Security Guard Card, Empty-Evidence Callout, Honest Abstention, or Verified Answer Prose */}
+      {isSecurityWithheld ? (
+        <div
+          role="alert"
+          data-testid="ai-chat-security-withheld-card"
+          className="rounded-2xl border border-warning-200 bg-warning-50/80 p-4 dark:border-warning-500/30 dark:bg-warning-500/10"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-warning-500/15 text-warning-700 dark:text-warning-300">
+              <LockIcon aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h4 className="text-xs font-semibold text-gray-900 dark:text-white">
+                {t("securityWithheldTitle")}
+              </h4>
+              <p className="mt-1 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                {message.noAnswerReason === "membership_revoked_in_flight" ||
+                message.errorCode === "MEMBERSHIP_REVOKED_IN_FLIGHT"
+                  ? t("securityWithheldMembershipBody")
+                  : message.noAnswerReason ===
+                      "source_authorization_unavailable"
+                    ? t("securityWithheldUnavailableBody")
+                    : t("securityWithheldSourceBody")}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : isEmptyEvidenceScope ? (
         <div className="rounded-2xl border border-gray-200/80 bg-gray-50/80 p-4 dark:border-white/10 dark:bg-gpt-sidebar">
           <div className="flex items-start gap-3">
             <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-600 dark:text-brand-300">
@@ -1223,9 +1301,22 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           </div>
         </div>
       ) : isNoAnswer ? (
-        <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-          {t("noAnswerNotice")}
-        </p>
+        <div className="space-y-2">
+          <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+            {t("noAnswerNotice")}
+          </p>
+          {isCitedAbstention && message.abstentionExplanation && (
+            <div
+              data-testid="ai-chat-abstention-explanation"
+              className="rounded-xl border border-gray-200/80 border-s-2 border-s-brand-500/50 bg-gray-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-gray-600 dark:border-white/10 dark:border-s-brand-400/50 dark:bg-gpt-sidebar dark:text-gray-300"
+            >
+              <span className="font-semibold text-gray-700 dark:text-gray-200">
+                {t("abstentionExplanationHeading")}:{" "}
+              </span>
+              <span>{message.abstentionExplanation}</span>
+            </div>
+          )}
+        </div>
       ) : (
         message.content && (
           <FormattedAnswerProse
@@ -1240,7 +1331,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       )}
 
       {/* Failed Error Banner with Retry */}
-      {message.status === "failed" && (
+      {!isSecurityWithheld && message.status === "failed" && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700 dark:border-error-800/60 dark:bg-error-500/10 dark:text-error-300"
@@ -1269,7 +1360,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       )}
 
       {/* Compact Source Strip + Expandable Verified Document Citations */}
-      {message.citations.length > 0 && !isEmptyEvidenceScope && !isNoAnswer && (
+      {message.citations.length > 0 &&
+        !isSecurityWithheld &&
+        !isEmptyEvidenceScope &&
+        (!isNoAnswer || isCitedAbstention) && (
         <div
           data-testid="ai-chat-source-strip"
           className="border-t border-gray-100 pt-3 dark:border-white/10"
@@ -1445,7 +1539,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       )}
 
       {/* ECCE Session Memory Citations */}
-      {message.sessionCitations.length > 0 && (
+      {!isSecurityWithheld && message.sessionCitations.length > 0 && (
         <div className="pt-1">
           <div className="mb-2 text-xs font-semibold tracking-wider text-gray-400 uppercase tabular-nums dark:text-gray-500">
             {t("sessionMemoryHeading", {
@@ -1512,6 +1606,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
 
       {/* Answer Action Bar (Copy, Like/Dislike, Read Aloud, Share, Try Again, More Actions & Version Switcher) */}
       {!message.isStreaming &&
+        !isSecurityWithheld &&
         !isEmptyEvidenceScope &&
         (message.status !== "failed" ||
           Boolean(message.content) ||
