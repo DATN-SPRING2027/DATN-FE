@@ -2359,6 +2359,76 @@ function AiChatWorkspaceContent() {
     [handleSelectThread],
   );
 
+  const resolvedInspectedEvidence = useMemo<InspectedEvidence | null>(() => {
+    if (!inspectedEvidence) return null;
+    const authorizedMessages = displayedMessages.filter(
+      (msg) => !msg.revokedBySecurityGuard,
+    );
+    if (inspectedEvidence.kind === "document") {
+      const target = inspectedEvidence.citation;
+      for (const msg of authorizedMessages) {
+        const liveCitation = msg.citations.find(
+          (cit) =>
+            cit.documentId === target.documentId &&
+            cit.number === target.number &&
+            (cit.sourceId ?? "") === (target.sourceId ?? "") &&
+            (cit.versionNo ?? null) === (target.versionNo ?? null),
+        );
+        if (liveCitation) {
+          const liveRelated = inspectedEvidence.relatedCitations
+            ?.map((rel) =>
+              msg.citations.find(
+                (cit) =>
+                  cit.documentId === rel.documentId &&
+                  cit.number === rel.number &&
+                  (cit.sourceId ?? "") === (rel.sourceId ?? ""),
+              ),
+            )
+            .filter((cit): cit is NonNullable<typeof cit> => Boolean(cit));
+          return {
+            ...inspectedEvidence,
+            citation: liveCitation,
+            ...(liveRelated ? { relatedCitations: liveRelated } : {}),
+          };
+        }
+      }
+      return null;
+    }
+    const targetSession = inspectedEvidence.sessionCitation;
+    for (const msg of authorizedMessages) {
+      const liveSession = msg.sessionCitations.find(
+        (sc) =>
+          sc.ref === targetSession.ref &&
+          (sc.groupId ?? null) === (targetSession.groupId ?? null),
+      );
+      if (liveSession) {
+        return { kind: "session", sessionCitation: liveSession };
+      }
+    }
+    return null;
+  }, [displayedMessages, inspectedEvidence]);
+
+  useEffect(() => {
+    if (inspectedEvidence !== null && resolvedInspectedEvidence === null) {
+      setInspectedEvidence(null);
+    }
+  }, [inspectedEvidence, resolvedInspectedEvidence]);
+
+  useEffect(() => {
+    setInspectedEvidence(null);
+    setTaskNoteSaveTarget(null);
+  }, [activeThreadId, projectId]);
+
+  useEffect(() => {
+    if (!taskNoteSaveTarget) return;
+    const liveMsg = displayedMessages.find(
+      (msg) => msg.id === taskNoteSaveTarget.message.id,
+    );
+    if (!liveMsg || liveMsg.revokedBySecurityGuard) {
+      setTaskNoteSaveTarget(null);
+    }
+  }, [displayedMessages, taskNoteSaveTarget]);
+
   const handleInspectEvidenceCallback = useCallback(
     (evidence: InspectedEvidence) => {
       setInspectedEvidence(evidence);
@@ -2985,16 +3055,16 @@ function AiChatWorkspaceContent() {
         />
       )}
 
-      {/* Animated Source Evidence Sheet */}
+      {/* Animated Source Evidence Sheet (FE-01: always bound to live authorized evidence) */}
       <AiChatEvidenceSheet
-        evidence={inspectedEvidence}
+        evidence={resolvedInspectedEvidence}
         projectId={selectedProject.id}
         userId={userId}
         organizationId={organizationId}
         sessionPreviewText={
-          inspectedEvidence?.kind === "session"
+          resolvedInspectedEvidence?.kind === "session"
             ? resolveSessionCitationPreview(
-                inspectedEvidence.sessionCitation,
+                resolvedInspectedEvidence.sessionCitation,
                 displayedMessagesById,
               )
             : undefined

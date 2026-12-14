@@ -1857,4 +1857,104 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
     expect(capturedSignal?.aborted).toBe(true);
     expect(screen.getAllByText(messages.AiChat.statusCancelled).length).toBeGreaterThanOrEqual(1);
   });
+
+  it("FE-01: immediately closes open evidence citation dialog and purges excerpt when parent message becomes revokedBySecurityGuard", async () => {
+    const answeredMessages = {
+      data: {
+        pages: [
+          {
+            items: [
+              {
+                id: "msg-u-fe01",
+                role: "user" as const,
+                content: "Show citation excerpt",
+                status: "ok" as const,
+                citations: [],
+                sessionCitations: [],
+                retrievalSteps: [],
+                createdAt: "2026-12-14T10:00:00Z",
+              },
+              {
+                id: "msg-a-fe01",
+                role: "assistant" as const,
+                content: "Initial answer with citation [1].",
+                status: "ok" as const,
+                answerStatus: "answered" as const,
+                citations: [
+                  {
+                    number: 1,
+                    sourceId: "src-fe01",
+                    documentId: "doc-fe01",
+                    documentName: "Confidential Runbook",
+                    sectionPath: "Section 1",
+                    snippet: "CANARY_SECRET_EXCERPT_FE01_MUST_PURGE",
+                    versionNo: 1,
+                  },
+                ],
+                sessionCitations: [],
+                retrievalSteps: [],
+                createdAt: "2026-12-14T10:00:02Z",
+                replyToMessageId: "msg-u-fe01",
+              },
+            ],
+            nextCursor: null,
+            hasMore: false,
+          } satisfies AiChatMessagePage,
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    };
+    useMessagesInfiniteMock.mockReturnValue(answeredMessages);
+
+    const view = renderWorkspace();
+    fireEvent.click(
+      screen.getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    // Open citation evidence sheet/dialog
+    const citeBtn = screen.getByRole("button", { name: /Confidential Runbook/i });
+    fireEvent.click(citeBtn);
+    expect(
+      screen.getByText(/CANARY_SECRET_EXCERPT_FE01_MUST_PURGE/),
+    ).toBeInTheDocument();
+
+    // Refetch now returns revokedBySecurityGuard: true with stripped citations
+    useMessagesInfiniteMock.mockReturnValue({
+      ...answeredMessages,
+      data: {
+        pages: [
+          {
+            items: [
+              answeredMessages.data.pages[0]!.items[0]!,
+              {
+                ...answeredMessages.data.pages[0]!.items[1]!,
+                content: "",
+                answerStatus: "no_answer" as const,
+                answerDisposition: "pure_abstention" as const,
+                revokedBySecurityGuard: true,
+                noAnswerReason: "source_revoked_in_flight",
+                citations: [],
+              },
+            ],
+            nextCursor: null,
+            hasMore: false,
+          } satisfies AiChatMessagePage,
+        ],
+      },
+    });
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <AiChatWorkspace />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.queryByText(/CANARY_SECRET_EXCERPT_FE01_MUST_PURGE/),
+    ).not.toBeInTheDocument();
+  });
 });

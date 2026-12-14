@@ -361,4 +361,40 @@ describe("streamAiChatAsk", () => {
       }),
     );
   });
+
+  it("FE-02: never counts unverified or open-chat deltas as firstVerifiedAnswerMs and clears it on pure_abstention", async () => {
+    const encoder = new TextEncoder();
+    const unverifiedSse =
+      'event: progress\ndata: {"phase":"generating_answer","label":"Generating","elapsedMs":15}\n\n' +
+      'event: delta\ndata: {"text":"Unverified prose chunk","verified":false,"verificationTier":"unverified_open_chat"}\n\n' +
+      'event: completed\ndata: {"messageId":"a-fe02","content":"Not enough verified evidence.","answerStatus":"no_answer","answerDisposition":"pure_abstention","citations":[],"sessionCitations":[],"retrievalSteps":[]}\n\n';
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(streamFromChunks([encoder.encode(unverifiedSse)]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      ),
+    );
+
+    const telemetrySpy = vi.fn();
+    await streamAiChatAsk({
+      projectId: "proj-1",
+      threadId: "t1",
+      query: "Unverified delta check",
+      onEvent: () => undefined,
+      onTelemetry: telemetrySpy,
+    });
+
+    expect(telemetrySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstProgressMs: expect.any(Number),
+        firstVerifiedAnswerMs: null,
+        completedMs: expect.any(Number),
+        cancelledMs: null,
+      }),
+    );
+  });
 });

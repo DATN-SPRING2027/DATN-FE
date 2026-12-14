@@ -488,6 +488,8 @@ async function consumeAiChatSseStream(
     if (
       event.event === "delta" &&
       event.data.text.length > 0 &&
+      event.data.verified === true &&
+      event.data.verificationTier !== "unverified_open_chat" &&
       firstVerifiedAnswerMs === null
     ) {
       firstVerifiedAnswerMs = elapsedMsNow();
@@ -495,9 +497,15 @@ async function consumeAiChatSseStream(
     if (event.event === "completed") {
       receivedTerminalEvent = true;
       completedMs = elapsedMsNow();
+      const isPureAbstention =
+        event.data.answerDisposition === "pure_abstention" ||
+        (event.data.answerStatus === "no_answer" &&
+          event.data.answerDisposition !== "cited_abstention");
       if (event.data.revokedBySecurityGuard) {
         firstVerifiedAnswerMs = null;
         cancelledMs = completedMs;
+      } else if (isPureAbstention) {
+        firstVerifiedAnswerMs = null;
       } else if (
         event.data.answerStatus === "answered" &&
         event.data.content.length > 0 &&
