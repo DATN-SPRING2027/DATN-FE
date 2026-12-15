@@ -410,4 +410,45 @@ describe("AI Chat activity progress", () => {
     );
     expect(screen.queryByText("0 mục")).not.toBeInTheDocument();
   });
+
+  it("W35-08: displays localized non-sensitive progressPhase during streaming and security-withheld state when revoked", () => {
+    const { rerender } = render(
+      ui({
+        ...defaults,
+        progressPhase: "searching_knowledge",
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      en.AiChat.progressSearchingKnowledge,
+    );
+
+    rerender(
+      ui(
+        {
+          ...defaults,
+          progressPhase: "verifying_answer",
+        },
+        "vi",
+      ),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      viMessages.AiChat.progressVerifyingAnswer,
+    );
+
+    rerender(
+      ui({
+        ...defaults,
+        isStreaming: false,
+        hasContent: false,
+        revokedBySecurityGuard: true,
+        defaultExpanded: true,
+        finishedAt: defaults.startedAt! + 1200,
+      }),
+    );
+    expect(screen.getByRole("button")).toHaveTextContent(
+      en.AiChat.statusSecurityWithheld,
+    );
+    expect(screen.getByText(en.AiChat.activitySecurityWithheld)).toBeVisible();
+    expect(screen.queryByText(en.AiChat.activityNoSteps)).not.toBeInTheDocument();
+  });
 });

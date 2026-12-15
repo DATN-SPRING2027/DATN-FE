@@ -6533,7 +6533,23 @@
     "citationSourcesStripLabel": "Nguồn tham chiếu",
     "citationExpandSources": "Xem chi tiết nguồn",
     "citationCollapseSources": "Thu gọn nguồn",
-    "openSourceDocumentAria": "Mở tài liệu {title}"
+    "openSourceDocumentAria": "Mở tài liệu {title}",
+    "progressSearchingKnowledge": "Đang tra cứu kho tri thức được cấp quyền…",
+    "progressSelectingEvidence": "Đang chọn lọc minh chứng đã xác minh…",
+    "progressGeneratingAnswer": "Đang tổng hợp câu trả lời bám sát nguồn…",
+    "progressVerifyingAnswer": "Đang xác minh trích dẫn và quyền truy cập…",
+    "progressFinalizing": "Đang hoàn tất phản hồi đã kiểm chứng…",
+    "statusSecurityWithheld": "Đã ẩn vì bảo mật",
+    "activitySecurityWithheld": "Phản hồi đã bị bộ lọc bảo mật thu hồi do quyền truy cập tài liệu nguồn thay đổi.",
+    "securityWithheldTitle": "Phản hồi đã được ẩn do thay đổi quyền truy cập",
+    "securityWithheldSourceBody": "Một hoặc nhiều tài liệu nguồn liên quan đã bị thu hồi, lưu trữ hoặc không còn nằm trong phạm vi được phép truy cập. Hệ thống không hiển thị nội dung chưa xác minh hoặc đã bị thu hồi.",
+    "securityWithheldMembershipBody": "Tư cách thành viên dự án đang hoạt động hoặc quyền phiên của bạn đã thay đổi trong lúc tạo phản hồi. Vui lòng làm mới quyền truy cập hoặc chọn dự án khác.",
+    "securityWithheldUnavailableBody": "Không thể xác minh quyền truy cập tài liệu nguồn vào lúc này nên hệ thống đã ẩn phản hồi theo cơ chế an toàn (fail-closed). Vui lòng thử lại sau giây lát.",
+    "errorSourceRevokedInFlight": "Phản hồi đã bị ẩn vì một tài liệu nguồn tham chiếu đã bị thu hồi hoặc không còn được phép truy cập.",
+    "errorMembershipRevokedInFlight": "Phản hồi đã bị ẩn vì tư cách thành viên dự án hoặc quyền truy cập của bạn đã thay đổi.",
+    "partialAnswerBadge": "Minh chứng một phần",
+    "abstentionContextBadge": "Đã đối chiếu ngữ cảnh liên quan",
+    "abstentionExplanationHeading": "Ghi chú đối chiếu"
   },
   "handover": {
     "aiCoverage": {

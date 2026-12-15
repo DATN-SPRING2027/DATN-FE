@@ -1707,4 +1707,254 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
       screen.queryByTestId("ai-chat-back-context-link"),
     ).not.toBeInTheDocument();
   });
+
+  it("W35-08: displays non-sensitive progress phase while streaming and clears stale text fail-closed on mid-stream revocation", async () => {
+    createThreadMutateAsync.mockResolvedValueOnce({
+      id: "thread-w35",
+      title: "Security stream check",
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    });
+
+    let emitEvent!: (event: AiChatStreamEvent) => void;
+    let resolveStream!: () => void;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({ onEvent }: { onEvent: (event: AiChatStreamEvent) => void }) => {
+        emitEvent = onEvent;
+        return new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+      },
+    );
+
+    renderWorkspace();
+
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, {
+      target: { value: "Check revoked document handling" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Emit safe non-sensitive progress event first
+    act(() => {
+      emitEvent({
+        event: "started",
+        data: { runId: "r-w35", threadId: "thread-w35", userMessageId: "u-w35" },
+      });
+      emitEvent({
+        event: "progress",
+        data: {
+          phase: "verifying_answer",
+          label: "Verifying citations and grounding",
+          elapsedMs: 40,
+        },
+      });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      messages.AiChat.progressVerifyingAnswer,
+    );
+
+    // Even if a partial delta arrived before revocation, fail-closed completed MUST clear it completely
+    act(() => {
+      emitEvent({
+        event: "delta",
+        data: { text: "STALE_PRE_REVOCATION_TEXT_MUST_DISAPPEAR" },
+      });
+      emitEvent({
+        event: "completed",
+        data: {
+          messageId: "a-w35-rev",
+          content: "Withheld",
+          answerStatus: "no_answer",
+          answerDisposition: "pure_abstention",
+          noAnswerReason: "membership_revoked_in_flight",
+          revokedBySecurityGuard: true,
+          citations: [],
+          sessionCitations: [],
+          retrievalSteps: [],
+        },
+      });
+      resolveStream();
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const withheldCard = screen.getByTestId("ai-chat-security-withheld-card");
+    expect(withheldCard).toBeVisible();
+    expect(withheldCard).toHaveTextContent(
+      messages.AiChat.securityWithheldMembershipBody,
+    );
+    expect(
+      screen.queryByText(/STALE_PRE_REVOCATION_TEXT_MUST_DISAPPEAR/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.AiChat.shareAction }),
+    ).not.toBeInTheDocument();
+    // Permission banner must also alert the user when membership was revoked in flight
+    expect(screen.getAllByText(messages.AiChat.permissionDeniedBody).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("W35-08: aborts active SSE stream cleanly via AbortController when Stop generating is clicked", async () => {
+    createThreadMutateAsync.mockResolvedValueOnce({
+      id: "thread-abort",
+      title: "Abort check",
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    });
+
+    let capturedSignal: AbortSignal | undefined;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({
+        signal,
+        onEvent,
+      }: {
+        signal?: AbortSignal;
+        onEvent: (event: AiChatStreamEvent) => void;
+      }) => {
+        capturedSignal = signal;
+        onEvent({
+          event: "progress",
+          data: {
+            phase: "searching_knowledge",
+            label: "Searching project knowledge",
+            elapsedMs: 15,
+          },
+        });
+        return new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        });
+      },
+    );
+
+    renderWorkspace();
+
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, { target: { value: "Long streaming prompt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(capturedSignal?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Stop generating" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(screen.getAllByText(messages.AiChat.statusCancelled).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("FE-01: immediately closes open evidence citation dialog and purges excerpt when parent message becomes revokedBySecurityGuard", async () => {
+    const answeredMessages = {
+      data: {
+        pages: [
+          {
+            items: [
+              {
+                id: "msg-u-fe01",
+                role: "user" as const,
+                content: "Show citation excerpt",
+                status: "ok" as const,
+                citations: [],
+                sessionCitations: [],
+                retrievalSteps: [],
+                createdAt: "2026-12-14T10:00:00Z",
+              },
+              {
+                id: "msg-a-fe01",
+                role: "assistant" as const,
+                content: "Initial answer with citation [1].",
+                status: "ok" as const,
+                answerStatus: "answered" as const,
+                citations: [
+                  {
+                    number: 1,
+                    sourceId: "src-fe01",
+                    documentId: "doc-fe01",
+                    documentName: "Confidential Runbook",
+                    sectionPath: "Section 1",
+                    snippet: "CANARY_SECRET_EXCERPT_FE01_MUST_PURGE",
+                    versionNo: 1,
+                  },
+                ],
+                sessionCitations: [],
+                retrievalSteps: [],
+                createdAt: "2026-12-14T10:00:02Z",
+                replyToMessageId: "msg-u-fe01",
+              },
+            ],
+            nextCursor: null,
+            hasMore: false,
+          } satisfies AiChatMessagePage,
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    };
+    useMessagesInfiniteMock.mockReturnValue(answeredMessages);
+
+    const view = renderWorkspace();
+    fireEvent.click(
+      screen.getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    // Open citation evidence sheet/dialog
+    const citeBtn = screen.getByRole("button", { name: /Confidential Runbook/i });
+    fireEvent.click(citeBtn);
+    expect(
+      screen.getByText(/CANARY_SECRET_EXCERPT_FE01_MUST_PURGE/),
+    ).toBeInTheDocument();
+
+    // Refetch now returns revokedBySecurityGuard: true with stripped citations
+    useMessagesInfiniteMock.mockReturnValue({
+      ...answeredMessages,
+      data: {
+        pages: [
+          {
+            items: [
+              answeredMessages.data.pages[0]!.items[0]!,
+              {
+                ...answeredMessages.data.pages[0]!.items[1]!,
+                content: "",
+                answerStatus: "no_answer" as const,
+                answerDisposition: "pure_abstention" as const,
+                revokedBySecurityGuard: true,
+                noAnswerReason: "source_revoked_in_flight",
+                citations: [],
+              },
+            ],
+            nextCursor: null,
+            hasMore: false,
+          } satisfies AiChatMessagePage,
+        ],
+      },
+    });
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <AiChatWorkspace />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.queryByText(/CANARY_SECRET_EXCERPT_FE01_MUST_PURGE/),
+    ).not.toBeInTheDocument();
+  });
 });

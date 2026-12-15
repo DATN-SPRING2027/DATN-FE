@@ -135,4 +135,53 @@ describe("SharedAiAnswerView (Project-member read-only shared Q&A boundary)", ()
     fireEvent.click(screen.getByRole("button", { name: /Try again|Retry/i }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
+
+  it("W35-08: renders fail-closed security withheld state and hides content, citations, and utility actions when revokedBySecurityGuard is true", () => {
+    const revokedShared: AiSharedAnswer = {
+      share: {
+        id: "share-rev",
+        projectId: "proj-1",
+        messageId: "msg-rev",
+        createdAt: "2026-12-14T09:05:00Z",
+      },
+      question: {
+        content: "What was in the confidential report?",
+      },
+      answer: {
+        id: "msg-rev",
+        content: "LEAKED_SHARED_TEXT_MUST_STAY_HIDDEN",
+        citations: [
+          {
+            number: 1,
+            sourceId: "src-sec",
+            documentId: "507f1f77bcf86cd799439088",
+            documentName: "Revoked Secret Doc",
+          },
+        ],
+        revokedBySecurityGuard: true,
+      },
+    };
+    useSharedAnswerQueryMock.mockReturnValue({
+      data: revokedShared,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    renderView();
+
+    expect(
+      screen.getByTestId("shared-answer-security-withheld"),
+    ).toHaveTextContent(messages.AiChat.securityWithheldTitle);
+    expect(
+      screen.queryByText("LEAKED_SHARED_TEXT_MUST_STAY_HIDDEN"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Revoked Secret Doc")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Copy" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Read aloud" }),
+    ).not.toBeInTheDocument();
+  });
 });

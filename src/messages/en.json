@@ -6533,7 +6533,23 @@
     "citationSourcesStripLabel": "Cited sources",
     "citationExpandSources": "Show excerpts",
     "citationCollapseSources": "Hide excerpts",
-    "openSourceDocumentAria": "Open document {title}"
+    "openSourceDocumentAria": "Open document {title}",
+    "progressSearchingKnowledge": "Searching authorized project knowledge…",
+    "progressSelectingEvidence": "Selecting verified supporting evidence…",
+    "progressGeneratingAnswer": "Generating grounded answer…",
+    "progressVerifyingAnswer": "Verifying citations and access permissions…",
+    "progressFinalizing": "Finalizing verified response…",
+    "statusSecurityWithheld": "Withheld",
+    "activitySecurityWithheld": "Response was withheld by the security guard because referenced source access changed.",
+    "securityWithheldTitle": "Response withheld due to access change",
+    "securityWithheldSourceBody": "One or more referenced knowledge sources were revoked, archived, or are no longer authorized for this scope. No unverified or revoked content is shown.",
+    "securityWithheldMembershipBody": "Your active project membership or session permissions changed while generating this response. Refresh your access or select another authorized project.",
+    "securityWithheldUnavailableBody": "Source access permissions could not be verified right now, so this response was withheld fail-closed. Please try again shortly.",
+    "errorSourceRevokedInFlight": "This response was withheld because a referenced knowledge source was revoked or is no longer authorized.",
+    "errorMembershipRevokedInFlight": "This response was withheld because your active project membership or permissions changed.",
+    "partialAnswerBadge": "Partial evidence",
+    "abstentionContextBadge": "Related context checked",
+    "abstentionExplanationHeading": "Evidence note"
   },
   "handover": {
     "aiCoverage": {

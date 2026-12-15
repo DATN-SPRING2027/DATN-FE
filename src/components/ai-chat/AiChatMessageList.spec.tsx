@@ -772,4 +772,102 @@ describe("AI Chat no-answer presentation", () => {
       }),
     );
   });
+
+  it.each(["en", "vi"] as const)(
+    "W35-08: renders fail-closed security withheld card in %s and suppresses content, citations, and action bar",
+    (locale) => {
+      const messages = locale === "vi" ? viMessages : en;
+      renderMessage(
+        {
+          ...assistant,
+          id: "msg-revoked-1",
+          content: "STALE_SECRET_CONTENT_MUST_NOT_RENDER",
+          answerStatus: "no_answer",
+          answerDisposition: "pure_abstention",
+          noAnswerReason: "source_revoked_in_flight",
+          revokedBySecurityGuard: true,
+          citations: [
+            {
+              number: 1,
+              sourceId: "src-rev",
+              documentId: "507f1f77bcf86cd799439081",
+              documentName: "SECRET_REVOKED_DOC.pdf",
+              snippet: "SECRET_SNIPPET",
+            },
+          ],
+          sessionCitations: [],
+        },
+        locale,
+      );
+
+      const card = screen.getByTestId("ai-chat-security-withheld-card");
+      expect(card).toBeVisible();
+      expect(card).toHaveTextContent(messages.AiChat.securityWithheldTitle);
+      expect(card).toHaveTextContent(messages.AiChat.securityWithheldSourceBody);
+      expect(
+        screen.queryByText("STALE_SECRET_CONTENT_MUST_NOT_RENDER"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("SECRET_REVOKED_DOC.pdf"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: messages.AiChat.copyAnswer }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: messages.AiChat.shareAction }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("W35-07: renders cited_abstention explanation note and partial_answered badge accurately", () => {
+    renderMessage(
+      {
+        ...assistant,
+        id: "msg-cited-abstain",
+        answerStatus: "no_answer",
+        answerDisposition: "cited_abstention",
+        noAnswerReason: "insufficient_evidence",
+        abstentionExplanation:
+          "Document [1] defines OAuth login, not SAML SSO.",
+        citations: [
+          {
+            number: 1,
+            sourceId: "src-auth",
+            documentId: "507f1f77bcf86cd799439082",
+            documentName: "Auth_Spec.md",
+          },
+        ],
+      },
+      "en",
+    );
+
+    expect(screen.getByText(en.AiChat.noAnswerNotice)).toBeVisible();
+    expect(screen.getByText(en.AiChat.abstentionContextBadge)).toBeVisible();
+    expect(
+      screen.getByTestId("ai-chat-abstention-explanation"),
+    ).toHaveTextContent("Document [1] defines OAuth login, not SAML SSO.");
+    expect(screen.getByTestId("ai-chat-source-strip")).toHaveTextContent(
+      "Auth_Spec.md",
+    );
+
+    renderMessage(
+      {
+        ...assistant,
+        id: "msg-partial",
+        content: "OAuth uses PKCE [1]; billing policy is not documented.",
+        answerStatus: "answered",
+        answerDisposition: "partial_answered",
+        citations: [
+          {
+            number: 1,
+            sourceId: "src-auth",
+            documentId: "507f1f77bcf86cd799439082",
+            documentName: "Auth_Spec.md",
+          },
+        ],
+      },
+      "en",
+    );
+    expect(screen.getByText(en.AiChat.partialAnswerBadge)).toBeVisible();
+  });
 });

@@ -211,4 +211,190 @@ describe("streamAiChatAsk", () => {
 
     expect(cancelSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("W35-07/W35-08: parses progress events, ignores malformed frames, drops duplicate terminal frames in one chunk, normalizes answerDisposition, and reports telemetry", async () => {
+    const encoder = new TextEncoder();
+    const rawSse =
+      'event: progress\ndata: {"phase":"searching_knowledge","label":"Searching project knowledge","elapsedMs":25}\n\n' +
+      'event: progress\ndata: {"phase":"invalid_phase","label":"drop"}\n\n' +
+      "event: delta\ndata: {broken-json\n\n" +
+      'event: progress\ndata: {"phase":"verifying_answer","label":"Verifying","elapsedMs":90}\n\n' +
+      'event: delta\ndata: {"text":"Grounded claim [1].","verified":true,"verificationTier":"deterministic_sentence_block"}\n\n' +
+      'event: completed\ndata: {"messageId":"a-w35","content":"Grounded claim [1].","answerStatus":"answered","answerDisposition":"cited_abstention","noAnswerReason":"insufficient_evidence","abstentionExplanation":"Only partial docs exist.","citations":[],"sessionCitations":[],"retrievalSteps":[],"timings":{"retrievalMs":30,"firstProgressMs":25,"firstRawProviderTokenMs":60,"firstVerifiedAnswerMs":100,"e2eMs":120,"cancellationMs":null}}\n\n' +
+      'event: completed\ndata: {"messageId":"a-dup","content":"DUPLICATE_MUST_DROP","answerStatus":"answered","citations":[],"sessionCitations":[],"retrievalSteps":[]}\n\n' +
+      'event: failed\ndata: {"code":"STREAM_ERROR","message":"TRAILING_FAIL_MUST_DROP","retryable":true}\n\n';
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(streamFromChunks([encoder.encode(rawSse)]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      ),
+    );
+
+    const events: AiChatStreamEvent[] = [];
+    const telemetrySpy = vi.fn();
+    await streamAiChatAsk({
+      projectId: "proj-1",
+      threadId: "t1",
+      query: "Check abstention contract",
+      onEvent: (ev) => events.push(ev),
+      onTelemetry: telemetrySpy,
+    });
+
+    expect(events.map((e) => e.event)).toEqual([
+      "progress",
+      "progress",
+      "delta",
+      "completed",
+    ]);
+    const completed = events[3];
+    expect(completed?.event).toBe("completed");
+    if (completed?.event === "completed") {
+      expect(completed.data.messageId).toBe("a-w35");
+      // cited_abstention MUST enforce answerStatus === "no_answer"
+      expect(completed.data.answerStatus).toBe("no_answer");
+      expect(completed.data.answerDisposition).toBe("cited_abstention");
+      expect(completed.data.abstentionExplanation).toBe(
+        "Only partial docs exist.",
+      );
+      expect(completed.data.timings?.retrievalMs).toBe(30);
+    }
+    expect(telemetrySpy).toHaveBeenCalledTimes(1);
+    const telemetry = telemetrySpy.mock.calls[0]?.[0] as {
+      firstProgressMs: number | null;
+      firstVerifiedAnswerMs: number | null;
+      completedMs: number | null;
+      cancelledMs: number | null;
+    };
+    expect(telemetry.firstProgressMs).toBeTypeOf("number");
+    expect(telemetry.firstVerifiedAnswerMs).toBeTypeOf("number");
+    expect(telemetry.completedMs).toBeTypeOf("number");
+    expect(telemetry.cancelledMs).toBeNull();
+  });
+
+  it("W35-08: normalizes revokedBySecurityGuard fail-closed and cancels promptly on AbortController abort", async () => {
+    const encoder = new TextEncoder();
+    const revokedSse =
+      'event: progress\ndata: {"phase":"verifying_answer","label":"Verifying","elapsedMs":20}\n\n' +
+      'event: completed\ndata: {"messageId":"a-rev","content":"Withheld","answerStatus":"answered","revokedBySecurityGuard":true,"noAnswerReason":"source_revoked_in_flight","abstentionExplanation":"SECRET_MUST_BE_OMITTED","citations":[{"number":1,"sourceId":"s1","documentId":"d1"}],"sessionCitations":[],"retrievalSteps":[]}\n\n';
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(streamFromChunks([encoder.encode(revokedSse)]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      ),
+    );
+
+    const events: AiChatStreamEvent[] = [];
+    const telemetrySpy = vi.fn();
+    await streamAiChatAsk({
+      projectId: "proj-1",
+      threadId: "t1",
+      query: "Revoked check",
+      onEvent: (ev) => events.push(ev),
+      onTelemetry: telemetrySpy,
+    });
+    const completed = events.find((e) => e.event === "completed");
+    expect(completed?.event).toBe("completed");
+    if (completed?.event === "completed") {
+      expect(completed.data.revokedBySecurityGuard).toBe(true);
+      expect(completed.data.answerStatus).toBe("no_answer");
+      expect(completed.data.answerDisposition).toBe("pure_abstention");
+      expect(completed.data.citations).toEqual([]);
+      expect(completed.data.abstentionExplanation).toBeUndefined();
+    }
+    expect(telemetrySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstVerifiedAnswerMs: null,
+        cancelledMs: expect.any(Number),
+      }),
+    );
+
+    // AbortController clean abort cancels blocked reader and emits cancelledMs telemetry
+    const cancelSpy = vi.fn();
+    const abortController = new AbortController();
+    const abortTelemetry = vi.fn();
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'event: progress\ndata: {"phase":"searching_knowledge","label":"Searching","elapsedMs":10}\n\n',
+          ),
+        );
+      },
+      cancel: cancelSpy,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(stalledStream, {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      ),
+    );
+
+    await expect(
+      streamAiChatAsk({
+        projectId: "proj-1",
+        threadId: "t1",
+        query: "Abort check",
+        signal: abortController.signal,
+        onEvent: (ev) => {
+          if (ev.event === "progress") {
+            abortController.abort();
+          }
+        },
+        onTelemetry: abortTelemetry,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(abortTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cancelledMs: expect.any(Number),
+      }),
+    );
+  });
+
+  it("FE-02: never counts unverified or open-chat deltas as firstVerifiedAnswerMs and clears it on pure_abstention", async () => {
+    const encoder = new TextEncoder();
+    const unverifiedSse =
+      'event: progress\ndata: {"phase":"generating_answer","label":"Generating","elapsedMs":15}\n\n' +
+      'event: delta\ndata: {"text":"Unverified prose chunk","verified":false,"verificationTier":"unverified_open_chat"}\n\n' +
+      'event: completed\ndata: {"messageId":"a-fe02","content":"Not enough verified evidence.","answerStatus":"no_answer","answerDisposition":"pure_abstention","citations":[],"sessionCitations":[],"retrievalSteps":[]}\n\n';
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(streamFromChunks([encoder.encode(unverifiedSse)]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      ),
+    );
+
+    const telemetrySpy = vi.fn();
+    await streamAiChatAsk({
+      projectId: "proj-1",
+      threadId: "t1",
+      query: "Unverified delta check",
+      onEvent: () => undefined,
+      onTelemetry: telemetrySpy,
+    });
+
+    expect(telemetrySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstProgressMs: expect.any(Number),
+        firstVerifiedAnswerMs: null,
+        completedMs: expect.any(Number),
+        cancelledMs: null,
+      }),
+    );
+  });
 });

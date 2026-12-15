@@ -227,140 +227,176 @@ export default function SharedAiAnswerView({
               <ShootingStarIcon aria-hidden="true" className="size-3" />
               <span>{t("sharedAnswerHeading")}</span>
             </span>
+            {shared.answer.revokedBySecurityGuard && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-warning-500/30 bg-warning-500/10 px-2.5 py-0.5 text-xs font-medium text-warning-700 dark:text-warning-300">
+                <LockIcon aria-hidden="true" className="size-3" />
+                <span>{t("statusSecurityWithheld")}</span>
+              </span>
+            )}
           </div>
 
-          <div className="text-sm leading-7 break-words whitespace-pre-wrap text-gray-800 dark:text-gray-100">
-            {shared.answer.content}
-          </div>
-
-          {/* Read-only utility bar: Copy + Local Speech (Icon-only) */}
-          <div className="flex flex-wrap items-center gap-0.5 border-t border-gray-100 pt-3 dark:border-white/10">
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              aria-label={copied ? t("copiedAnswer") : t("copyAnswer")}
-              title={copied ? t("copiedAnswer") : t("copyAnswer")}
-              className={cn(
-                "inline-flex size-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white",
-                copied && "text-success-600 dark:text-success-400",
-              )}
+          {shared.answer.revokedBySecurityGuard ? (
+            <div
+              role="alert"
+              data-testid="shared-answer-security-withheld"
+              className="rounded-2xl border border-warning-200 bg-warning-50/80 p-4 dark:border-warning-500/30 dark:bg-warning-500/10"
             >
-              {copied ? (
-                <CheckLineIcon
-                  aria-hidden="true"
-                  className="size-4 text-success-500"
-                />
-              ) : (
-                <CopyIcon aria-hidden="true" className="size-4" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                void toggleSpeak(shared.answer.id, shared.answer.content)
-              }
-              aria-label={
-                isSpeaking ? t("stopReadingAction") : t("readAloudAction")
-              }
-              title={
-                isSpeaking ? t("stopReadingAction") : t("readAloudAction")
-              }
-              aria-pressed={isSpeaking}
-              className={cn(
-                "inline-flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
-                isSpeaking
-                  ? "bg-brand-500/15 text-brand-600 hover:bg-brand-500/20 dark:text-brand-300"
-                  : "text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white",
-              )}
-            >
-              {isSpeaking ? (
-                <StopSquareIcon aria-hidden="true" className="size-4" />
-              ) : (
-                <VolumeUpIcon aria-hidden="true" className="size-4" />
-              )}
-            </button>
-          </div>
-
-          {copyError && (
-            <p role="alert" className="text-xs text-warning-700 dark:text-warning-300">
-              {copyError}
-            </p>
-          )}
-          {speechError?.messageId === shared.answer.id && (
-            <p role="alert" className="text-xs text-warning-700 dark:text-warning-300">
-              {speechError.kind === "unavailable"
-                ? t("speechUnavailableError")
-                : t("speechFailedError")}
-            </p>
-          )}
-
-          {/* Verified Document Citations */}
-          {shared.answer.citations.length > 0 && (
-            <div className="pt-2">
-              <h2 className="mb-2.5 text-xs font-semibold tracking-wider text-gray-400 uppercase tabular-nums dark:text-gray-500">
-                {t("documentSourcesHeading", {
-                  count: shared.answer.citations.length,
-                })}
-              </h2>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {shared.answer.citations.map((cit) => {
-                  const title =
-                    cit.documentName ??
-                    cit.sourceName ??
-                    cit.label ??
-                    cit.documentId;
-                  const canDeepLink = isContinuumDocumentId(cit.documentId);
-                  return (
-                    <div
-                      key={`${cit.number}-${cit.sourceId}-${cit.documentId}`}
-                      className="flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-white/10 dark:bg-gpt-sidebar"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex shrink-0 items-center rounded-md bg-brand-500/15 px-1.5 py-0.5 text-xs font-bold text-brand-600 tabular-nums dark:text-brand-300">
-                            [{cit.number}]
-                          </span>
-                          <span className="truncate text-xs font-semibold text-gray-900 dark:text-white">
-                            {title}
-                          </span>
-                        </div>
-                        {cit.snippet && (
-                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                            {cit.snippet}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setInspectedCitation(cit)}
-                          className="font-medium text-brand-600 hover:underline dark:text-brand-400"
-                        >
-                          {t("previewExcerptAction")}
-                        </button>
-                        {canDeepLink && (
-                          <Link
-                            href={buildProjectDocumentHref(
-                              projectId,
-                              cit.documentId,
-                            )}
-                            className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-                          >
-                            <span>{t("openDocumentLink")}</span>
-                            <ArrowRightIcon
-                              aria-hidden="true"
-                              className="size-3"
-                            />
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-warning-500/15 text-warning-700 dark:text-warning-300">
+                  <LockIcon aria-hidden="true" className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xs font-semibold text-gray-900 dark:text-white">
+                    {t("securityWithheldTitle")}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                    {t("securityWithheldSourceBody")}
+                  </p>
+                </div>
               </div>
             </div>
+          ) : (
+            <>
+              <div className="text-sm leading-7 break-words whitespace-pre-wrap text-gray-800 dark:text-gray-100">
+                {shared.answer.content}
+              </div>
+
+              {/* Read-only utility bar: Copy + Local Speech (Icon-only) */}
+              <div className="flex flex-wrap items-center gap-0.5 border-t border-gray-100 pt-3 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  aria-label={copied ? t("copiedAnswer") : t("copyAnswer")}
+                  title={copied ? t("copiedAnswer") : t("copyAnswer")}
+                  className={cn(
+                    "inline-flex size-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white",
+                    copied && "text-success-600 dark:text-success-400",
+                  )}
+                >
+                  {copied ? (
+                    <CheckLineIcon
+                      aria-hidden="true"
+                      className="size-4 text-success-500"
+                    />
+                  ) : (
+                    <CopyIcon aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleSpeak(shared.answer.id, shared.answer.content)
+                  }
+                  aria-label={
+                    isSpeaking ? t("stopReadingAction") : t("readAloudAction")
+                  }
+                  title={
+                    isSpeaking ? t("stopReadingAction") : t("readAloudAction")
+                  }
+                  aria-pressed={isSpeaking}
+                  className={cn(
+                    "inline-flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+                    isSpeaking
+                      ? "bg-brand-500/15 text-brand-600 hover:bg-brand-500/20 dark:text-brand-300"
+                      : "text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white",
+                  )}
+                >
+                  {isSpeaking ? (
+                    <StopSquareIcon aria-hidden="true" className="size-4" />
+                  ) : (
+                    <VolumeUpIcon aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </div>
+
+              {copyError && (
+                <p
+                  role="alert"
+                  className="text-xs text-warning-700 dark:text-warning-300"
+                >
+                  {copyError}
+                </p>
+              )}
+              {speechError?.messageId === shared.answer.id && (
+                <p
+                  role="alert"
+                  className="text-xs text-warning-700 dark:text-warning-300"
+                >
+                  {speechError.kind === "unavailable"
+                    ? t("speechUnavailableError")
+                    : t("speechFailedError")}
+                </p>
+              )}
+
+              {/* Verified Document Citations */}
+              {shared.answer.citations.length > 0 && (
+                <div className="pt-2">
+                  <h2 className="mb-2.5 text-xs font-semibold tracking-wider text-gray-400 uppercase tabular-nums dark:text-gray-500">
+                    {t("documentSourcesHeading", {
+                      count: shared.answer.citations.length,
+                    })}
+                  </h2>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {shared.answer.citations.map((cit) => {
+                      const title =
+                        cit.documentName ??
+                        cit.sourceName ??
+                        cit.label ??
+                        cit.documentId;
+                      const canDeepLink = isContinuumDocumentId(cit.documentId);
+                      return (
+                        <div
+                          key={`${cit.number}-${cit.sourceId}-${cit.documentId}`}
+                          className="flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-white/10 dark:bg-gpt-sidebar"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex shrink-0 items-center rounded-md bg-brand-500/15 px-1.5 py-0.5 text-xs font-bold text-brand-600 tabular-nums dark:text-brand-300">
+                                [{cit.number}]
+                              </span>
+                              <span className="truncate text-xs font-semibold text-gray-900 dark:text-white">
+                                {title}
+                              </span>
+                            </div>
+                            {cit.snippet && (
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                                {cit.snippet}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedCitation(cit)}
+                              className="font-medium text-brand-600 hover:underline dark:text-brand-400"
+                            >
+                              {t("previewExcerptAction")}
+                            </button>
+                            {canDeepLink && (
+                              <Link
+                                href={buildProjectDocumentHref(
+                                  projectId,
+                                  cit.documentId,
+                                )}
+                                className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                              >
+                                <span>{t("openDocumentLink")}</span>
+                                <ArrowRightIcon
+                                  aria-hidden="true"
+                                  className="size-3"
+                                />
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </article>
       </section>

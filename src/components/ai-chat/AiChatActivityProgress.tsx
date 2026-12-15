@@ -6,9 +6,13 @@ import {
   AlertIcon,
   CheckLineIcon,
   ChevronDownIcon,
+  LockIcon,
   StopSquareIcon,
 } from "@/icons";
-import type { AiChatRetrievalStep } from "@/lib/queries/ai-chat/ai-chat.types";
+import type {
+  AiChatProgressPhase,
+  AiChatRetrievalStep,
+} from "@/lib/queries/ai-chat/ai-chat.types";
 import { cn } from "@/utils";
 
 export interface AiChatActivityProgressProps {
@@ -16,10 +20,29 @@ export interface AiChatActivityProgressProps {
   hasContent: boolean;
   status: "ok" | "failed" | "cancelled";
   steps: readonly AiChatRetrievalStep[];
+  progressPhase?: AiChatProgressPhase | null;
+  revokedBySecurityGuard?: boolean;
   startedAt?: number;
   finishedAt?: number;
   defaultExpanded?: boolean;
 }
+
+const PROGRESS_PHASE_LABEL_KEYS: Readonly<
+  Record<
+    AiChatProgressPhase,
+    | "progressSearchingKnowledge"
+    | "progressSelectingEvidence"
+    | "progressGeneratingAnswer"
+    | "progressVerifyingAnswer"
+    | "progressFinalizing"
+  >
+> = {
+  searching_knowledge: "progressSearchingKnowledge",
+  selecting_evidence: "progressSelectingEvidence",
+  generating_answer: "progressGeneratingAnswer",
+  verifying_answer: "progressVerifyingAnswer",
+  finalizing: "progressFinalizing",
+};
 
 type CanonicalToolKey =
   | "activityToolSearchContext"
@@ -202,6 +225,8 @@ export default function AiChatActivityProgress({
   hasContent,
   status,
   steps,
+  progressPhase = null,
+  revokedBySecurityGuard = false,
   startedAt,
   finishedAt,
   defaultExpanded = false,
@@ -247,8 +272,9 @@ export default function AiChatActivityProgress({
       ? Math.max(0, finishedAt - startedAt)
       : elapsedMs) / 1000,
   );
-  const title =
-    status === "failed"
+  const title = revokedBySecurityGuard && !isStreaming
+    ? t("statusSecurityWithheld")
+    : status === "failed"
       ? t("statusFailed")
       : status === "cancelled"
         ? t("statusCancelled")
@@ -267,21 +293,23 @@ export default function AiChatActivityProgress({
 
   const stage = hasContent
     ? t("activityWriting")
-    : activeRunningStep?.kind === "tool"
-      ? t("activityRunningTool", { tool: resolveStepTitle(activeRunningStep) })
-      : activeRunningStep?.kind === "answer"
-        ? t("activitySynthesizing")
-        : activeRunningStep?.kind === "thinking"
-          ? activeRunningStep.phase && activeRunningStep.phase !== "plan"
-            ? `${resolveStepTitle(activeRunningStep)}…`
-            : t("activityPlanning")
-          : steps.some((step) => step.kind === "answer")
-            ? t("activitySynthesizing")
-            : steps.some((step) => step.kind === "tool")
-              ? t("activityToolResults")
-              : steps.some((step) => step.kind === "session_context")
-                ? t("activityContext")
-                : t("activityPreparing");
+    : progressPhase
+      ? t(PROGRESS_PHASE_LABEL_KEYS[progressPhase])
+      : activeRunningStep?.kind === "tool"
+        ? t("activityRunningTool", { tool: resolveStepTitle(activeRunningStep) })
+        : activeRunningStep?.kind === "answer"
+          ? t("activitySynthesizing")
+          : activeRunningStep?.kind === "thinking"
+            ? activeRunningStep.phase && activeRunningStep.phase !== "plan"
+              ? `${resolveStepTitle(activeRunningStep)}…`
+              : t("activityPlanning")
+            : steps.some((step) => step.kind === "answer")
+              ? t("activitySynthesizing")
+              : steps.some((step) => step.kind === "tool")
+                ? t("activityToolResults")
+                : steps.some((step) => step.kind === "session_context")
+                  ? t("activityContext")
+                  : t("activityPreparing");
 
   return (
     <section
@@ -300,6 +328,11 @@ export default function AiChatActivityProgress({
           <span
             aria-hidden="true"
             className="size-2 shrink-0 rounded-full bg-brand-500 motion-safe:animate-pulse dark:bg-brand-400"
+          />
+        ) : revokedBySecurityGuard ? (
+          <LockIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-warning-600 dark:text-warning-400"
           />
         ) : status === "failed" ? (
           <AlertIcon
@@ -502,11 +535,13 @@ export default function AiChatActivityProgress({
         {!isStreaming && steps.length === 0 && (
           <p>
             {t(
-              status === "failed"
-                ? "activityFailed"
-                : status === "cancelled"
-                  ? "activityStopped"
-                  : "activityNoSteps",
+              revokedBySecurityGuard
+                ? "activitySecurityWithheld"
+                : status === "failed"
+                  ? "activityFailed"
+                  : status === "cancelled"
+                    ? "activityStopped"
+                    : "activityNoSteps",
             )}
           </p>
         )}
