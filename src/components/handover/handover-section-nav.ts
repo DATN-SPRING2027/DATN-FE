@@ -1,5 +1,6 @@
 export type HandoverParticipantSection =
   | "overview"
+  | "copilot"
   | "tasks"
   | "notes"
   | "sources"
@@ -12,6 +13,7 @@ export interface HandoverSidebarSyncPayload {
   activeSection: HandoverParticipantSection;
   published: boolean;
   showQa: boolean;
+  showCopilot?: boolean;
   counts: {
     tasks: number;
     notes: number;
@@ -50,29 +52,43 @@ const DEPARTING_SECTIONS: readonly HandoverParticipantSection[] = [
 export function getAllowedHandoverSections(
   role: "DEPARTING" | "SUCCESSOR",
   published: boolean,
+  showCopilot = false,
 ): readonly HandoverParticipantSection[] {
   const base = role === "SUCCESSOR" ? SUCCESSOR_SECTIONS : DEPARTING_SECTIONS;
-  return published ? base : base.filter((section) => section !== "qa");
+  const filtered = published
+    ? base
+    : base.filter((section) => section !== "qa");
+  if (!showCopilot) {
+    return filtered;
+  }
+  return ["overview", "copilot", ...filtered.filter((s) => s !== "overview")];
 }
 
 export function normalizeHandoverSection(
   raw: string | null | undefined,
   role: "DEPARTING" | "SUCCESSOR",
   published: boolean,
+  showCopilot = false,
 ): HandoverParticipantSection {
   if (!raw) return "overview";
   const candidate = raw.trim().toLowerCase() as HandoverParticipantSection;
-  const allowed = getAllowedHandoverSections(role, published);
+  const allowed = getAllowedHandoverSections(role, published, showCopilot);
   return allowed.includes(candidate) ? candidate : "overview";
 }
 
 export function readHandoverSectionFromUrl(
   role: "DEPARTING" | "SUCCESSOR",
   published: boolean,
+  showCopilot = false,
 ): HandoverParticipantSection {
   if (typeof window === "undefined") return "overview";
   const params = new URLSearchParams(window.location.search);
-  return normalizeHandoverSection(params.get("section"), role, published);
+  return normalizeHandoverSection(
+    params.get("section"),
+    role,
+    published,
+    showCopilot,
+  );
 }
 
 export function writeHandoverSectionToUrl(

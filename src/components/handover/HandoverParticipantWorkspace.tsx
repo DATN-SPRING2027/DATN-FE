@@ -20,6 +20,8 @@ import type {
   RevisionProjectionDto,
 } from "@/lib/queries/handovers/handover.types";
 import TaskNotesPanel from "@/components/work-notes/TaskNotesPanel";
+import { useProjectAiFeaturesQuery } from "@/lib/queries/handovers/useHandoverCopilot";
+import HandoverCopilotWorkspace from "./copilot/HandoverCopilotWorkspace";
 import DepartingHandoverHeader from "./DepartingHandoverHeader";
 import HandoverDialogShell from "./HandoverDialogShell";
 import {
@@ -137,6 +139,13 @@ export default function HandoverParticipantWorkspace({
   const nextPromptIdRef = useRef(0);
 
   const isSuccessor = view.role === "SUCCESSOR";
+  const aiFeaturesQuery = useProjectAiFeaturesQuery(projectId, {
+    userId: currentUserId,
+    organizationId,
+    enabled: Boolean(projectId && !accessRevoked),
+  });
+  const showCopilot =
+    Boolean(aiFeaturesQuery.data?.features.HANDOVER_COPILOT) && !accessRevoked;
   const showQaPanel =
     published && handover.status !== "CANCELLED" && !accessRevoked;
   const qaActorRole = isSuccessor ? "SUCCESSOR" : "DEPARTING";
@@ -162,21 +171,27 @@ export default function HandoverParticipantWorkspace({
   const resolvedMembersById = membersById ?? emptyMembersMap;
 
   const [rawSection, setRawSection] = useState<HandoverParticipantSection>(() =>
-    readHandoverSectionFromUrl(view.role, published),
+    readHandoverSectionFromUrl(view.role, published, true),
   );
   const activeSection = normalizeHandoverSection(
     rawSection,
     view.role,
     published,
+    showCopilot,
   );
 
   const selectSection = useCallback(
     (next: HandoverParticipantSection) => {
-      const normalized = normalizeHandoverSection(next, view.role, published);
+      const normalized = normalizeHandoverSection(
+        next,
+        view.role,
+        published,
+        showCopilot,
+      );
       setRawSection(normalized);
       writeHandoverSectionToUrl(normalized);
     },
-    [view.role, published],
+    [view.role, published, showCopilot],
   );
 
   const sourceTitles: Record<string, string> = {};
@@ -280,6 +295,7 @@ export default function HandoverParticipantWorkspace({
       activeSection,
       published,
       showQa: showQaPanel,
+      showCopilot,
       counts: {
         tasks: sectionCounts.tasks,
         notes: sectionCounts.notes,
@@ -296,6 +312,7 @@ export default function HandoverParticipantWorkspace({
     activeSection,
     published,
     showQaPanel,
+    showCopilot,
     sectionCounts,
   ]);
 
@@ -352,13 +369,30 @@ export default function HandoverParticipantWorkspace({
       <HandoverParticipantSectionBar
         role={view.role}
         published={published}
+        showCopilot={showCopilot}
         activeSection={activeSection}
         counts={sectionCounts}
         onSelectSection={selectSection}
       />
 
       {/* Focused Views */}
-      {activeSection === "tasks" ? (
+      {activeSection === "copilot" && showCopilot ? (
+        <HandoverCopilotWorkspace
+          userId={currentUserId}
+          organizationId={organizationId}
+          projectId={projectId}
+          handover={handover}
+          localeCode={localeCode}
+          onJumpToAccept={() => selectSection("overview")}
+          onJumpToTasks={() => selectSection("tasks")}
+          onJumpToChecklist={
+            isSuccessor ? () => selectSection("notes") : undefined
+          }
+          onJumpToFollowUps={
+            published ? () => selectSection("qa") : undefined
+          }
+        />
+      ) : activeSection === "tasks" ? (
         <HandoverTasksSubView
           projectId={projectId}
           handover={handover}
@@ -480,6 +514,7 @@ export default function HandoverParticipantWorkspace({
           <HandoverQuickAccessHub
             role={view.role}
             published={published}
+            showCopilot={showCopilot}
             counts={sectionCounts}
             onSelectSection={selectSection}
           />

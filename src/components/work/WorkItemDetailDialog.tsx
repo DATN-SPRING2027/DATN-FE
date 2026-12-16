@@ -47,6 +47,7 @@ import TaskNotesPanel, {
 } from "@/components/work-notes/TaskNotesPanel";
 import { Minimize2 } from "lucide-react";
 import WorkNoteComposer from "@/components/work-notes/WorkNoteComposer";
+import TaskAssistantEntry from "@/components/task-assistant/TaskAssistantEntry";
 import WorkItemSplitReferencePane from "./WorkItemSplitReferencePane";
 import { buildCanonicalTaskUrl } from "./work-route";
 import {
@@ -209,12 +210,14 @@ function TaskRelatedContextCard({
   taskKey,
   taskTitle,
   isPreview,
+  taskVersionHint,
 }: Readonly<{
   projectId?: string;
   taskId: string;
   taskKey: string;
   taskTitle: string;
   isPreview: boolean;
+  taskVersionHint?: string;
 }>) {
   const t = useTranslations("work");
   const queryClient = useContext(QueryClientContext);
@@ -259,6 +262,16 @@ function TaskRelatedContextCard({
       </h3>
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <TaskAssistantEntry
+          projectId={projectId}
+          taskId={taskId}
+          taskKey={taskKey}
+          taskTitle={taskTitle}
+          returnUrl={returnUrl}
+          isPreview={isPreview}
+          clientTaskVersionHint={taskVersionHint ?? ""}
+        />
+
         <Link
           href={notesHref}
           className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
@@ -2716,6 +2729,7 @@ export default function WorkItemDetailDialog({
                   taskKey={activeSubtask.key}
                   taskTitle={activeSubtask.summary}
                   isPreview={isPreview}
+                  taskVersionHint={`${activeSubtask.status}|${activeSubtask.assignee?.id ?? ""}|${activeSubtask.updatedAt ?? ""}`}
                 />
 
                 {/* Subtask Development Git Card */}
@@ -4459,11 +4473,11 @@ export default function WorkItemDetailDialog({
                             Save
                           </button>
                         </form>
-                        <p className="text-[11px] text-gray-400">
-                          <strong>Pro tip:</strong> press{""}
-                          <kbd className="border border-gray-300 bg-gray-100 px-1 py-0.5 text-[10px] font-semibold text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                          <strong>Pro tip:</strong> press{" "}
+                          <kbd className="border border-gray-300 bg-gray-100 px-1 py-0.5 text-[10px] font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
                             M
-                          </kbd>{""}
+                          </kbd>{" "}
                           to comment
                         </p>
                       </div>
@@ -4861,6 +4875,7 @@ export default function WorkItemDetailDialog({
                 taskKey={item.key}
                 taskTitle={item.title}
                 isPreview={isPreview}
+                taskVersionHint={`${item.status}|${item.assignee.id}|${item.updatedAt ?? ""}`}
               />
 
               {/* Development Git CLI Card */}

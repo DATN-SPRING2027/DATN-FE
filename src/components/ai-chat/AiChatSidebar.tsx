@@ -608,14 +608,14 @@ export default function AiChatSidebar({
               </div>
             </div>
           ) : filteredThreads.length === 0 ? (
-            <p className="px-2.5 py-6 text-center text-xs text-gray-400 dark:text-gray-500">
+            <p className="px-2.5 py-6 text-center text-xs text-gray-500 dark:text-gray-400">
               {normalizedQuery ? t("threadsNoMatch") : t("threadsEmpty")}
             </p>
           ) : (
             <>
               {pinnedThreads.length > 0 && (
                 <div>
-                  <div className="mb-1 px-2.5 text-xs font-medium text-gray-400 dark:text-gray-500">
+                  <div className="mb-1 px-2.5 text-xs font-medium text-gray-500 dark:text-gray-400">
                     {t("pinnedSectionTitle")}
                   </div>
                   <ul className="space-y-0.5">
@@ -626,7 +626,7 @@ export default function AiChatSidebar({
 
               {recentThreads.length > 0 && (
                 <div>
-                  <div className="mb-1 px-2.5 text-xs font-medium text-gray-400 dark:text-gray-500">
+                  <div className="mb-1 px-2.5 text-xs font-medium text-gray-500 dark:text-gray-400">
                     {t("recentSectionTitle")}
                   </div>
                   <ul className="space-y-0.5">
@@ -651,7 +651,7 @@ export default function AiChatSidebar({
               className="size-4 shrink-0 text-gray-400 dark:text-gray-400"
             />
             <span className="truncate font-semibold">{projectCode}</span>
-            <span className="truncate text-gray-400 dark:text-gray-500">
+            <span className="truncate text-gray-500 dark:text-gray-400">
               · {projectName}
             </span>
           </Link>

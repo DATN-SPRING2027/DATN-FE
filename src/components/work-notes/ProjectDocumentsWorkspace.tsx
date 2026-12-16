@@ -2315,7 +2315,7 @@ export default function ProjectDocumentsWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <h2
               id="project-documents-heading"
-              className="text-base font-semibold text-gray-900 dark:text-white/90"
+              className="sr-only"
             >
               {t("title")}
             </h2>
@@ -2627,7 +2627,7 @@ export default function ProjectDocumentsWorkspace({
                       >
                         {/* 1. Document File & Metadata */}
                         <td className="py-3.5 pe-3 ps-5">
-                          <div className="flex items-start gap-3">
+                          <div className="flex w-[calc(100vw-5.25rem)] max-w-[calc(100vw-5.25rem)] items-start gap-3 overflow-hidden sm:w-auto sm:max-w-none sm:overflow-visible">
                             <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-gray-50/80 text-gray-500 dark:border-gray-800 dark:bg-gray-800/70 dark:text-gray-400">
                               <UploadFileGlyph
                                 fileName={document.file?.name ?? document.title}
@@ -2635,7 +2635,7 @@ export default function ProjectDocumentsWorkspace({
                                 className="h-4 w-4"
                               />
                             </span>
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 overflow-hidden">
                               <button
                                 type="button"
                                 onClick={() => openDocument(document)}
@@ -2691,7 +2691,7 @@ export default function ProjectDocumentsWorkspace({
                                         className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
                                           document.storageReference
                                             .externalDocumentRefs > 0
-                                            ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                                            ? "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-300"
                                             : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                                         }`}
                                       >
@@ -2734,7 +2734,7 @@ export default function ProjectDocumentsWorkspace({
                                 </span>
                               </div>
                               {document.description && (
-                                <p className="mt-1 line-clamp-1 text-xs text-gray-500 dark:text-gray-400">
+                                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
                                   {document.description}
                                 </p>
                               )}
@@ -2857,7 +2857,7 @@ export default function ProjectDocumentsWorkspace({
                                 !document.knowledgeSync?.lastError &&
                                 pipeline.errorMessage)) && (
                               <p
-                                className="mt-1 line-clamp-1 text-[11px] text-rose-600 dark:text-rose-400"
+                                className="mt-1 line-clamp-1 text-[11px] text-error-600 dark:text-error-400"
                                 title={pipeline.errorMessage}
                               >
                                 {pipeline.errorMessage}
@@ -4640,7 +4640,7 @@ export default function ProjectDocumentsWorkspace({
                                   {t("extractedChunksHeading")}
                                 </h3>
                                 {totalChunks > 0 && (
-                                  <span className="truncate text-xs text-gray-400 tabular-nums dark:text-gray-500">
+                                  <span className="truncate text-xs text-gray-500 tabular-nums dark:text-gray-400">
                                     {totalTokens > 0
                                       ? t("extractedChunksMetaWithTokens", {
                                           chunks: totalChunks,

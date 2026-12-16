@@ -12,17 +12,17 @@ const AvatarText: React.FC<AvatarTextProps> = ({ name, className = "" }) => {
     .toUpperCase()
     .slice(0, 2);
 
-  // Generate a consistent pastel color based on the name
+  // Generate a consistent high-contrast color token based on the name (WCAG AA >= 4.5:1)
   const getColorClass = (name: string) => {
     const colors = [
-      "bg-brand-100 text-brand-600",
-      "bg-pink-100 text-pink-600",
-      "bg-cyan-100 text-cyan-600",
-      "bg-orange-100 text-orange-600",
-      "bg-green-100 text-green-600",
-      "bg-purple-100 text-purple-600",
-      "bg-yellow-100 text-yellow-600",
-      "bg-error-100 text-error-600",
+      "bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300",
+      "bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300",
+      "bg-blue-light-100 text-blue-light-700 dark:bg-blue-light-500/20 dark:text-blue-light-300",
+      "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
+      "bg-success-100 text-success-700 dark:bg-success-500/20 dark:text-success-300",
+      "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300",
+      "bg-warning-100 text-warning-700 dark:bg-warning-500/20 dark:text-warning-300",
+      "bg-error-100 text-error-700 dark:bg-error-500/20 dark:text-error-300",
     ];
 
     const index = name

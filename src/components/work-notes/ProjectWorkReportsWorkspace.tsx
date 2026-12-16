@@ -105,6 +105,8 @@ import WorkReportDriftPanel from "./work-report-ai/WorkReportDriftPanel";
 import WorkReportPeriodPulseDrawer, {
   type LeaderDraftSeedPayload,
 } from "./work-report-ai/WorkReportPeriodPulseDrawer";
+import { useCaptureAiAvailability } from "@/lib/queries/work-notes/capture-assistant.api";
+import WorkReportAssistantPanel from "./capture-assistant/WorkReportAssistantPanel";
 
 const FIELD_CLASS =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:placeholder:text-gray-500";
@@ -323,6 +325,14 @@ function ReportEditor({
   const locale = useLocale();
   const aiLanguage: WorkReportAiLanguage = locale.startsWith("en") ? "en" : "vi";
   const autoDraftMutation = useWorkReportAutoDraftMutation(projectId);
+  const { data: captureAiAvailability } = useCaptureAiAvailability(
+    projectId,
+    true,
+  );
+  const workReportAssistantEnabled = Boolean(
+    captureAiAvailability?.WORK_REPORT_ASSISTANT,
+  );
+  const [reportAssistantOpen, setReportAssistantOpen] = useState(false);
   const [autoDraftPreview, setAutoDraftPreview] =
     useState<WorkReportAutoDraftResult | null>(null);
   const [autoDraftError, setAutoDraftError] = useState<string | null>(null);
@@ -483,7 +493,13 @@ function ReportEditor({
             <button
               type="button"
               disabled={autoDraftMutation.isPending}
-              onClick={() => void handleGenerateAutoDraft()}
+              onClick={() => {
+                if (workReportAssistantEnabled) {
+                  setReportAssistantOpen((prev) => !prev);
+                } else {
+                  void handleGenerateAutoDraft();
+                }
+              }}
               data-testid="work-report-auto-draft-trigger"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/70 px-2.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
             >
@@ -540,6 +556,25 @@ function ReportEditor({
 
       {/* Bounded Scrollable Editor Body */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+        {workReportAssistantEnabled && reportAssistantOpen && (
+          <WorkReportAssistantPanel
+            projectId={projectId}
+            reportId={report.id}
+            reportVersion={report.currentVersionNumber ?? 1}
+            periodStart={report.periodStart}
+            periodEnd={report.periodEnd}
+            currentDraft={{ title: form.title, contentMarkdown: form.content }}
+            onApplyMergedDraft={(merged) => {
+              setForm({
+                title: merged.title,
+                content: merged.contentMarkdown,
+              });
+              setEditorMode("write");
+            }}
+            onClose={() => setReportAssistantOpen(false)}
+          />
+        )}
+
         <WorkReportAutoDraftPanel
           draft={autoDraftPreview}
           isLoading={autoDraftMutation.isPending}
@@ -578,7 +613,7 @@ function ReportEditor({
                   {t("reportTitleLabel")}
                   <span className="ms-0.5 text-error-600">*</span>
                 </span>
-                <span className="font-mono text-[11px] font-normal tabular-nums text-gray-400 dark:text-gray-500">
+                <span className="font-mono text-[11px] font-normal tabular-nums text-gray-500 dark:text-gray-400">
                   {form.title.length}/300
                 </span>
               </span>
@@ -604,7 +639,7 @@ function ReportEditor({
                   {t("reportContentLabel")}
                   <span className="ms-0.5 text-error-600">*</span>
                 </span>
-                <span className="font-mono text-[11px] font-normal tabular-nums text-gray-400 dark:text-gray-500">
+                <span className="font-mono text-[11px] font-normal tabular-nums text-gray-500 dark:text-gray-400">
                   {form.content.length.toLocaleString()}/30,000
                 </span>
               </span>
@@ -2841,7 +2876,7 @@ export default function ProjectWorkReportsWorkspace({
 
                     <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800/70">
                       {sortedReports.length === 0 ? (
-                        <p className="px-3.5 py-8 text-center text-xs text-gray-400 dark:text-gray-500">
+                        <p className="px-3.5 py-8 text-center text-xs text-gray-500 dark:text-gray-400">
                           {t("noMatchingReports")}
                         </p>
                       ) : (
@@ -2891,7 +2926,7 @@ export default function ProjectWorkReportsWorkspace({
                         </div>
                       </div>
                     ) : (
-                      <div className="hidden shrink-0 items-center justify-between border-t border-gray-100 bg-white/75 px-3.5 py-2 text-[11px] text-gray-400 md:flex dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-500">
+                      <div className="hidden shrink-0 items-center justify-between border-t border-gray-100 bg-white/75 px-3.5 py-2 text-[11px] text-gray-500 md:flex dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400">
                         <span>{t("filterTabs.all")}</span>
                         <span className="font-mono tabular-nums">
                           {t("cycleSubmittedProgress", {
@@ -2923,7 +2958,7 @@ export default function ProjectWorkReportsWorkspace({
                     )}
                   >
                     {!selectedReport ? (
-                      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center text-sm text-gray-400 dark:text-gray-500">
+                      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center text-sm text-gray-500 dark:text-gray-400">
                         <button
                           type="button"
                           onClick={() => setMobileDetailOpen(false)}

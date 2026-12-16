@@ -160,7 +160,7 @@ export default function SidebarProjectSwitcher({
         )}
         {isExpandedView && (
           <span className="min-w-0 flex-1">
-            <span className="block text-[9px] leading-3 font-medium tracking-wider text-gray-400 uppercase dark:text-gray-500">
+            <span className="block text-[9px] leading-3 font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400">
               {t("projectLabel")}
             </span>
             <span className="block truncate text-xs leading-4 font-semibold text-gray-800 transition-colors group-hover:text-gray-900 dark:text-gray-100 dark:group-hover:text-white">
@@ -202,7 +202,7 @@ export default function SidebarProjectSwitcher({
               {t("projectListLabel")}
             </span>
             {organizationName && (
-              <span className="max-w-32 truncate text-[10px] font-medium text-gray-400 dark:text-gray-500">
+              <span className="max-w-32 truncate text-[10px] font-medium text-gray-500 dark:text-gray-400">
                 {organizationName}
               </span>
             )}
@@ -251,7 +251,7 @@ export default function SidebarProjectSwitcher({
             </div>
           ) : projects.length > 0 ? (
             <>
-              <p className="px-2 pt-0.5 pb-1 text-[10px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500">
+              <p className="px-2 pt-0.5 pb-1 text-[10px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
                 {t("recentProjectsHeading")}
               </p>
               {filteredProjects.length === 0 ? (

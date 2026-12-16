@@ -197,7 +197,7 @@ export default function SidebarOrganizationSwitcher({
         </span>
         {isExpandedView && (
           <span className="min-w-0 flex-1">
-            <span className="block text-[9px] leading-3 font-medium tracking-wider text-gray-400 uppercase dark:text-gray-500">
+            <span className="block text-[9px] leading-3 font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400">
               {t("organizationLabel")}
             </span>
             <span className="block truncate text-[13px] leading-4 font-semibold text-gray-800 transition-colors group-hover:text-gray-900 dark:text-gray-100 dark:group-hover:text-white">

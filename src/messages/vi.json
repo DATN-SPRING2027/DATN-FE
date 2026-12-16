@@ -1250,7 +1250,8 @@
       "projectHandover": "Bàn giao",
       "projectMeetings": "Cuộc họp",
       "projectDocuments": "Tài liệu",
-      "projectWorkReports": "Báo cáo định kỳ"
+      "projectWorkReports": "Báo cáo định kỳ",
+      "knowledgeGap": "Khoảng trống tri thức"
     },
     "handoverSections": {
       "toggleAria": "Mở rộng hoặc thu gọn các mục con của Bàn giao",
@@ -1262,7 +1263,8 @@
       "sourcesSuccessor": "Tài liệu & Nguồn",
       "sourcesDeparting": "Tài liệu & Bản chụp",
       "qaSuccessor": "Hỏi AI & Làm rõ",
-      "qaDeparting": "Hỏi AI & Giải đáp"
+      "qaDeparting": "Hỏi AI & Giải đáp",
+      "copilot": "Trợ lý bàn giao"
     },
     "organizationLabel": "Tổ chức",
     "organizationSwitcherLabel": "Chọn tổ chức",
@@ -1503,7 +1505,9 @@
     "closeSearch": "Đóng tìm kiếm",
     "searchDialogLabel": "Tìm kiếm toàn hệ thống",
     "brandHomeLabel": "Đi tới bảng điều khiển",
-    "brandPlatformLabel": "Đi tới bảng điều khiển hệ thống"
+    "brandPlatformLabel": "Đi tới bảng điều khiển hệ thống",
+    "aiCompanion": "Trợ lý AI",
+    "quickChat": "Trò chuyện nhanh"
   },
   "userDropdown": {
     "accountMenu": "Menu tài khoản",
@@ -3713,7 +3717,7 @@
       "reviewCommentPlaceholder": "Nhập nhận xét xét duyệt (bắt buộc khi yêu cầu chỉnh sửa hoặc từ chối)…",
       "reviewCommentRequired": "Vui lòng nhập nhận xét khi yêu cầu chỉnh sửa hoặc từ chối.",
       "reviewerFeedbackLabel": "Nhận xét xét duyệt",
-      "submitGovernanceHint": "Ghi chú công việc sau khi lưu sẽ chuyển sang Chờ duyệt để Trưởng nhóm hoặc Quản lý độc lập xét duyệt trước khi đồng bộ vào SAG.",
+      "submitGovernanceHint": "Ghi chú công việc sau khi lưu sẽ chuyển sang Chờ duyệt để Trưởng nhóm hoặc Quản lý độc lập xét duyệt. Ghi chú đã duyệt vẫn là ghi chú tác nghiệp và không lập chỉ mục vào tìm kiếm tri thức AI chính thức.",
       "groupByTask": "Gom theo công việc",
       "groupByTimeline": "Theo thời gian",
       "unassignedGroup": "Ghi chú chung dự án",
@@ -4919,7 +4923,7 @@
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
       "shortContentNudge": "Chưa đủ 30 ký tự ({count}/30) · Tự động giữ ở Chờ duyệt",
-      "reviewWorkflowHint": "Lưu ghi chú sẽ gửi ở trạng thái Chờ duyệt để người xét duyệt độc lập (Trưởng nhóm hoặc Quản lý) phê duyệt trước khi đồng bộ SAG."
+      "reviewWorkflowHint": "Lưu ghi chú sẽ gửi ở trạng thái Chờ duyệt để người xét duyệt độc lập (Trưởng nhóm hoặc Quản lý) phê duyệt. Ghi chú công việc sau khi duyệt vẫn là ghi chú tác nghiệp và không lập chỉ mục vào tìm kiếm tri thức AI chính thức."
     },
     "assessment": {
       "title": "Kiểm tra thông tin theo Task",
@@ -7951,7 +7955,8 @@
     "uiImages": "Hình ảnh",
     "uiModals": "Hộp thoại",
     "uiVideos": "Video",
-    "meetings": "Meet"
+    "meetings": "Meet",
+    "projectKnowledgeGaps": "Khoảng trống tri thức"
   },
   "TokenUsage": {
     "modalTitle": "Mức sử dụng",
@@ -8963,6 +8968,942 @@
       "SAG_TIMEOUT": "Quá trình xử lý tri thức bị quá thời gian trước khi hoàn tất.",
       "SAG_STORAGE_ERROR": "Không thể đọc tệp nguồn từ hệ thống lưu trữ.",
       "SAG_UNKNOWN_ERROR": "Quá trình xử lý tri thức thất bại do lỗi không xác định."
+    }
+  },
+  "aiShared": {
+    "states": {
+      "loading": "Đang tải phản hồi AI…",
+      "searching": "Đang tìm kiếm tri thức dự án được ủy quyền…",
+      "empty": "Không có tri thức được ủy quyền nào khớp với yêu cầu này.",
+      "insufficientEvidence": "Không đủ tri thức dự án đã xác thực để trả lời một cách đáng tin cậy.",
+      "revoked": "Phản hồi này đã bị giữ lại vì một hoặc nhiều nguồn tham chiếu đã bị thu hồi hoặc không còn quyền truy cập.",
+      "staleContext": "Dữ liệu gốc đã thay đổi trong lúc chuẩn bị phản hồi. Hãy tải lại để xem ngữ cảnh mới nhất.",
+      "unauthorized": "Bạn không có quyền sử dụng trợ lý AI trong ngữ cảnh này.",
+      "featureDisabled": "Tính năng AI này chưa được bật cho không gian làm việc hiện tại.",
+      "providerUnavailable": "Nhà cung cấp mô hình AI tạm thời không khả dụng. Thông tin xác định từ hệ thống vẫn sẵn sàng.",
+      "engineUnavailable": "Hệ thống truy xuất tri thức tạm thời không khả dụng. Vui lòng thử lại.",
+      "authzUnavailable": "Không thể xác minh quyền truy cập nguồn tri thức. Vui lòng thử lại.",
+      "actionNotPermitted": "AI không thể tự động thực hiện thao tác này. Vui lòng sử dụng quy trình được phân quyền của hệ thống.",
+      "cancelled": "Đã hủy yêu cầu.",
+      "error": "Đã xảy ra lỗi khi kết nối tới dịch vụ AI."
+    },
+    "provenance": {
+      "operationalFact": "Dữ liệu vận hành hiện tại",
+      "verifiedKnowledge": "Tri thức dự án đã xác thực",
+      "userProvided": "Thông tin người dùng cung cấp",
+      "unreviewedContent": "Nội dung chưa được duyệt"
+    },
+    "limitations": {
+      "noAuthorizedEvidence": "Không tìm thấy tri thức dự án được ủy quyền trong phạm vi này.",
+      "evidenceTruncated": "Chỉ bao gồm các bằng chứng được ủy quyền có độ liên quan cao nhất.",
+      "operationalDataOnly": "Chỉ dựa trên dữ liệu vận hành hiện tại; không có tài liệu đã xác thực nào được trích dẫn.",
+      "modelUnavailableDeterministicOnly": "Bộ sinh AI không khả dụng; chỉ hiển thị các thông tin xác định.",
+      "unreviewedContentExcluded": "Bản nháp và ghi chú chưa duyệt không được tính là tri thức đã xác thực.",
+      "historicalVersionScope": "Kết quả phản ánh một mốc thời gian lịch sử được chỉ định.",
+      "informationNotRecorded": "Thông tin này chưa được ghi nhận trong ngữ cảnh dự án được ủy quyền."
+    },
+    "citations": {
+      "heading": "Nguồn đã xác thực ({count})",
+      "version": "Phiên bản {version}",
+      "openSource": "Mở nguồn tài liệu",
+      "openSection": "Mở mục liên quan",
+      "openInAiChat": "Mở trong AI Chat",
+      "openRelatedTask": "Mở công việc liên quan",
+      "noCitations": "Không có trích dẫn tài liệu đã xác thực"
+    },
+    "actions": {
+      "retry": "Thử lại",
+      "refresh": "Làm mới ngữ cảnh",
+      "cancel": "Hủy",
+      "clear": "Xóa",
+      "openWorkflow": "Mở quy trình được phân quyền"
+    },
+    "advisory": {
+      "humanAuthorityNotice": "Nội dung do AI tạo chỉ mang tính hỗ trợ và không bao giờ tự phê duyệt, xuất bản, bàn giao hay chỉnh sửa bản ghi chính thức khi chưa có thao tác xác nhận của bạn."
+    }
+  },
+  "knowledgeSearch": {
+    "title": "Tìm kiếm tri thức",
+    "subtitle": "Khám phá tài liệu và báo cáo dự án đã xác thực mà không cần AI sinh câu trả lời.",
+    "tabs": {
+      "workspaceAria": "Chế độ xem không gian tri thức",
+      "search": "Tìm kiếm tri thức",
+      "universe": "Vũ trụ tri thức"
+    },
+    "projectSelectorLabel": "Dự án",
+    "projectSelectorAria": "Chọn dự án để tìm kiếm tri thức",
+    "noProjectsTitle": "Chưa có dự án đang hoạt động",
+    "noProjectsDescription": "Tham gia một dự án đang hoạt động để tìm kiếm tri thức đã xác thực.",
+    "openProjects": "Xem danh sách dự án",
+    "searchPlaceholder": "Tìm tài liệu, báo cáo đã duyệt theo từ khóa hoặc ý nghĩa (tiếng Việt/tiếng Anh)…",
+    "searchInputAria": "Tìm kiếm tri thức dự án",
+    "searchButton": "Tìm kiếm",
+    "searchingButton": "Đang tìm…",
+    "clearSearch": "Xóa tìm kiếm",
+    "cancelSearch": "Hủy",
+    "shortcutHint": "Nhấn / để nhập nhanh, Enter để tìm kiếm",
+    "validationQueryRequired": "Vui lòng nhập từ khóa hoặc câu hỏi để tìm kiếm.",
+    "validationQueryTooLong": "Truy vấn không được vượt quá 4.000 ký tự.",
+    "validationVersionInvalid": "Số phiên bản phải là số nguyên dương.",
+    "filters": {
+      "toggle": "Bộ lọc",
+      "activeCount": "{count} đang lọc",
+      "sourceTypeLabel": "Loại nguồn",
+      "sourceTypes": {
+        "all": "Tất cả nguồn đã xác thực",
+        "PROJECT_DOCUMENT": "Tài liệu dự án",
+        "WORK_REPORT": "Báo cáo công việc",
+        "SAG_DOCUMENT": "Tri thức đã lập chỉ mục"
+      },
+      "taskLabel": "Công việc liên kết",
+      "taskAll": "Tất cả công việc",
+      "versionLabel": "Phiên bản chính xác",
+      "versionPlaceholder": "Mọi phiên bản (vd. 2)",
+      "clearFilters": "Xóa bộ lọc",
+      "eligibilityNote": "Chỉ tìm trong tri thức dự án đã duyệt và đủ điều kiện. Bản nháp, nguồn đã thu hồi và ghi chú công việc chưa duyệt được loại trừ."
+    },
+    "results": {
+      "summary": "Hiển thị {from}–{to} trên {total} kết quả đã xác thực",
+      "summarySingle": "Hiển thị 1 trên 1 kết quả đã xác thực",
+      "boundedHint": "Giới hạn tối đa {max} kết quả được ủy quyền · 0 lần gọi AI sinh câu trả lời",
+      "focusedHint": "Chỉ hiển thị các kết quả đã xác thực phù hợp · 0 lần gọi AI sinh câu trả lời",
+      "rankLabel": "#{rank}",
+      "versionBadge": "v{version}",
+      "versionIdLabel": "Mã phiên bản: {id}",
+      "pageSingle": "Trang {page}",
+      "pageRange": "Trang {from}–{to}",
+      "taskLinkedBadge": "Gắn công việc",
+      "inspectSection": "Xem chi tiết mục",
+      "openingSource": "Đang kiểm tra quyền…",
+      "sourceRevokedError": "Nguồn này không còn khả dụng hoặc quyền truy cập của bạn đã bị thu hồi.",
+      "sourceAuthzError": "Không thể xác minh quyền truy cập nguồn lúc này. Vui lòng thử lại.",
+      "pagination": {
+        "previous": "Trang trước",
+        "next": "Trang sau",
+        "pageOf": "Trang {page} / {totalPages}"
+      }
+    },
+    "idle": {
+      "title": "Tìm kiếm tri thức dự án đã xác thực",
+      "description": "Nhập thuật ngữ chính xác, cách diễn đạt ngữ nghĩa hoặc câu hỏi tiếng Việt để tìm đoạn bằng chứng kèm phiên bản chính xác.",
+      "tipExact": "Thuật ngữ & chính sách chính xác",
+      "tipSemantic": "Diễn đạt theo ngữ nghĩa tự nhiên",
+      "tipVietnamese": "Hỗ trợ tiếng Việt & tiếng Anh"
+    },
+    "empty": {
+      "title": "Không có bằng chứng đã xác thực phù hợp",
+      "description": "Không có tri thức đủ điều kiện được ủy quyền nào trong dự án này khớp truy vấn và bộ lọc. Phạm vi tìm kiếm không bao giờ tự động mở rộng.",
+      "modifyFilters": "Điều chỉnh bộ lọc"
+    },
+    "errors": {
+      "providerUnavailable": "Dịch vụ tìm kiếm tạm thời không khả dụng. Vui lòng thử lại sau giây lát.",
+      "indexUnavailable": "Chỉ mục tri thức dự án tạm thời không khả dụng. Vui lòng thử lại sau."
+    },
+    "disabled": {
+      "title": "Tìm kiếm tri thức hiện đang tắt",
+      "description": "Quản trị hệ thống chưa bật Tìm kiếm tri thức cho môi trường này. Bạn vẫn có thể khám phá tri thức trong Vũ trụ tri thức.",
+      "switchToUniverse": "Mở Vũ trụ tri thức"
+    },
+    "unauthorized": {
+      "title": "Không thể truy cập tri thức dự án",
+      "description": "Bạn không có quyền thành viên đang hoạt động để tìm kiếm tri thức trong dự án này."
+    },
+    "sectionPreview": {
+      "title": "Trích đoạn bằng chứng đã xác thực",
+      "close": "Đóng",
+      "locator": "Vị trí",
+      "version": "Phiên bản chính xác"
+    },
+    "chatContext": {
+      "loading": "Đang xác minh nguồn tri thức được tham chiếu…",
+      "badge": "Tham chiếu từ Tìm kiếm tri thức",
+      "meta": "{title} · v{version}",
+      "metaNoVersion": "{title}",
+      "insertPrompt": "Hỏi về nguồn này",
+      "promptTemplate": "Tóm tắt các nội dung chính trong \"{title}\" (phiên bản {version}) kèm trích dẫn đã xác thực.",
+      "promptTemplateNoVersion": "Tóm tắt các nội dung chính trong \"{title}\" kèm trích dẫn đã xác thực.",
+      "unavailable": "Nguồn tri thức được tham chiếu không còn khả dụng hoặc quyền truy cập của bạn đã bị thu hồi.",
+      "dismiss": "Đóng tham chiếu"
+    }
+  },
+  "taskAssistant": {
+    "title": "Trợ lý công việc",
+    "subtitle": "Hỏi đáp theo ngữ cảnh công việc (chỉ đọc)",
+    "askAiButton": "Hỏi AI",
+    "openPanelAria": "Mở Trợ lý công việc cho {key}",
+    "closePanelAria": "Đóng Trợ lý công việc",
+    "refreshContextAria": "Làm mới ngữ cảnh công việc hiện tại",
+    "header": {
+      "currentTaskLabel": "Công việc hiện tại",
+      "statusLabel": "Trạng thái",
+      "priorityLabel": "Độ ưu tiên",
+      "assigneeLabel": "Người phụ trách",
+      "unassigned": "Chưa phân công",
+      "dueDateLabel": "Hạn hoàn thành",
+      "noDueDate": "Chưa đặt",
+      "revisionLabel": "Bản ngữ cảnh {revision}",
+      "handoverLinked": "{count, plural, one {# bàn giao liên kết} other {# bàn giao liên kết}}",
+      "linkedSourcesCount": "{count, plural, one {# nguồn đã duyệt liên kết} other {# nguồn đã duyệt liên kết}}",
+      "unreviewedNotesNotice": "{count, plural, one {# ghi chú công việc chưa duyệt được loại khỏi quyết định đã kiểm chứng} other {# ghi chú công việc chưa duyệt được loại khỏi quyết định đã kiểm chứng}}"
+    },
+    "suggested": {
+      "heading": "Câu hỏi gợi ý",
+      "objective": "Mục tiêu của công việc này là gì?",
+      "next_steps": "Những việc nào cần hoàn thành?",
+      "related_docs": "Những tài liệu nào có liên quan?",
+      "technical_decisions": "Các quyết định kỹ thuật nào đã được ghi nhận?",
+      "blockers": "Hiện đang có vướng mắc hoặc trở ngại nào?",
+      "dependencies": "Cần nắm rõ những phụ thuộc nào?",
+      "approved_version": "Cần tuân theo phiên bản đã duyệt nào?",
+      "missing_info": "Đang thiếu những thông tin nào?",
+      "new_assignee_start": "Người phụ trách mới nên bắt đầu từ đâu?",
+      "historical_decision": "Có quyết định lịch sử nào liên quan không?"
+    },
+    "provenance": {
+      "operationalFactsTitle": "Dữ kiện vận hành hiện tại (bản ghi công việc — không trích dẫn tài liệu)",
+      "verifiedKnowledgeTitle": "Tri thức dự án đã kiểm chứng (có trích dẫn nguồn)",
+      "userProvidedTitle": "Thông tin do người dùng cung cấp",
+      "unreviewedExcludedTitle": "Ghi chú chưa duyệt đã được loại trừ",
+      "missingInfoTitle": "Thông tin chưa được ghi nhận",
+      "actionRefusedTitle": "Thông báo chế độ chỉ đọc",
+      "operationalBadge": "Dữ kiện vận hành · Trực tiếp",
+      "verifiedBadge": "Tri thức kiểm chứng · Có trích dẫn",
+      "userProvidedBadge": "Người dùng cung cấp",
+      "unreviewedBadge": "Chưa duyệt · Không chính thức"
+    },
+    "composer": {
+      "label": "Đặt câu hỏi về công việc này",
+      "placeholder": "Hỏi về trạng thái, vướng mắc, quyết định kỹ thuật hoặc nơi cần bắt đầu…",
+      "sendButton": "Hỏi",
+      "sendingButton": "Đang trả lời…",
+      "cancelButton": "Dừng",
+      "readOnlyHint": "Chỉ đọc: Trợ lý công việc không bao giờ đổi trạng thái, chuyển giao công việc hay phê duyệt tài liệu."
+    },
+    "states": {
+      "emptyTitle": "Hỏi về công việc này",
+      "emptyDescription": "Xem dữ kiện vận hành trực tiếp của công việc tách biệt rõ với tri thức dự án đã duyệt có trích dẫn.",
+      "loadingContext": "Đang tải ngữ cảnh công việc hiện tại…",
+      "answering": "Đang kiểm tra trạng thái công việc và tri thức dự án được ủy quyền…",
+      "contextRefreshed": "Ngữ cảnh công việc đã được cập nhật mới nhất trước khi trả lời.",
+      "staleBanner": "Công việc đã thay đổi sau các câu trả lời trước bên dưới. Hãy hỏi lại để nhận dữ kiện mới nhất.",
+      "staleTurnTag": "Bản ngữ cảnh cũ",
+      "revokedTitle": "Câu trả lời bị chặn bởi lớp bảo vệ quyền truy cập",
+      "revokedDescription": "Một nguồn tri thức hỗ trợ đã bị thu hồi hoặc không còn được ủy quyền trong lúc tạo câu trả lời.",
+      "actionRefusedHint": "Vui lòng dùng thao tác trong chi tiết công việc hoặc luồng bàn giao được ủy quyền để thực hiện thay đổi.",
+      "unauthorizedTitle": "Không thể dùng Trợ lý công việc",
+      "unauthorizedDescription": "Bạn không có tư cách thành viên hoạt động của dự án hoặc không đủ quyền dùng Trợ lý công việc này.",
+      "unavailableTitle": "Trợ lý công việc tạm thời không khả dụng",
+      "unavailableDescription": "Không thể kết nối tới dịch vụ trợ lý. Vui lòng thử lại sau giây lát.",
+      "cancelledNotice": "Đã hủy yêu cầu do chuyển công việc hoặc thay đổi phiên hỏi đáp."
+    },
+    "sources": {
+      "citationsHeading": "Trích dẫn đã kiểm chứng ({count})",
+      "linkedHeading": "Nguồn đã duyệt liên kết ({count})",
+      "versionBadge": "v{version}",
+      "taskLinkedBadge": "Gắn với công việc",
+      "pageRange": "tr. {from}–{to}",
+      "pageSingle": "tr. {from}",
+      "openSource": "Mở nguồn",
+      "openHandover": "Mở bàn giao",
+      "noCitationsOperational": "Dữ kiện vận hành từ cơ sở dữ liệu công việc — không gắn trích dẫn tài liệu."
+    },
+    "actions": {
+      "clearConversation": "Xóa hội thoại",
+      "retry": "Thử lại",
+      "refreshContext": "Làm mới",
+      "openWorkflow": "Mở luồng công việc"
+    }
+  },
+  "knowledgeGap": {
+    "pageTitle": "Khoảng trống tri thức",
+    "title": "Khoảng trống tri thức",
+    "subtitle": "Phát hiện rủi ro liên tục tri thức dự án từ quy tắc nghiệp vụ tất định và khắc phục qua quy trình được ủy quyền.",
+    "breadcrumb": "Khoảng trống tri thức",
+    "tabs": {
+      "findings": "Phát hiện ({count})",
+      "records": "Bản ghi khoảng trống ({count})",
+      "rules": "Chính sách quy tắc ({count})"
+    },
+    "controls": {
+      "runDetection": "Chạy phát hiện",
+      "runningDetection": "Đang phân tích…",
+      "refresh": "Làm mới",
+      "createGapRecord": "Báo cáo khoảng trống tri thức",
+      "lastEvaluated": "Đánh giá gần nhất: {time}",
+      "neverRun": "Chưa chạy phát hiện nào",
+      "scopedNotice": "Đang hiển thị các phát hiện thuộc thực thể bạn có quyền xem. Thống kê toàn dự án chỉ hiển thị với Trưởng nhóm dự án."
+    },
+    "summary": {
+      "totalActive": "Phát hiện đang mở",
+      "confirmedViolations": "Vi phạm đã xác nhận",
+      "potentialImprovements": "Cần cải thiện",
+      "insufficientOrUnavailable": "Đang xử lý / Chưa xác minh",
+      "criticalAndHigh": "Nghiêm trọng & Cao"
+    },
+    "evaluationStatus": {
+      "VERIFIED": "Đã xác minh",
+      "PARTIAL_UNAVAILABLE": "Một phần — có dịch vụ tri thức không khả dụng",
+      "UNAVAILABLE": "Không thể đánh giá — trạng thái chưa rõ không phải khỏe",
+      "NEVER_RUN": "Chưa đánh giá"
+    },
+    "filters": {
+      "ruleLabel": "Nhóm / Quy tắc",
+      "severityLabel": "Mức độ",
+      "statusClassLabel": "Phân loại",
+      "stateLabel": "Trạng thái",
+      "allRules": "Tất cả quy tắc",
+      "allSeverities": "Tất cả mức độ",
+      "allStatusClasses": "Tất cả phân loại",
+      "allStates": "Đang mở & Mở lại",
+      "includeCleared": "Tất cả (gồm đã hết điều kiện)",
+      "reset": "Đặt lại bộ lọc"
+    },
+    "rules": {
+      "GAP-01": "GAP-01 · Thiếu ghi chú công việc bắt buộc",
+      "GAP-02": "GAP-02 · Thiếu tri thức triển khai",
+      "GAP-03": "GAP-03 · Thiếu bằng chứng xác thực",
+      "GAP-04": "GAP-04 · Bằng chứng lỗi thời hoặc đã thu hồi",
+      "GAP-05": "GAP-05 · Vấn đề khả dụng tri thức",
+      "GAP-06": "GAP-06 · Chặn sẵn sàng bàn giao",
+      "GAP-07": "GAP-07 · Xung đột tri thức chưa giải quyết",
+      "GAP-08": "GAP-08 · Thiếu quan hệ tri thức rõ ràng",
+      "GAP-09": "GAP-09 · Yêu cầu làm rõ còn tồn đọng",
+      "GAP-10": "GAP-10 · Tập trung tri thức trọng yếu"
+    },
+    "ruleSupport": {
+      "SUPPORTED": "Đang hỗ trợ",
+      "NOT_APPLICABLE": "Không áp dụng",
+      "NOT_IMPLEMENTED": "Chưa triển khai"
+    },
+    "severity": {
+      "CRITICAL": "Nghiêm trọng",
+      "HIGH": "Cao",
+      "MEDIUM": "Trung bình",
+      "LOW": "Thấp"
+    },
+    "statusClass": {
+      "CONFIRMED_VIOLATION": "Vi phạm đã xác nhận",
+      "POTENTIAL_IMPROVEMENT": "Cơ hội cải thiện",
+      "INSUFFICIENT_INFORMATION": "Chưa đủ thông tin",
+      "EVALUATION_UNAVAILABLE": "Không thể đánh giá"
+    },
+    "lifecycle": {
+      "ACTIVE": "Đã phát hiện",
+      "REOPENED": "Tái diễn",
+      "CLEARED": "Hết điều kiện",
+      "OPEN": "Đang mở",
+      "IN_PROGRESS": "Đang xử lý",
+      "RESOLVED": "Đã giải quyết"
+    },
+    "entityTypes": {
+      "TASK": "Công việc",
+      "PROJECT_DOCUMENT": "Tài liệu dự án",
+      "WORK_REPORT": "Báo cáo định kỳ",
+      "WORK_NOTE": "Ghi chú công việc",
+      "HANDOVER": "Bàn giao",
+      "HANDOVER_ITEM": "Mục bàn giao",
+      "HANDOVER_FOLLOW_UP": "Theo dõi làm rõ",
+      "CONFLICT": "Xung đột",
+      "PROJECT": "Dự án"
+    },
+    "card": {
+      "ruleVersion": "Quy tắc {ruleId} v{version}",
+      "detectedAt": "Phát hiện lúc {time}",
+      "reopenedCount": "Tái diễn {count} lần",
+      "factsHeading": "Dữ kiện kích hoạt",
+      "evidenceHeading": "Tham chiếu bằng chứng",
+      "remediationHeading": "Khuyến nghị khắc phục",
+      "linkedRecord": "Bản ghi theo dõi: {status}",
+      "inspectDetails": "Xem chi tiết & Khắc phục"
+    },
+    "drawer": {
+      "title": "Chi tiết phát hiện khoảng trống tri thức",
+      "close": "Đóng",
+      "recheck": "Kiểm tra lại dữ kiện hiện tại",
+      "rechecking": "Đang kiểm tra lại…",
+      "recheckCleared": "Đã xác minh: điều kiện kích hoạt không còn tồn tại. Phát hiện đã được chuyển sang hết điều kiện.",
+      "recheckStillPresent": "Đã kiểm tra lại: điều kiện kích hoạt vẫn đang tồn tại.",
+      "recheckUnavailable": "Không thể đánh giá: dịch vụ dữ liệu gốc không khả dụng. Trạng thái phát hiện được giữ nguyên.",
+      "aiExplanationHeading": "Giải thích tác động liên tục",
+      "requestAiExplanation": "Tạo tóm tắt AI",
+      "generatingAiExplanation": "Đang tạo tóm tắt…",
+      "aiExplanationAdvisory": "Tóm tắt AI tùy chọn chỉ diễn giải lại dữ kiện tất định và không bao giờ thay đổi kết quả quy tắc.",
+      "aiExplanationUnavailable": "Giải thích AI hiện không khả dụng; dữ kiện tất định và khuyến nghị khắc phục vẫn hoạt động bình thường.",
+      "deterministicSummaryLabel": "Kết luận tất định",
+      "continuityImpactLabel": "Tác động liên tục tri thức",
+      "nextStepLabel": "Bước tiếp theo khuyến nghị",
+      "authorizedActionsHeading": "Hành động được ủy quyền",
+      "versionConflict": "Phát hiện này vừa thay đổi đồng thời. Đã làm mới trạng thái mới nhất — vui lòng xem lại trước khi xác nhận."
+    },
+    "actions": {
+      "openTask": "Mở công việc",
+      "openCaptureEditor": "Mở trình ghi nhận",
+      "openIndexingDetail": "Xem chi tiết lỗi lập chỉ mục",
+      "openDocumentReview": "Mở duyệt tài liệu",
+      "openWorkReport": "Mở báo cáo định kỳ",
+      "openHandover": "Mở gói bàn giao",
+      "openHandoverFollowUps": "Mở theo dõi bàn giao",
+      "openConflictResolution": "Mở hộp thư xung đột",
+      "retryIndexing": "Thử lập chỉ mục lại",
+      "createGapRecord": "Tạo bản ghi khoảng trống",
+      "createRemediationTask": "Tạo công việc khắc phục",
+      "remediationSuccess": "Đã hoàn tất hành động khắc phục.",
+      "retryTriggered": "Đã gửi yêu cầu lập chỉ mục lại.",
+      "taskCreated": "Đã tạo công việc khắc phục {key}.",
+      "gapRecordCreated": "Đã gửi bản ghi khoảng trống tri thức."
+    },
+    "records": {
+      "emptyTitle": "Chưa có bản ghi khoảng trống chính thức",
+      "emptyDescription": "Bản ghi khoảng trống theo hợp đồng DATN-413 chỉ được tạo khi người dùng có quyền xác nhận gửi rõ ràng.",
+      "reasonLabel": "Lý do",
+      "reasons": {
+        "INSUFFICIENT_EVIDENCE": "Không đủ bằng chứng",
+        "REQUIRED_KNOWLEDGE_MISSING": "Thiếu tri thức bắt buộc",
+        "REQUIRED_KNOWLEDGE_OVERDUE": "Tri thức bắt buộc quá hạn"
+      },
+      "referencesHeading": "Tham chiếu liên kết",
+      "referenceUnavailable": "Không khả dụng (đã thu hồi hoặc không có quyền)",
+      "startProgress": "Bắt đầu xử lý",
+      "resolve": "Đánh dấu đã giải quyết",
+      "resolvedBy": "Giải quyết lúc {time}",
+      "resolutionNoteLabel": "Ghi chú giải quyết"
+    },
+    "createModal": {
+      "title": "Gửi bản ghi khoảng trống tri thức chính thức",
+      "taskTitle": "Tạo công việc khắc phục",
+      "description": "Xác nhận gửi. Bản ghi chính thức chỉ được tạo sau thao tác xác nhận của bạn.",
+      "fieldTitle": "Tiêu đề tóm tắt",
+      "fieldTitlePlaceholder": "Mô tả tri thức đang thiếu hoặc bị chặn",
+      "fieldDescription": "Bối cảnh và tác động",
+      "fieldDescriptionPlaceholder": "Giải thích tri thức cần bổ sung và ảnh hưởng đến tính liên tục",
+      "fieldReason": "Lý do",
+      "fieldSeverity": "Mức độ",
+      "cancel": "Hủy",
+      "confirmSubmit": "Xác nhận & Gửi",
+      "submitting": "Đang gửi…",
+      "validationError": "Vui lòng nhập tiêu đề và mô tả (tối thiểu 3 ký tự)."
+    },
+    "resolveModal": {
+      "title": "Giải quyết bản ghi khoảng trống tri thức",
+      "description": "Trạng thái đã giải quyết là cuối cùng theo hợp đồng DATN-413 R0.8. Nhập ghi chú giải quyết và tham chiếu bằng chứng, hoặc giải thích lý do chưa có tham chiếu.",
+      "fieldNote": "Ghi chú giải quyết",
+      "fieldNotePlaceholder": "Tóm tắt cách đã khắc phục khoảng trống và nội dung đã xác minh",
+      "fieldRefKind": "Loại tham chiếu bằng chứng (tùy chọn)",
+      "fieldRefId": "Mã tham chiếu 24 ký tự hex (tùy chọn)",
+      "refNone": "Không gắn tham chiếu (giải thích tối thiểu 15 ký tự trong ghi chú)",
+      "cancel": "Hủy",
+      "confirm": "Xác nhận giải quyết",
+      "resolving": "Đang giải quyết…",
+      "validationError": "Vui lòng nhập ghi chú giải quyết (tối thiểu 15 ký tự nếu không gắn tham chiếu)."
+    },
+    "handoverPanel": {
+      "title": "Khoảng trống tri thức bàn giao (G09)",
+      "subtitle": "Nguồn sự thật duy nhất cho các rủi ro liên tục tri thức tất định của gói bàn giao này.",
+      "openFullWorkspace": "Mở không gian khoảng trống tri thức",
+      "empty": "Không phát hiện khoảng trống tri thức nào đang mở cho gói bàn giao này.",
+      "unavailable": "Chưa thể đánh giá khoảng trống bàn giao — trạng thái chưa rõ không được coi là khỏe."
+    },
+    "states": {
+      "loading": "Đang tải danh sách khoảng trống tri thức…",
+      "emptyTitle": "Không có phát hiện khoảng trống phù hợp",
+      "emptyDescription": "Không có phát hiện nào đang mở khớp với bộ lọc trong phạm vi quyền của bạn.",
+      "emptyNeverRun": "Chạy phát hiện tất định để kiểm tra công việc, tài liệu, khả dụng tri thức, bàn giao và xung đột.",
+      "disabledTitle": "Tính năng phát hiện khoảng trống tri thức chưa được bật",
+      "disabledDescription": "Tính năng này hiện đang tắt trong không gian làm việc.",
+      "unauthorizedTitle": "Quyền truy cập bị giới hạn",
+      "unauthorizedDescription": "Cần là thành viên đang hoạt động của dự án để xem khoảng trống tri thức.",
+      "errorTitle": "Không thể tải danh sách khoảng trống tri thức",
+      "retry": "Thử lại"
+    },
+    "explanations": {
+      "GAP_01_HIGH_PRIORITY_HANDOVER_TASK_NO_NOTE": "Công việc ưu tiên cao {taskKey} ({priority}) thuộc gói bàn giao đang mở nhưng có 0 Ghi chú công việc đã xác nhận.",
+      "GAP_01_HANDOVER_TASK_NO_NOTE": "Công việc {taskKey} ({priority}) thuộc gói bàn giao đang mở nhưng có 0 Ghi chú công việc đã xác nhận.",
+      "GAP_02_REQUIRED_ITEM_GAP_REMAINS": "Mục bàn giao bắt buộc này đang được đánh dấu GAP_REMAINS và còn thiếu tri thức triển khai cần thiết.",
+      "GAP_03_VALIDATION_CHANGES_REQUESTED": "Bằng chứng xác thực bắt buộc của mục bàn giao này đang có yêu cầu chỉnh sửa sau rà soát.",
+      "GAP_03_VALIDATION_PENDING": "Mục bàn giao này yêu cầu bằng chứng xác thực và hiện vẫn đang chờ rà soát.",
+      "GAP_04_PINNED_SOURCE_REVOKED": "Nguồn {sourceKind} (v{pinnedVersion}) được ghim trong gói bàn giao đã bị thu hồi hoặc không còn đủ điều kiện/quyền đọc.",
+      "GAP_04_PINNED_SOURCE_SUPERSEDED": "Nguồn {sourceKind} v{pinnedVersion} được ghim đã bị thay thế bởi phiên bản mới hơn v{currentVersion} đã được phê duyệt (lệch phiên bản).",
+      "GAP_04_SOURCE_KNOWLEDGE_REVOKED": "{sourceKind} v{approvedVersion} đã bị thu hồi khỏi trạng thái khả dụng tri thức AI.",
+      "GAP_05_PENDING_REVIEW": "{sourceKind} v{version} đang chờ phê duyệt nên chưa đủ điều kiện truy xuất AI. Đây không phải thiếu tri thức đã xác nhận.",
+      "GAP_05_INDEX_FAILED": "{sourceKind} v{approvedVersion} đã được phê duyệt nhưng lỗi lập chỉ mục tri thức ({sanitizedErrorCode}). Đây là lỗi dịch vụ lập chỉ mục, không phải thiếu tri thức đã xác nhận.",
+      "GAP_05_INDEX_QUEUED": "{sourceKind} v{approvedVersion} đã được phê duyệt và đang chờ trong hàng đợi lập chỉ mục ({progress}%). Trạng thái khả dụng chưa được xác nhận đã lập chỉ mục.",
+      "GAP_05_INDEX_INDEXING": "{sourceKind} v{approvedVersion} đã được phê duyệt và đang được lập chỉ mục ({progress}%). Trạng thái khả dụng chưa được xác nhận đã lập chỉ mục.",
+      "GAP_05_INDEX_PAUSED": "{sourceKind} v{approvedVersion} đã được phê duyệt nhưng quá trình lập chỉ mục đang tạm dừng ({progress}%). Trạng thái khả dụng chưa được xác nhận đã lập chỉ mục.",
+      "GAP_05_INDEX_UNVERIFIED": "Trạng thái khả dụng tri thức của {sourceKind} v{approvedVersion} đã phê duyệt hiện chưa xác minh (UNVERIFIED). Trạng thái chưa rõ không bao giờ được coi là khỏe.",
+      "GAP_05_TASK_NOTE_PENDING_REVIEW": "Ghi chú công việc đã gửi hiện đang chờ rà soát. Nội dung đang chờ rà soát không bị coi là thiếu tri thức.",
+      "GAP_05_EVALUATION_UNAVAILABLE": "Không thể đánh giá khả dụng tri thức do dịch vụ Capture/Tri thức không khả dụng. Trạng thái chưa rõ không bao giờ được báo là khỏe.",
+      "GAP_06_HANDOVER_READINESS_BLOCKER": "Kiểm tra sẵn sàng bàn giao chính thức ghi nhận chặn {blockerCode} trên gói bàn giao đang mở này.",
+      "GAP_06_EVALUATION_UNAVAILABLE": "Không thể đánh giá mức độ sẵn sàng bàn giao do dịch vụ Bàn giao không khả dụng. Trạng thái này là chưa rõ, không phải khỏe.",
+      "GAP_07_UNRESOLVED_CONFLICT": "Xung đột tri thức chưa được giải quyết ({conflictSubtype}, trạng thái {status}) do hệ thống giải quyết xung đột ghi nhận.",
+      "GAP_07_EVALUATION_UNAVAILABLE": "Không thể kiểm tra xung đột tri thức do dịch vụ xung đột của Knowledge Engine không khả dụng. Trạng thái này là chưa rõ, không phải khỏe.",
+      "GAP_09_ITEM_NEEDS_CLARIFICATION": "Người kế nhiệm đã đánh dấu mục bàn giao này là NEEDS_CLARIFICATION và yêu cầu làm rõ vẫn đang mở.",
+      "GAP_09_FOLLOW_UP_OVERDUE": "Yêu cầu làm rõ bàn giao vẫn đang MỞ và đã quá hạn ({dueAt}).",
+      "GAP_09_FOLLOW_UP_OPEN": "Yêu cầu làm rõ bàn giao đang MỞ với hạn xử lý {dueAt}."
+    },
+    "remediations": {
+      "ADD_TASK_WORK_NOTE": "Mở trình soạn Ghi chú công việc Capture cho công việc này để ghi lại quyết định triển khai, trường hợp biên và trạng thái hiện tại.",
+      "COMPLETE_HANDOVER_ITEM_KNOWLEDGE": "Mở không gian Bàn giao để bổ sung tài liệu triển khai còn thiếu và xuất bản phiên bản cập nhật.",
+      "SUBMIT_OR_REVIEW_VALIDATION_EVIDENCE": "Mở không gian Bàn giao để nộp hoặc rà soát bằng chứng xác thực bắt buộc.",
+      "RESOLVE_HANDOVER_CLARIFICATION": "Mở bảng theo dõi làm rõ bàn giao để giải đáp yêu cầu từ người kế nhiệm.",
+      "REPLACE_REVOKED_HANDOVER_SOURCE": "Mở không gian Bàn giao để thay thế nguồn đã bị thu hồi bằng nguồn hiện hành đã phê duyệt và xuất bản phiên bản mới.",
+      "UPDATE_SUPERSEDED_HANDOVER_SOURCE": "Xem lại phiên bản mới hơn đã được phê duyệt và xuất bản bản bàn giao cập nhật tham chiếu phiên bản hiện hành.",
+      "RESOLVE_HANDOVER_BLOCKER": "Mở không gian Bàn giao để xử lý chặn sẵn sàng được báo cáo theo quy trình bàn giao chuẩn.",
+      "RESOLVE_HANDOVER_FOLLOW_UP": "Mở bảng theo dõi bàn giao để người phụ trách cung cấp thông tin làm rõ và đánh dấu đã giải quyết.",
+      "RETRY_EVALUATION_WHEN_SERVICE_AVAILABLE": "Kiểm tra tình trạng các dịch vụ nền và chạy lại phát hiện khoảng trống tri thức khi dịch vụ khả dụng.",
+      "REVIEW_PENDING_SOURCE": "Mở quy trình duyệt tài liệu để người có thẩm quyền phê duyệt hoặc yêu cầu chỉnh sửa.",
+      "INSPECT_OR_RETRY_FAILED_INDEXING": "Mở chi tiết lỗi lập chỉ mục để xem mã lỗi đã lọc và thử lập chỉ mục lại nếu có quyền.",
+      "MONITOR_OR_RESUME_INDEXING": "Mở trạng thái tri thức của tài liệu để theo dõi hoặc tiếp tục lập chỉ mục cho đến khi hoàn tất.",
+      "VERIFY_KNOWLEDGE_AVAILABILITY": "Mở trạng thái tri thức của tài liệu để kiểm tra hoặc thử đồng bộ lại với hệ thống tri thức.",
+      "REVIEW_OR_REPLACE_REVOKED_SOURCE": "Xem xét có cần tài liệu thay thế đã phê duyệt hay khôi phục quyền truy cập qua quy trình duyệt hợp lệ.",
+      "REVIEW_PENDING_TASK_NOTE": "Mở không gian Ghi chú công việc Capture để rà soát ghi chú đã gửi.",
+      "RESOLVE_KNOWLEDGE_CONFLICT": "Mở hộp thư Xung đột tri thức để người có thẩm quyền chọn nguồn chính thức hoặc khoanh phạm vi cả hai nhận định."
+    },
+    "ruleRationales": {
+      "GAP-01": "Công việc nằm trong gói bàn giao đang mở có 0 Ghi chú công việc đã xác nhận (theo chính sách preflight Bàn giao; công việc đã hoàn thành ngoài phạm vi Bàn giao không bắt buộc phải có Ghi chú).",
+      "GAP-02": "Mục bàn giao bắt buộc được đánh dấu rõ ràng GAP_REMAINS trong quá trình rà soát nội dung.",
+      "GAP-03": "Mục bàn giao có evidenceRequired=true nhưng bằng chứng xác thực đang PENDING hoặc CHANGES_REQUESTED.",
+      "GAP-04": "Nguồn được ghim trong bàn giao bị thu hồi, không đủ điều kiện hoặc bị thay thế bởi phiên bản mới hơn, và nguồn đã duyệt bị thu hồi khỏi khả dụng tri thức AI (không bao giờ gắn cờ chỉ vì tuổi tài liệu).",
+      "GAP-05": "Các trạng thái đường ống Khả dụng tri thức Wave 2 (lỗi lập chỉ mục FAILED, QUEUED/INDEXING/PAUSED, UNVERIFIED, hoặc tài liệu/báo cáo/ghi chú đang PENDING_REVIEW; lỗi lập chỉ mục không bao giờ bị gắn nhãn là thiếu tri thức).",
+      "GAP-06": "Các chặn sẵn sàng hoàn tất bàn giao và hard blocker preflight do HandoverWorkflowService báo cáo nguyên văn.",
+      "GAP-07": "Xung đột tri thức chưa giải quyết do dịch vụ Giải quyết xung đột SAG báo cáo (PENDING_REVIEW, NEEDS_REVALIDATION, REVOKED_WINNER).",
+      "GAP-08": "Không áp dụng: hiện chưa có chính sách dự án nào bắt buộc gắn liên kết knowledge_relations trên công việc hay tài liệu.",
+      "GAP-09": "Yêu cầu làm rõ bàn giao đang mở (phân biệt quá hạn và còn hạn theo dueAt) cùng các mục bàn giao được đánh dấu NEEDS_CLARIFICATION.",
+      "GAP-10": "Chưa triển khai: chưa có quy trình gán sở hữu/độ phủ đáng tin cậy; nghiêm cấm chấm điểm rủi ro/năng suất cá nhân hoặc suy đoán nghỉ việc."
+    }
+  },
+  "captureAssistant": {
+    "common": {
+      "badge": "Trợ lý ghi nhận",
+      "humanReviewNotice": "Kết quả AI chỉ là bản đề xuất cho tới khi bạn chọn áp dụng và chủ động bấm Lưu / Gửi duyệt. Hệ thống không tự lưu, tự gửi, tự duyệt hay tự lập chỉ mục.",
+      "modeDeterministic": "Quy tắc có cấu trúc",
+      "modeLlmHybrid": "AI kết hợp",
+      "compareTitle": "So sánh bản gốc và bản đề xuất",
+      "originalLabel": "Bản nháp gốc",
+      "proposedLabel": "Bản đề xuất",
+      "selectSectionsLabel": "Chọn các mục muốn áp dụng",
+      "applyTitleCheckbox": "Áp dụng cả tiêu đề gợi ý: {title}",
+      "applySelected": "Áp dụng các mục đã chọn",
+      "applySelectedReplace": "Thay thế các mục đã chọn",
+      "applySelectedAppend": "Chèn thêm các mục đã chọn",
+      "discard": "Hủy bỏ",
+      "regenerate": "Tạo lại",
+      "cancel": "Dừng yêu cầu",
+      "close": "Đóng",
+      "staleWarning": "Bản nháp đã thay đổi sau khi đề xuất được tạo. Giữ nguyên chỉnh sửa của bạn hoặc bấm Tạo lại.",
+      "selectAtLeastOne": "Vui lòng chọn ít nhất một mục hoặc tài liệu tham chiếu để áp dụng.",
+      "appliedBanner": "Đã áp dụng các mục đã chọn vào bản nháp trình soạn thảo. Hãy kiểm tra lại và bấm Lưu.",
+      "discardedBanner": "Đã hủy đề xuất AI. Bản nháp gốc của bạn không thay đổi.",
+      "cancelledBanner": "Đã hủy yêu cầu AI. Bản nháp của bạn không thay đổi.",
+      "requestFailed": "Không thể tạo đề xuất AI lúc này. Bản nháp của bạn vẫn an toàn và chưa thay đổi.",
+      "timeoutError": "Nhà cung cấp AI quá thời gian phản hồi. Bản nháp của bạn vẫn an toàn và chưa thay đổi.",
+      "forbiddenError": "Chỉ tác giả bản nháp mới có quyền chạy hoặc áp dụng trợ lý AI trên mục này.",
+      "featureUnavailable": "Trợ lý ghi nhận hiện chưa được bật trong không gian làm việc này.",
+      "loading": "Đang tạo đề xuất dựa trên dữ liệu được phép…",
+      "applying": "Đang áp dụng các mục đã chọn…",
+      "provenance": {
+        "OPERATIONAL_FACT": "Dữ liệu vận hành Task",
+        "VERIFIED_KNOWLEDGE": "Tri thức Project đã duyệt",
+        "USER_PROVIDED": "Nội dung tác giả cung cấp",
+        "UNREVIEWED_CONTENT": "Nội dung chưa kiểm duyệt"
+      },
+      "sectionChanged": "Có thay đổi",
+      "sectionNotProvided": "Chưa cung cấp",
+      "noChanges": "Không có thay đổi ở mục này."
+    },
+    "workNote": {
+      "title": "Trợ lý ghi chú công việc",
+      "subtitle": "Cấu trúc hóa dữ kiện, cải thiện độ rõ ràng, phát hiện thông tin còn thiếu và gợi ý tài liệu Project đủ điều kiện.",
+      "trigger": "Trợ lý ghi chú công việc",
+      "actions": {
+        "structure": "Cấu trúc ghi chú",
+        "clarify": "Cải thiện độ rõ ràng",
+        "detectMissing": "Phát hiện thông tin thiếu",
+        "suggestReferences": "Gợi ý tài liệu tham chiếu"
+      },
+      "emptyDraftHint": "Hãy nhập ít nhất một ghi chú sự kiện ngắn trước (ví dụ: \"Đã sửa lỗi refresh token.\").",
+      "missingInfoHeading": "Thông tin bàn giao còn thiếu ({count})",
+      "noMissingInfo": "Không phát hiện thiếu sót quan trọng nào trong bản nháp này.",
+      "questionsHeading": "Câu hỏi làm rõ gợi ý ({count})",
+      "referencesHeading": "Tài liệu Project đủ điều kiện ({count})",
+      "referencesNotice": "Tài liệu tham chiếu không bao giờ được tự đính kèm. Chọn các nguồn đã duyệt bạn muốn thêm vào mục Tài liệu tham chiếu.",
+      "noReferences": "Không tìm thấy tài liệu Project đã duyệt phù hợp với ghi chú này.",
+      "referenceVersion": "v{version}",
+      "severity": {
+        "HIGH": "Cao",
+        "MEDIUM": "Trung bình",
+        "LOW": "Thấp"
+      },
+      "nonFabricationBadge": "Không bịa dữ kiện: thông tin tác giả giữ nhãn tự cung cấp"
+    },
+    "workReport": {
+      "title": "Trợ lý báo cáo định kỳ",
+      "subtitle": "Tổng hợp bản nháp báo cáo từ Task, hoạt động, ghi chú và tri thức đã duyệt thuộc phạm vi được phép trong kỳ báo cáo.",
+      "trigger": "Trợ lý báo cáo AI",
+      "actions": {
+        "generate": "Tạo bản nháp",
+        "improve": "Cải thiện bản nháp",
+        "regenerate": "Tạo lại"
+      },
+      "periodWindowLabel": "Kỳ báo cáo: {start} → {end} ({timezone}, tính từ đầu kỳ đến trước cuối kỳ)",
+      "insufficientActivityBanner": "Không ghi nhận hoạt động Task, worklog hoặc ghi chú nào của tác giả trong kỳ này. Không tự suy diễn giờ làm hay chỉ số.",
+      "operationalDisclaimer": "Dữ liệu vận hành Task được tách biệt rõ khỏi tri thức Project đã duyệt và không được gắn nhãn tri thức đã kiểm duyệt.",
+      "summary": {
+        "completed": "{count} hoàn thành",
+        "inProgress": "{count} đang làm",
+        "planned": "{count} dự kiến",
+        "blocked": "{count} bị nghẽn/quá hạn",
+        "unrecorded": "{count} được giao chưa có hoạt động",
+        "hours": "{hours} đã ghi nhận",
+        "notes": "{count} ghi chú",
+        "verifiedDocs": "{count} tài liệu đã duyệt"
+      },
+      "categories": {
+        "COMPLETED": "Đã hoàn thành",
+        "IN_PROGRESS": "Đang triển khai",
+        "PLANNED": "Dự kiến",
+        "BLOCKED": "Bị nghẽn",
+        "UNKNOWN": "Chưa ghi nhận",
+        "USER_NOTES": "Ghi chú tác giả",
+        "VERIFIED_KNOWLEDGE": "Tri thức đã duyệt"
+      },
+      "previousReportsHeading": "Báo cáo kỳ trước được phép tham chiếu ({count})",
+      "verifiedCitationsHeading": "Trích dẫn tri thức Project đã duyệt ({count})"
+    }
+  },
+  "handoverCopilot": {
+    "title": "Trợ lý bàn giao",
+    "subtitle": "Hướng dẫn tiếp nhận gắn chặt phiên bản phát hành, lộ trình đọc, khoảng trống tri thức và hỏi đáp có căn cứ cho đợt bàn giao này.",
+    "badgeAdvisory": "Hỗ trợ tư vấn",
+    "badgeOperational": "Trạng thái vận hành thực tế",
+    "badgeHistoricalRevision": "Bản phát hành lịch sử",
+    "badgeReadOnly": "Trợ lý chỉ đọc",
+    "refresh": "Làm mới",
+    "retry": "Thử lại",
+    "loadingTitle": "Đang tải Trợ lý bàn giao",
+    "loadingBody": "Đang đối chiếu trạng thái bàn giao, nguồn được ủy quyền và khoảng trống tri thức…",
+    "unpublishedTitle": "Phát hành phiên bản để sử dụng Trợ lý bàn giao",
+    "unpublishedBody": "Trợ lý bàn giao gắn lộ trình đọc, câu hỏi làm rõ và câu trả lời có căn cứ vào một phiên bản đã phát hành bất biến. Hãy phát hành phiên bản trước bằng quy trình bàn giao hiện có.",
+    "cancelledTitle": "Đợt bàn giao đã bị hủy",
+    "cancelledBody": "Đợt bàn giao này đã bị hủy. Tính năng sinh kế hoạch và hỏi đáp AI bị tắt; hồ sơ lịch sử giữ chế độ chỉ đọc.",
+    "completedBanner": "Đợt bàn giao đã hoàn tất. Bạn vẫn có thể xem lộ trình đọc, cập nhật tiến độ đọc cá nhân và đặt câu hỏi chỉ đọc có căn cứ; tính năng tạo kế hoạch, gửi câu hỏi theo dõi và chỉnh sửa phiên bản hoặc biên nhận lịch sử đã khóa.",
+    "deniedTitle": "Không thể truy cập Trợ lý bàn giao",
+    "deniedBody": "Bạn không có quyền đang hoạt động để truy cập Trợ lý bàn giao cho đợt bàn giao này.",
+    "loadErrorTitle": "Không thể tải Trợ lý bàn giao",
+    "loadErrorFallback": "Tải dữ liệu Trợ lý bàn giao thất bại. Vui lòng thử lại.",
+    "staleBannerTitle": "Lộ trình đọc đã lỗi thời",
+    "staleBannerBody": "Phiên bản bàn giao, người kế nhiệm hoặc bằng chứng nguồn đã thay đổi sau khi kế hoạch này được tạo. Hãy tạo lại để khớp phạm vi được ủy quyền hiện tại.",
+    "staleBannerBodyReadOnly": "Phiên bản bàn giao, người kế nhiệm hoặc bằng chứng tham chiếu đã thay đổi sau khi kế hoạch này được tạo. Các nguồn không còn quyền truy cập hoặc đã thu hồi được tự động ẩn.",
+    "staleReason": {
+      "REVISION_CHANGED": "Đã có phiên bản bàn giao mới hơn được phát hành",
+      "ASSIGNMENT_CHANGED": "Phiên bản phân công người kế nhiệm đã thay đổi",
+      "EVIDENCE_OUTDATED": "Một hoặc nhiều nguồn tham chiếu đã có phiên bản mới hơn",
+      "EVIDENCE_REVOKED_OR_DENIED": "Một hoặc nhiều nguồn tham chiếu trước đó không còn khả dụng",
+      "HANDOVER_TERMINAL": "Đợt bàn giao đã ở trạng thái kết thúc"
+    },
+    "roleBadge": {
+      "SUCCESSOR": "Góc nhìn người kế nhiệm",
+      "COORDINATOR": "Góc nhìn điều phối viên",
+      "DEPARTING": "Góc nhìn người bàn giao"
+    },
+    "overview": {
+      "heading": "Tổng quan bàn giao",
+      "revisionLabel": "Phiên bản #{number}",
+      "assignmentLabel": "Phân công v{version}",
+      "targetDateLabel": "Hạn dự kiến",
+      "overdueBadge": "Quá hạn",
+      "departingLabel": "Người bàn giao",
+      "successorLabel": "Người kế nhiệm",
+      "coordinatorLabel": "Điều phối viên",
+      "unassigned": "Chưa chỉ định",
+      "acceptanceLabel": "Chấp nhận gói",
+      "acceptedYes": "Đã chấp nhận (Bản #{number})",
+      "acceptedNo": "Chưa chấp nhận",
+      "transferLabel": "Chuyển giao công việc",
+      "transferSummary": "Đã chuyển {transferred}/{selected}",
+      "completionLabel": "Điều kiện hoàn tất",
+      "canCompleteYes": "Sẵn sàng hoàn tất",
+      "canCompleteNo": "Còn {count} mục bắt buộc",
+      "authoritativeNotice": "Trợ lý bàn giao không bao giờ tự chấp nhận, chuyển giao hoặc hoàn tất bàn giao. Hãy dùng các điều khiển quy trình chính thức bên dưới.",
+      "jumpAccept": "Đi tới bước chấp nhận chính thức",
+      "jumpTasks": "Xem công việc & chuyển giao",
+      "jumpChecklist": "Mở danh sách xác nhận hiểu",
+      "jumpFollowUps": "Quản lý câu hỏi theo dõi",
+      "tasksHeading": "Công việc liên quan ({count})",
+      "tasksEmpty": "Không có công việc được phép xem trong phạm vi bàn giao này.",
+      "taskHasNote": "Có ghi chú",
+      "taskMissingNote": "Chưa có ghi chú",
+      "keyDecisionsHeading": "Mục phát hành & quyết định chính ({count})",
+      "keyDecisionsEmpty": "Không có mục phát hành khả dụng trong phiên bản này.",
+      "itemRequired": "Bắt buộc",
+      "itemOptional": "Tùy chọn",
+      "itemGapRemains": "Còn khoảng trống",
+      "itemSourceChanged": "Nguồn đã cập nhật",
+      "blockersHeading": "Điểm nghẽn đã biết ({count})",
+      "blockersEmpty": "Không phát hiện điểm nghẽn nào đang hoạt động.",
+      "handoverStatuses": {
+        "OPEN": "Đang mở",
+        "COMPLETED": "Đã hoàn tất",
+        "CANCELLED": "Đã hủy"
+      },
+      "lifecycleStages": {
+        "PRE_PUBLICATION": "Trước khi phát hành",
+        "AWAITING_ACCEPTANCE": "Chờ người kế nhiệm chấp nhận",
+        "ACCEPTED_PENDING_TRANSFER": "Đã chấp nhận · Chờ chuyển giao công việc",
+        "TRANSFER_ATTENTION_REQUIRED": "Chuyển giao công việc cần xử lý",
+        "IN_PROGRESS_FOLLOW_UPS": "Đang thực hiện · Còn câu hỏi theo dõi",
+        "READY_TO_COMPLETE": "Sẵn sàng hoàn tất",
+        "COMPLETED": "Đã hoàn tất",
+        "CANCELLED": "Đã hủy"
+      },
+      "transferStates": {
+        "PENDING": "Chờ chuyển giao",
+        "COMMITTED": "Đã chuyển giao",
+        "TRANSFERRED": "Đã chuyển giao",
+        "ALREADY_ASSIGNED": "Đã giao cho người kế nhiệm",
+        "CONFLICT": "Xung đột người phụ trách",
+        "UNKNOWN": "Chưa rõ trạng thái chuyển giao",
+        "DRIFTED": "Người phụ trách đã thay đổi",
+        "SKIPPED": "Đã bỏ qua",
+        "DEPARTING": "Đang thuộc người bàn giao"
+      },
+      "blockerCodes": {
+        "HANDOVER_NOT_OPEN": "Đợt bàn giao không còn ở trạng thái mở",
+        "SUCCESSOR_NOT_ASSIGNED": "Chưa chỉ định người kế nhiệm",
+        "NO_PUBLISHED_REVISION": "Chưa có phiên bản phát hành",
+        "PACKAGE_NOT_ACCEPTED_BY_CURRENT_SUCCESSOR": "Người kế nhiệm hiện tại chưa chấp nhận gói bàn giao",
+        "ACCEPTANCE_REQUIRED": "Cần người kế nhiệm chấp nhận gói bàn giao",
+        "REQUIRED_ITEM_DEPENDENCY_UNAVAILABLE": "Tài liệu phụ thuộc của mục bắt buộc không khả dụng",
+        "REQUIRED_ITEM_SOURCE_OUTDATED": "Nguồn của mục bắt buộc đã có phiên bản mới hơn",
+        "REQUIRED_ITEM_GAP_REMAINS": "Mục bắt buộc vẫn còn khoảng trống tri thức",
+        "REQUIRED_ITEM_NOT_UNDERSTOOD": "Mục bắt buộc chưa được xác nhận đã hiểu",
+        "REQUIRED_ITEM_EVIDENCE_UNAPPROVED": "Minh chứng xác thực của mục bắt buộc chưa được duyệt",
+        "OPTIONAL_ITEM_UNRESOLVED_WITHOUT_EXCEPTION": "Mục tùy chọn chưa được xử lý hoặc ngoại lệ hóa",
+        "TASK_TRANSFER_PENDING": "Chuyển giao công việc đang chờ xử lý",
+        "TASK_TRANSFER_DISPATCHED": "Chuyển giao công việc đang được thực thi",
+        "TASK_TRANSFER_UNKNOWN": "Trạng thái chuyển giao công việc cần đối soát",
+        "TASK_TRANSFER_PARTIAL": "Chuyển giao công việc mới hoàn tất một phần",
+        "TASK_TRANSFER_CONFLICT": "Chuyển giao công việc gặp xung đột người phụ trách",
+        "SELECTED_TASK_TRANSFER_NOT_CONFIRMED": "Chuyển giao công việc đã chọn chưa được xác nhận",
+        "SELECTED_TASK_NOT_FOUND": "Công việc đã chọn không còn tồn tại",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Người phụ trách công việc đã thay đổi ngoài luồng bàn giao",
+        "TASK_BLOCKED": "Công việc đang bị chặn",
+        "OPEN_FOLLOW_UP": "Câu hỏi theo dõi đang mở",
+        "READINESS_BLOCKER": "Điểm nghẽn điều kiện sẵn sàng bàn giao"
+      }
+    },
+    "readingPlan": {
+      "heading": "Lộ trình đọc đề xuất",
+      "subtitle": "Sắp xếp theo thứ tự từ các bằng chứng chính thức đủ điều kiện và được phép xem cùng phiên bản chính xác. Không bịa ước lượng thời gian.",
+      "generateCta": "Tạo lộ trình đọc",
+      "regenerateCta": "Tạo lại lộ trình",
+      "generating": "Đang tạo lộ trình…",
+      "emptyTitle": "Chưa có lộ trình đọc cho phiên bản và phân công hiện tại",
+      "emptyBody": "Tạo lộ trình đọc gắn chặt với phiên bản phát hành hiện tại và các nguồn chính thức bạn được phép truy cập.",
+      "emptyNoPermission": "Chưa có lộ trình đọc đang hoạt động cho phiên bản này.",
+      "emptyNoSources": "Không có nguồn chính thức đủ điều kiện và được phép truy cập để đề xuất đọc.",
+      "degradedNotice": "Dịch vụ tìm kiếm mở rộng đang tạm gián đoạn; lộ trình này được tạo tất định từ bằng chứng hợp lệ của phiên bản bàn giao.",
+      "progressNotice": "Tiến độ đọc mang tính cá nhân, riêng tư với bạn và tách biệt hoàn toàn với xác nhận hiểu từng mục hay chấp nhận gói bàn giao.",
+      "progressSummary": "Đã đánh dấu đọc {read}/{total} (chỉ cá nhân)",
+      "boundMeta": "Gắn với Bản #{revision} · Phân công v{assignment} · Kế hoạch v{planVersion}",
+      "openSource": "Mở nguồn v{version}",
+      "pinnedBadge": "Ghim trong bản phát hành",
+      "projectRelatedBadge": "Tri thức dự án",
+      "outdatedBadge": "Có bản mới hơn (v{current})",
+      "categories": {
+        "PROJECT_TASK_OVERVIEW": "1. Tổng quan dự án & công việc",
+        "ARCHITECTURE": "2. Kiến trúc hệ thống",
+        "API_CONTRACTS": "3. Hợp đồng API & tích hợp",
+        "IMPLEMENTATION_DECISIONS": "4. Quyết định triển khai",
+        "OPERATIONAL_PROCEDURES": "5. Quy trình vận hành",
+        "RISKS_LIMITATIONS": "6. Rủi ro & hạn chế đã biết",
+        "UNRESOLVED_QUESTIONS": "7. Vấn đề chưa giải quyết"
+      },
+      "priorities": {
+        "CRITICAL": "Nghiêm trọng",
+        "HIGH": "Cao",
+        "MEDIUM": "Trung bình",
+        "LOW": "Thấp"
+      },
+      "reasons": {
+        "REQUIRED_REVISION_EVIDENCE": "Bằng chứng bắt buộc của mục bàn giao đã phát hành",
+        "HIGH_PRIORITY_TASK_CONTEXT": "Hỗ trợ công việc ưu tiên cao đang được chuyển giao",
+        "ARCHITECTURE_FOUNDATION": "Ngữ cảnh kiến trúc cốt lõi để tiếp tục công việc",
+        "API_CONTRACT_REFERENCE": "Tài liệu tham chiếu hợp đồng API hoặc tích hợp",
+        "IMPLEMENTATION_DECISION": "Bản ghi quyết định triển khai quan trọng",
+        "OPERATIONAL_RUNBOOK": "Quy trình vận hành hoặc hướng dẫn triển khai",
+        "RISK_OR_GAP_CONTEXT": "Làm rõ các rủi ro, lưu ý hoặc hạn chế đã biết",
+        "FOLLOW_UP_CONTEXT": "Bằng chứng liên quan đến khoảng trống hoặc câu hỏi cần làm rõ",
+        "RELATED_PROJECT_KNOWLEDGE": "Tri thức dự án được ủy quyền liên quan phạm vi bàn giao"
+      },
+      "availability": {
+        "AVAILABLE_CURRENT": "Bản hiện hành",
+        "AVAILABLE_OUTDATED": "Đã có bản mới",
+        "PENDING_INDEX": "Đang lập chỉ mục",
+        "INDEX_FAILED": "Lỗi lập chỉ mục"
+      },
+      "readingStates": {
+        "UNREAD": "Chưa đọc",
+        "OPENED": "Đã mở",
+        "READ": "Đã đọc"
+      },
+      "errorFallback": "Không thể cập nhật lộ trình đọc. Vui lòng thử lại."
+    },
+    "coordinatorReview": {
+      "heading": "Đánh giá tùy chọn của điều phối viên",
+      "advisoryBadge": "Tùy chọn · Không chặn quy trình",
+      "advisoryHint": "Đánh giá lộ trình đọc là tùy chọn mang tính tư vấn. Thao tác này không phát hành phiên bản, không chấp nhận bàn giao và không chặn người kế nhiệm.",
+      "statusLabel": "Trạng thái đánh giá",
+      "statuses": {
+        "NOT_REVIEWED": "Chưa đánh giá",
+        "APPROVED": "Đã duyệt hướng dẫn",
+        "CHANGES_REQUESTED": "Yêu cầu điều chỉnh",
+        "REJECTED": "Từ chối"
+      },
+      "outcomeLabel": "Kết quả đánh giá",
+      "noteLabel": "Ghi chú đánh giá",
+      "notePlaceholder": "Nhập hướng dẫn ngắn gọn hoặc yêu cầu điều chỉnh cho lộ trình đọc này…",
+      "noteRequired": "Vui lòng nhập ghi chú đánh giá.",
+      "submitCta": "Lưu đánh giá tư vấn",
+      "submitting": "Đang lưu…",
+      "reviewedBy": "Đánh giá bởi {name}",
+      "historyHeading": "Lịch sử đánh giá ({count})",
+      "errorFallback": "Không thể lưu đánh giá của điều phối viên."
+    },
+    "gaps": {
+      "heading": "Khoảng trống tri thức (G09)",
+      "subtitle": "Nguồn sự thật duy nhất từ bộ phát hiện Khoảng trống tri thức. Chỉ mang tính tư vấn — điều kiện hoàn tất vẫn theo quy tắc sẵn sàng bàn giao chính thức.",
+      "openWorkspace": "Mở Khoảng trống tri thức",
+      "statusVerified": "Đã đánh giá",
+      "statusPartial": "Thiếu một phần dữ liệu",
+      "statusUnavailable": "Không thể đánh giá",
+      "statusNeverRun": "Chưa chạy đánh giá",
+      "unavailableBody": "Dịch vụ phát hiện Khoảng trống tri thức hiện không khả dụng hoặc đang tắt. Trạng thái không khả dụng không đồng nghĩa đợt bàn giao đã đầy đủ tri thức.",
+      "emptyHealthy": "Không có khoảng trống tri thức nào đang hoạt động trong phạm vi bạn được phép xem.",
+      "statusClass": {
+        "CONFIRMED_VIOLATION": "Khoảng trống xác nhận",
+        "POTENTIAL_IMPROVEMENT": "Cần cải thiện",
+        "INSUFFICIENT_INFORMATION": "Đang chờ / thiếu thông tin",
+        "EVALUATION_UNAVAILABLE": "Không thể đánh giá"
+      }
+    },
+    "clarifications": {
+      "heading": "Câu hỏi làm rõ & Theo dõi",
+      "subtitle": "Câu hỏi theo dõi đang tồn đọng được tách biệt rõ ràng với gợi ý của AI. Gợi ý không bao giờ được tự động gửi.",
+      "existingHeading": "Câu hỏi theo dõi hiện có ({count})",
+      "existingEmpty": "Chưa có câu hỏi theo dõi nào đang mở hoặc đã giải quyết.",
+      "statusOpen": "Đang mở",
+      "statusResolved": "Đã giải quyết",
+      "assignedToMe": "Giao cho bạn",
+      "ownerLabel": "Người phụ trách: {name}",
+      "suggestionsHeading": "Gợi ý câu hỏi làm rõ ({count})",
+      "suggestionsEmpty": "Hiện chưa có gợi ý câu hỏi làm rõ mới.",
+      "submitCta": "Gửi câu hỏi theo dõi",
+      "advisoryBadge": "Gợi ý tư vấn",
+      "advisoryReason": {
+        "NOT_BOUND_TO_REVISION_ITEM": "Không gắn với mục phát hành cụ thể — hãy trao đổi trực tiếp với điều phối viên.",
+        "FOLLOW_UP_ALREADY_EXISTS": "Mục phát hành này đã có câu hỏi theo dõi.",
+        "SUCCESSOR_ONLY_ACTION": "Chỉ người kế nhiệm hiện tại mới được gửi câu hỏi làm rõ cho mục bàn giao.",
+        "HANDOVER_NOT_OPEN": "Chỉ có thể gửi câu hỏi theo dõi khi đợt bàn giao đang mở."
+      },
+      "modalTitle": "Gửi câu hỏi làm rõ qua quy trình theo dõi bàn giao",
+      "modalDescription": "Xác nhận gửi sẽ ghi nhận trạng thái NEEDS_CLARIFICATION chính thức và tạo duy nhất một yêu cầu theo dõi KNOWLEDGE_GAP cho mục phát hành này.",
+      "modalItemLabel": "Mục phát hành",
+      "modalQuestionLabel": "Nội dung câu hỏi làm rõ",
+      "modalQuestionRequired": "Vui lòng nhập nội dung câu hỏi làm rõ.",
+      "modalConfirm": "Gửi câu hỏi theo dõi",
+      "modalCancel": "Hủy",
+      "submitting": "Đang gửi…",
+      "submitSuccess": "Đã gửi câu hỏi làm rõ qua quy trình theo dõi chính thức.",
+      "submitErrorFallback": "Không thể gửi câu hỏi theo dõi.",
+      "evidenceReviewStatuses": {
+        "PENDING": "Chờ duyệt",
+        "CHANGES_REQUESTED": "Yêu cầu chỉnh sửa",
+        "APPROVED": "Đã duyệt",
+        "NOT_REQUIRED": "Không bắt buộc"
+      },
+      "templates": {
+        "GAP_01_MISSING_TASK_NOTE": {
+          "question": "Cần bổ sung ngữ cảnh triển khai, trường hợp biên và bước tiếp theo nào cho {target} khi công việc chưa có ghi chú?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-01: công việc trong phạm vi bàn giao thiếu ghi chú."
+        },
+        "GAP_02_MISSING_IMPLEMENTATION": {
+          "question": "Còn thiếu thông tin triển khai nào cần làm rõ để khép lại khoảng trống đã ghi nhận tại \"{target}\"?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-02: thiếu ngữ cảnh triển khai."
+        },
+        "GAP_03_MISSING_VALIDATION": {
+          "question": "Cần những bước kiểm chứng hoặc minh chứng nghiệm thu nào để xác thực \"{target}\"?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-03: thiếu hoặc chưa duyệt minh chứng xác thực."
+        },
+        "GAP_04_OUTDATED_SOURCE": {
+          "question": "Phiên bản nguồn cập nhật nào thay thế cho tài liệu đã cũ hoặc không khả dụng trong \"{target}\", và nội dung đã thay đổi ra sao?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-04: nguồn ghim đã cũ hoặc không khả dụng."
+        },
+        "GAP_06_READINESS_BLOCKER": {
+          "question": "Cần hành động hoặc làm rõ gì để gỡ điểm nghẽn sẵn sàng ({blockerLabel}) đối với \"{target}\"?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-06: điểm nghẽn điều kiện bàn giao ({blockerLabel})."
+        },
+        "GAP_07_CONFLICTING_EVIDENCE": {
+          "question": "Cần thống nhất xung đột tri thức chưa giải quyết liên quan đến \"{target}\" như thế nào trước khi tiếp tục công việc?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-07: phát hiện xung đột chưa giải quyết giữa các nguồn tri thức."
+        },
+        "GAP_09_OPEN_FOLLOW_UP": {
+          "question": "Cần câu trả lời hoặc bằng chứng bổ sung nào để giải quyết câu hỏi theo dõi đang mở cho \"{target}\"?",
+          "rationale": "Kích hoạt từ Khoảng trống tri thức GAP-09: câu hỏi theo dõi bàn giao đang mở."
+        },
+        "GAP_GENERIC": {
+          "question": "Cần làm rõ nội dung gì để xử lý phát hiện {ruleId} đối với \"{target}\"?",
+          "rationale": "Kích hoạt từ quy tắc Khoảng trống tri thức {ruleId}."
+        },
+        "ITEM_GAP_REMAINS": {
+          "question": "Với mục bàn giao \"{target}\": những chi tiết hoặc quyết định nào hiện vẫn chưa được làm rõ?",
+          "rationale": "Mục phát hành \"{target}\" đang được đánh dấu còn khoảng trống tri thức."
+        },
+        "ITEM_SOURCE_DRIFT": {
+          "question": "Một nguồn ghim được \"{target}\" tham chiếu đã có phiên bản mới hơn. Các bước hoặc quyết định ghi trong mục này có còn hiệu lực không?",
+          "rationale": "Phiên bản nguồn ghim của \"{target}\" đã lệch so với phiên bản hiện hành."
+        },
+        "ITEM_EVIDENCE_REQUIRED": {
+          "question": "Với \"{target}\", cần cụ thể những bước kiểm tra và liên kết nào để đáp ứng yêu cầu minh chứng xác thực?",
+          "rationale": "Mục \"{target}\" yêu cầu minh chứng xác thực (trạng thái duyệt: {reviewStatusLabel})."
+        },
+        "TASK_BLOCKED": {
+          "question": "Công việc {taskKey} (\"{taskTitle}\") hiện đang bị chặn. Cần gỡ phụ thuộc hoặc quyết định nào để tiếp tục?",
+          "rationale": "Trạng thái vận hành thực tế của công việc {taskKey} là Bị chặn."
+        },
+        "TASK_MISSING_NOTE": {
+          "question": "Công việc {taskKey} (\"{taskTitle}\") chưa có ghi chú công việc. Người kế nhiệm cần lưu ý những điểm kỹ thuật hoặc tiến độ quan trọng nào?",
+          "rationale": "Chưa ghi nhận ghi chú công việc cho công việc bàn giao {taskKey}."
+        }
+      }
+    },
+    "ask": {
+      "heading": "Hỏi Trợ lý bàn giao",
+      "subtitle": "Trả lời có căn cứ từ các nguồn chính thức của phiên bản phát hành hiện tại. Riêng tư theo phiên làm việc của bạn — không bao giờ chia sẻ cho người khác.",
+      "departingPrivacyNote": "Phiên hỏi đáp này hoàn toàn riêng tư với bạn. Hội thoại và tiến độ đọc của người kế nhiệm không bao giờ hiển thị tại đây.",
+      "inputLabel": "Đặt câu hỏi về công việc, quyết định, rủi ro hoặc quy trình",
+      "inputPlaceholder": "Nhập câu hỏi có căn cứ về đợt bàn giao này…",
+      "sendCta": "Hỏi trợ lý",
+      "sending": "Đang trả lời…",
+      "clearCta": "Xóa phiên hỏi đáp",
+      "emptyHint": "Đặt câu hỏi về công việc, kiến trúc, hợp đồng tích hợp hoặc điểm nghẽn trong phiên bản bàn giao này.",
+      "starter1": "Những công việc ưu tiên cao nhất và điểm nghẽn hiện tại trong đợt bàn giao này là gì?",
+      "starter2": "Những tài liệu chính thức nào mô tả kiến trúc và hợp đồng tích hợp?",
+      "starter3": "Còn những khoảng trống tri thức hay câu hỏi làm rõ nào trước khi chấp nhận bàn giao?",
+      "actionNotPermittedTitle": "Thao tác yêu cầu quy trình con người xác nhận",
+      "actionNotPermittedCta": "Đi tới quy trình chính thức",
+      "revokedTitle": "Câu trả lời bị chặn bởi cơ chế bảo mật",
+      "revokedBody": "Một hoặc nhiều nguồn trích dẫn không còn quyền truy cập hoặc đã bị thu hồi.",
+      "insufficientTitle": "Chưa đủ bằng chứng có căn cứ",
+      "citationsHeading": "Trích dẫn đã xác minh",
+      "packageGroundedBadge": "Có căn cứ từ ngữ cảnh gói bàn giao",
+      "errorFallback": "Không thể trả lời lúc này. Vui lòng thử lại."
+    },
+    "workspaceTab": {
+      "label": "Trợ lý bàn giao",
+      "hubHint": "Lộ trình đọc, khoảng trống tri thức & hỏi đáp có căn cứ",
+      "modeABannerTitle": "Trợ lý bàn giao AI đã sẵn sàng",
+      "modeABannerBody": "Xem tổng quan gắn phiên bản, lộ trình đọc có thứ tự, khoảng trống tri thức G09 và đánh giá tùy chọn của điều phối viên.",
+      "modeABannerCta": "Mở Trợ lý bàn giao"
     }
   }
 }

@@ -28,6 +28,7 @@ import {
   SearchIcon,
   SettingsIcon,
   ShootingStarIcon,
+  SparkleIcon,
   TaskIcon,
   UserCircleIcon,
   VideoIcon,
@@ -38,6 +39,7 @@ import { canReadOrganizationMemberships } from "@/lib/queries/organization-membe
 import { useProjectsQuery } from "@/lib/queries/projects/useProjects";
 import { useProjectManagementAccess } from "@/lib/queries/projects/useProjectSettings";
 import { useClientStateStore } from "@/stores/client-state";
+import { useFloatingChatStore } from "@/stores/floating-chat";
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
@@ -144,6 +146,40 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
     ? activeProjectIdFromPath || rememberedProjectId
     : "";
   const isAnySearchOpen = isSearchOpen || isMobileSearchOpen;
+
+  const isChatLauncherOpen = useFloatingChatStore(
+    (state) => Boolean(organizationId) && state.launcherOrgId === organizationId,
+  );
+  const toggleChatLauncher = useFloatingChatStore(
+    (state) => state.toggleLauncher,
+  );
+  const isHumanChatRoute =
+    pathname === "/chat" || pathname.startsWith("/chat/");
+  const isAiChatRoute =
+    pathname === "/ai-chat" || pathname.startsWith("/ai-chat/");
+  const isKnowledgeRoute =
+    pathname === "/knowledge" || pathname.startsWith("/knowledge/");
+  const isMeetRoute = /^\/projects\/[^/]+\/meetings(\/|$)/.test(pathname);
+  const showHeaderUtilityDockTriggers =
+    hasOrganizationContext &&
+    !isPlatformContext &&
+    !isHumanChatRoute &&
+    !isAiChatRoute &&
+    !isMeetRoute &&
+    !isKnowledgeRoute;
+
+  const openAiCompanion = useCallback(() => {
+    setApplicationMenuOpen(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("continuum:open-ai-companion"));
+    }
+  }, []);
+
+  const handleToggleQuickChat = useCallback(() => {
+    if (!organizationId) return;
+    setApplicationMenuOpen(false);
+    toggleChatLauncher(organizationId);
+  }, [organizationId, toggleChatLauncher]);
 
   const activeProjectAccess = useProjectManagementAccess(
     organizationId,
@@ -1251,6 +1287,37 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
           )}
         >
           <div className="flex items-center gap-2 2xsm:gap-2.5">
+            {showHeaderUtilityDockTriggers && (
+              <>
+                <button
+                  type="button"
+                  onClick={openAiCompanion}
+                  aria-label={tr(t, "aiCompanion", "Open Continuum AI Companion")}
+                  title={tr(t, "aiCompanion", "AI Companion")}
+                  data-testid="header-ai-companion-trigger"
+                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-brand-600 transition-colors hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-brand-400 dark:hover:border-brand-500/40 dark:hover:bg-gray-800"
+                >
+                  <SparkleIcon aria-hidden="true" className="h-[18px] w-[18px]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleQuickChat}
+                  aria-label={tr(t, "quickChat", "Quick chat")}
+                  aria-pressed={isChatLauncherOpen}
+                  title={tr(t, "quickChat", "Quick chat")}
+                  data-testid="header-quick-chat-trigger"
+                  className={cn(
+                    "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+                    isChatLauncherOpen
+                      ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+                      : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+                  )}
+                >
+                  <ChatIcon aria-hidden="true" className="h-[18px] w-[18px]" />
+                </button>
+              </>
+            )}
+
             {/* 1. Notifications */}
             <NotificationDropdown />
 

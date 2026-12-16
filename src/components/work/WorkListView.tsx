@@ -600,7 +600,7 @@ export default function WorkListView({
                   }}
                   className={`group relative select-none border-b border-e border-gray-200 bg-gray-50 px-3 py-2 text-start text-xs font-semibold text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 ${
                     col.key === "work" && freezeWorkColumn
-                      ? "sticky start-0 top-0 z-30"
+                      ? "sticky top-0 z-20 md:start-0 md:z-30"
                       : "sticky top-0 z-20"
                   }`}
                 >
@@ -676,7 +676,7 @@ export default function WorkListView({
                             }}
                             aria-label="More actions for Work column"
                             title="More actions for Work"
-                            className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 transition hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-700 dark:hover:text-white"
+                            className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 transition hover:bg-gray-200 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
                           >
                             ···
                           </button>
@@ -784,7 +784,7 @@ export default function WorkListView({
               {/* Rightmost Configure Columns Header [|||] */}
               <th
                 scope="col"
-                className="sticky top-0 end-0 z-30 w-11 border-b border-gray-200 bg-gray-50 px-2 py-2.5 text-center text-xs font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900"
+                className="sticky top-0 z-20 w-11 border-b border-gray-200 bg-gray-50 px-2 py-2.5 text-center text-xs font-semibold text-gray-500 md:end-0 md:z-30 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400"
               >
                 <button
                   type="button"
@@ -798,7 +798,7 @@ export default function WorkListView({
                   className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border text-xs transition ${
                     columnPopoverOpen
                       ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
-                      : "border-transparent text-gray-500 hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800"
+                      : "border-transparent text-gray-500 hover:border-gray-200 hover:bg-gray-100 dark:text-gray-400 dark:hover:border-gray-700 dark:hover:bg-gray-800"
                   }`}
                 >
                   |||
@@ -908,7 +908,7 @@ export default function WorkListView({
                                   }}
                                   className={`border-b border-e border-gray-200 px-3 py-1.5 align-middle dark:border-gray-800 ${
                                     col.key === "work" && freezeWorkColumn
-                                      ? "sticky start-0 z-10 bg-white group-hover/row:bg-gray-50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] dark:bg-gray-900 dark:group-hover/row:bg-gray-800/90"
+                                      ? "md:sticky md:start-0 md:z-10 bg-white group-hover/row:bg-gray-50 md:shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] dark:bg-gray-900 dark:group-hover/row:bg-gray-800/90"
                                       : ""
                                   }`}
                                 >
@@ -951,7 +951,7 @@ export default function WorkListView({
                               ))}
 
                               {/* Rightmost Row Actions (···) */}
-                              <td className="sticky end-0 z-10 border-b border-gray-200 bg-white px-2 py-1.5 text-center align-middle dark:border-gray-800 dark:bg-gray-900">
+                              <td className="border-b border-gray-200 bg-white px-2 py-1.5 text-center align-middle md:sticky md:end-0 md:z-10 dark:border-gray-800 dark:bg-gray-900">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -964,7 +964,7 @@ export default function WorkListView({
                                   }}
                                   aria-label={`More actions for ${item.key}`}
                                   title="More actions"
-                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-gray-800 dark:hover:text-white"
+                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                                 >
                                   ···
                                 </button>
@@ -1189,7 +1189,7 @@ export default function WorkListView({
                                           className={`border-b border-e border-gray-200 px-3 py-2 align-middle text-xs dark:border-gray-800 ${
                                             col.key === "work" &&
                                             freezeWorkColumn
-                                              ? "sticky start-0 z-10 bg-gray-50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] dark:bg-gray-950"
+                                              ? "md:sticky md:start-0 md:z-10 bg-gray-50 md:shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] dark:bg-gray-950"
                                               : ""
                                           }`}
                                         >
@@ -1601,7 +1601,7 @@ export default function WorkListView({
                                           )}
                                         </td>
                                       ))}
-                                      <td className="sticky end-0 z-10 border-b border-gray-200 bg-white px-2 py-2 text-center align-middle dark:border-gray-800 dark:bg-gray-900">
+                                      <td className="border-b border-gray-200 bg-white px-2 py-2 text-center align-middle md:sticky md:end-0 md:z-10 dark:border-gray-800 dark:bg-gray-900">
                                         <div className="inline-flex items-center justify-center gap-0.5">
                                           <button
                                             type="button"
@@ -1638,7 +1638,7 @@ export default function WorkListView({
                                             }}
                                             aria-label={`More actions for ${sub.key}`}
                                             title={`More actions for ${sub.key}`}
-                                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white"
+                                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-xs font-bold text-gray-500 hover:bg-gray-200 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                                           >
                                             ···
                                           </button>
@@ -2735,7 +2735,7 @@ function renderCellContent({
   if (colKey === "work") {
     const isSubtaskPopoverOpen = activeSubtaskPopoverId === item.id;
     return (
-      <div className="relative flex min-w-0 items-center gap-2">
+      <div className="relative flex min-w-0 max-w-[calc(100vw-7.5rem)] items-center gap-2 sm:max-w-none">
         {showHierarchy && hasSubtasks ? (
           <button
             type="button"

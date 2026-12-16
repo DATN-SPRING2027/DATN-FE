@@ -10,7 +10,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useOptionalSidebar } from "@/context/SidebarContext";
-import { CloseIcon, MinusIcon } from "@/icons";
+import {
+  CloseIcon,
+  HandShakeIcon,
+  MinusIcon,
+  PencilIcon,
+  PieChartIcon,
+  SparkleIcon,
+} from "@/icons";
 import { Link, usePathname } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api-client";
 import { useFloatingChatStore } from "@/stores/floating-chat";
@@ -45,15 +52,15 @@ const STATUS_META_VI: Record<RobotStatus, StatusMetaEntry> = {
     subtitle:
       "Trợ lý ngữ cảnh dự án · Tự động tổng hợp Ghi chú công việc & Báo cáo",
     badgeClass:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
+      "border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300",
+    dotClass: "bg-success-500",
   },
   thinking: {
     label: "Đang phân tích...",
     subtitle: "Đang truy vấn dữ liệu dự án theo quyền truy cập của bạn...",
     badgeClass:
-      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
-    dotClass: "bg-amber-500 animate-ping",
+      "border-warning-200 bg-warning-50 text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300",
+    dotClass: "bg-warning-500 animate-ping",
   },
   speaking: {
     label: "Đang trả lời...",
@@ -66,8 +73,8 @@ const STATUS_META_VI: Record<RobotStatus, StatusMetaEntry> = {
     label: "Hoàn tất",
     subtitle: "Đã phân tích xong! Bạn cần kiểm tra thêm mục nào không?",
     badgeClass:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
+      "border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300",
+    dotClass: "bg-success-500",
   },
 };
 
@@ -77,15 +84,15 @@ const STATUS_META_EN: Record<RobotStatus, StatusMetaEntry> = {
     subtitle:
       "Project context assistant · Auto-synthesizes Task Notes & Reports",
     badgeClass:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
+      "border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300",
+    dotClass: "bg-success-500",
   },
   thinking: {
     label: "Analyzing...",
     subtitle: "Querying project workspace data within your RBAC permissions...",
     badgeClass:
-      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
-    dotClass: "bg-amber-500 animate-ping",
+      "border-warning-200 bg-warning-50 text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300",
+    dotClass: "bg-warning-500 animate-ping",
   },
   speaking: {
     label: "Replying...",
@@ -98,8 +105,8 @@ const STATUS_META_EN: Record<RobotStatus, StatusMetaEntry> = {
     label: "Done",
     subtitle: "Analysis complete! Need to inspect anything else?",
     badgeClass:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
+      "border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300",
+    dotClass: "bg-success-500",
   },
 };
 
@@ -119,8 +126,10 @@ function extractProjectId(pathname: string): string | null {
 
 export default function ContinuumAiCompanion({
   locale = "vi",
+  hideIdleDock = false,
 }: {
   locale?: string;
+  hideIdleDock?: boolean;
 } = {}) {
   const t = useTranslations("aiCompanionNotifications");
   const sidebar = useOptionalSidebar();
@@ -128,7 +137,22 @@ export default function ContinuumAiCompanion({
 
   const [chatNotice, setChatNotice] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(false);
   const minimizedTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const sync = () => setIsCompactViewport(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", sync);
+      return () => mq.removeEventListener("change", sync);
+    }
+    return undefined;
+  }, []);
   const isEn = locale === "en";
   const pathname = usePathname();
   const isHumanChatPage =
@@ -482,25 +506,27 @@ export default function ContinuumAiCompanion({
     (openChatWindowCount > 0 ||
       isLauncherOpen ||
       isHumanChatPage ||
-      hasBottomRightPageActions) &&
+      hasBottomRightPageActions ||
+      isCompactViewport) &&
     !chatNotice;
-  const effectiveMinimized = isMinimized || hasBottomRightPageActions;
+  const effectiveMinimized =
+    isMinimized || hasBottomRightPageActions || isCompactViewport;
 
-  // Default anchor: sits right beside the bottom-right Floating Chat button,
-  // and glides smoothly further inline-start (or above on medium screens) when mini chat boxes or launcher expand.
+  // Default anchor: sits cleanly in a single right-edge vertical rail above FloatingChatDock
+  // so it never stretches horizontally across bottom-right cards or table action buttons.
   const defaultDockOffsetClass = isHumanChatPage
     ? "end-4 bottom-24 sm:end-6 sm:bottom-24"
     : isLauncherOpen
       ? openChatWindowCount >= 1
-        ? "max-lg:hidden end-20 bottom-4 sm:end-96 lg:end-96 lg:bottom-116 xl:end-184 xl:bottom-5"
-        : "max-sm:hidden end-20 bottom-4 sm:end-96 sm:bottom-5"
+        ? "max-lg:hidden end-4 bottom-20 sm:end-96 lg:end-96 lg:bottom-116 xl:end-184 xl:bottom-5"
+        : "max-sm:hidden end-4 bottom-20 sm:end-96 sm:bottom-5"
       : openChatWindowCount >= 2
-        ? "max-sm:hidden end-20 bottom-4 sm:end-108 lg:end-24 lg:bottom-116 xl:end-195 xl:bottom-5"
+        ? "max-sm:hidden end-4 bottom-20 sm:end-108 lg:end-24 lg:bottom-116 xl:end-195 sm:bottom-5"
         : openChatWindowCount === 1
-          ? "max-sm:hidden end-20 bottom-4 sm:end-108 sm:bottom-5"
-          : hasBottomRightPageActions && effectiveMinimized
-            ? "end-4 bottom-20 sm:end-5 sm:bottom-20"
-            : "end-20 bottom-3 sm:end-24 sm:bottom-4";
+          ? "max-sm:hidden end-4 bottom-20 sm:end-108 sm:bottom-5"
+          : isCompactViewport
+            ? "end-4 bottom-18"
+            : "end-4 bottom-20 sm:end-24 sm:bottom-5";
 
   const defaultPanelOffsetClass = isHumanChatPage
     ? "end-3 bottom-24 sm:end-6 sm:bottom-24"
@@ -517,7 +543,7 @@ export default function ContinuumAiCompanion({
   return (
     <>
       {/* Free-Draggable Floating 3D Robot Widget */}
-      {!isOpen && (
+      {!isOpen && (!hideIdleDock || chatNotice) && (
         <div
           ref={dockRef}
           data-testid="ai-companion-floating-dock"
@@ -546,8 +572,8 @@ export default function ContinuumAiCompanion({
               }`}
             >
               {chatNotice && (
-                <div className="mb-1 flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white/95 px-3 py-1 text-xs font-medium text-gray-700 shadow-md backdrop-blur dark:border-emerald-500/30 dark:bg-gray-900/95 dark:text-gray-200">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <div className="mb-1 flex items-center gap-1.5 rounded-full border border-success-200 bg-white/95 px-3 py-1 text-xs font-medium text-gray-700 shadow-theme-md backdrop-blur dark:border-success-500/30 dark:bg-gray-900/95 dark:text-gray-200">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-success-500" />
                   <span role="status" aria-live="polite">
                     {t("chatCompleted")}
                   </span>
@@ -566,11 +592,22 @@ export default function ContinuumAiCompanion({
                   setIsMinimized(false);
                   setIsOpen(true);
                 }}
+                title={companionPillLabel}
                 aria-label="Open Continuum AI Companion"
-                className="inline-flex cursor-grab items-center gap-2 rounded-full border border-brand-200 bg-white/95 px-3.5 py-2 text-xs font-semibold text-brand-700 shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:border-brand-400 active:cursor-grabbing dark:border-brand-500/30 dark:bg-gray-900/95 dark:text-brand-300"
+                className={
+                  isCompactViewport
+                    ? "inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-brand-200 bg-white/95 text-brand-600 shadow-theme-lg backdrop-blur transition hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-brand-500/40 dark:bg-gray-900/95 dark:text-brand-300 dark:hover:bg-gray-800"
+                    : "inline-flex cursor-grab items-center gap-2 rounded-full border border-brand-200 bg-white/95 px-3.5 py-2 text-xs font-semibold text-brand-700 shadow-theme-lg backdrop-blur transition hover:-translate-y-0.5 hover:border-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing dark:border-brand-500/30 dark:bg-gray-900/95 dark:text-brand-300"
+                }
               >
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
-                <span>{companionPillLabel}</span>
+                {isCompactViewport ? (
+                  <SparkleIcon aria-hidden="true" className="size-4.5" />
+                ) : (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-brand-500" />
+                    <span>{companionPillLabel}</span>
+                  </>
+                )}
               </button>
             </div>
           ) : (
@@ -579,17 +616,17 @@ export default function ContinuumAiCompanion({
                 isOnLeftHalf ? "items-start" : "items-end"
               }`}
             >
-              {/* Greeting bubble above the floating 3D robot — reveals on hover/focus or AI completion notice so it never occludes page CTAs */}
+              {/* Greeting bubble above the floating 3D robot — positioned out-of-flow so it never inflates the dock hit-box or occludes page CTAs */}
               <div
-                className={`pointer-events-none mb-1 max-w-[calc(100vw-6.5rem)] items-center gap-1.5 rounded-2xl border border-gray-200/90 bg-white/95 px-2.5 py-1 text-[11px] leading-snug font-medium text-gray-700 shadow-md backdrop-blur transition-[opacity,border-color,transform] duration-150 group-hover:border-brand-300 sm:max-w-[235px] dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-200 ${
+                className={`pointer-events-none absolute bottom-full mb-1.5 w-max max-w-[min(235px,calc(100vw-6.5rem))] items-center gap-1.5 rounded-2xl border border-gray-200/90 bg-white/95 px-2.5 py-1 text-[11px] leading-snug font-medium text-gray-700 shadow-md backdrop-blur transition-[opacity,border-color,transform] duration-150 group-hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-200 ${
                   hideGreetingBubble
                     ? "hidden"
                     : chatNotice
                       ? "flex opacity-100"
                       : "hidden translate-y-1 opacity-0 sm:flex group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"
-                } ${isOnLeftHalf ? "rounded-es-xs" : "rounded-ee-xs"}`}
+                } ${isOnLeftHalf ? "start-0 rounded-es-xs" : "end-0 rounded-ee-xs"}`}
               >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-success-500" />
                 <span role="status" aria-live="polite" className="min-w-0">
                   {chatNotice ? (
                     t("chatCompleted")
@@ -622,21 +659,21 @@ export default function ContinuumAiCompanion({
                     : "Bấm để mở Trợ lý AI · Nhấn giữ chuột để kéo đi mọi nơi"
                 }
                 aria-label="Open Continuum AI Companion"
-                className={`pointer-events-auto relative flex h-16 w-16 flex-col items-center justify-end overflow-visible rounded-3xl transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:h-20 sm:w-20 ${
+                className={`pointer-events-auto relative flex h-14 w-14 flex-col items-center justify-end overflow-visible rounded-3xl transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:h-16 sm:w-16 ${
                   isDragging
                     ? "scale-105 cursor-grabbing"
                     : "cursor-grab hover:scale-105"
                 }`}
               >
                 <div className="pointer-events-none absolute inset-0 rounded-full bg-brand-500/10 blur-lg transition group-hover:bg-brand-500/20" />
-                <div className="pointer-events-none h-14 w-14 sm:h-16 sm:w-16">
+                <div className="pointer-events-none h-12 w-12 sm:h-13 sm:w-13">
                   <Robot3D
                     status={displayRobotStatus}
                     interactiveMouse
                     activate3D={hasActivated3D}
                   />
                 </div>
-                <span className="relative z-10 -mt-1.5 inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white/95 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-brand-700 shadow-sm dark:border-brand-500/30 dark:bg-gray-900/95 dark:text-brand-300">
+                <span className="relative z-10 -mt-1 inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white/95 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-brand-700 shadow-theme-xs dark:border-brand-500/30 dark:bg-gray-900/95 dark:text-brand-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
                   {companionPillLabel}
                 </span>
@@ -646,7 +683,7 @@ export default function ContinuumAiCompanion({
                 data-no-drag="true"
                 aria-label={t("minimize")}
                 onClick={() => setIsMinimized(true)}
-                className="pointer-events-auto absolute end-0 bottom-10 z-20 inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:bottom-12 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+                className="pointer-events-auto absolute end-0 bottom-9 z-20 inline-flex size-5.5 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-theme-xs hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:bottom-11 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
               >
                 <MinusIcon aria-hidden="true" className="size-3.5" />
               </button>
@@ -797,9 +834,10 @@ export default function ContinuumAiCompanion({
                       : "Tóm tắt các dự án trong Không gian làm việc",
                 )
               }
-              className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
-              {isEn ? "📊 Summarize project" : "📊 Tóm tắt dự án"}
+              <PieChartIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-500 dark:text-brand-400" />
+              <span>{isEn ? "Summarize project" : "Tóm tắt dự án"}</span>
             </button>
             <button
               type="button"
@@ -811,9 +849,10 @@ export default function ContinuumAiCompanion({
                     : "Tổng hợp bản tin Bàn giao tri thức và các quyết định kỹ thuật",
                 )
               }
-              className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
-              {isEn ? "🤝 Handover Brief" : "🤝 Bản tin Bàn giao"}
+              <HandShakeIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-500 dark:text-brand-400" />
+              <span>{isEn ? "Handover Brief" : "Bản tin Bàn giao"}</span>
             </button>
             <button
               type="button"
@@ -825,9 +864,10 @@ export default function ContinuumAiCompanion({
                     : "Gợi ý soạn nhanh Báo cáo công việc theo chuẩn Việc đã làm / Cách thực hiện / Lý do",
                 )
               }
-              className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
-              {isEn ? "✍️ Draft What / How / Why" : "✍️ Soạn Báo cáo chuẩn"}
+              <PencilIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-500 dark:text-brand-400" />
+              <span>{isEn ? "Draft What / How / Why" : "Soạn Báo cáo chuẩn"}</span>
             </button>
           </div>
 
