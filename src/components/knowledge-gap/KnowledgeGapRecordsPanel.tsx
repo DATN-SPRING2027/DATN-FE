@@ -28,15 +28,15 @@ export default function KnowledgeGapRecordsPanel({
 
   if (records.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center dark:border-gray-700 dark:bg-white/[0.02]">
+      <div className="px-6 py-10 text-center">
         <CheckCircleIcon
           aria-hidden="true"
-          className="mx-auto size-8 text-gray-400 dark:text-gray-500"
+          className="mx-auto size-7 text-gray-400 dark:text-gray-500"
         />
-        <h3 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">
+        <h3 className="mt-2.5 text-sm font-semibold text-gray-900 dark:text-white">
           {t("records.emptyTitle")}
         </h3>
-        <p className="mx-auto mt-1 max-w-lg text-sm text-gray-600 dark:text-gray-400">
+        <p className="mx-auto mt-1 max-w-lg text-xs text-gray-600 dark:text-gray-400">
           {t("records.emptyDescription")}
         </p>
       </div>
@@ -44,16 +44,16 @@ export default function KnowledgeGapRecordsPanel({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-gray-100 dark:divide-gray-800">
       {records.map((record) => {
         const isBusy = busyRecordId === record.id;
         return (
           <article
             key={record.id}
-            className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]"
+            className="px-4 py-3.5 transition-colors hover:bg-gray-50/70 dark:hover:bg-white/[0.02]"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge
                     size="sm"
@@ -69,14 +69,14 @@ export default function KnowledgeGapRecordsPanel({
                   >
                     {t(`severity.${record.severity}`)}
                   </Badge>
-                  <span className="rounded bg-gray-100 px-2 py-0.5 text-theme-xs text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                     {t(`records.reasons.${record.reason}`)}
                   </span>
                 </div>
                 <h3 className="break-words text-sm font-semibold text-gray-900 dark:text-white">
                   {record.title}
                 </h3>
-                <p className="break-words text-sm text-gray-700 dark:text-gray-300">
+                <p className="break-words text-[13px] leading-5 text-gray-600 dark:text-gray-300">
                   {record.description}
                 </p>
               </div>
@@ -89,7 +89,7 @@ export default function KnowledgeGapRecordsPanel({
                     size="sm"
                     isLoading={isBusy}
                     onClick={() => onStartProgress(record)}
-                    className="py-1.5 text-theme-xs"
+                    className="h-7 px-2.5 py-0 text-xs"
                   >
                     {t("records.startProgress")}
                   </Button>
@@ -101,7 +101,7 @@ export default function KnowledgeGapRecordsPanel({
                     size="sm"
                     disabled={isBusy}
                     onClick={() => onOpenResolve(record)}
-                    className="py-1.5 text-theme-xs"
+                    className="h-7 px-2.5 py-0 text-xs"
                   >
                     {t("records.resolve")}
                   </Button>
@@ -110,35 +110,33 @@ export default function KnowledgeGapRecordsPanel({
             </div>
 
             {record.references.length > 0 && (
-              <div className="mt-3 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                <div className="mb-1 text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                  {t("records.referencesHeading")}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {record.references.map((ref, idx) => (
-                    <span
-                      key={`${ref.kind}-${ref.id}-${idx}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-theme-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-                    >
-                      {ref.availability === "UNAVAILABLE" ? (
-                        <>
-                          <LockIcon aria-hidden="true" className="size-3" />
-                          <span>{t("records.referenceUnavailable")}</span>
-                        </>
-                      ) : (
-                        <span>
-                          {ref.displayLabel ||
-                            `${ref.kind} #${ref.id.slice(-6)}`}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                  {t("records.referencesHeading")}:
+                </span>
+                {record.references.map((ref, idx) => (
+                  <span
+                    key={`${ref.kind}-${ref.id}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-md bg-gray-100/90 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800/80 dark:text-gray-300"
+                  >
+                    {ref.availability === "UNAVAILABLE" ? (
+                      <>
+                        <LockIcon aria-hidden="true" className="size-3" />
+                        <span>{t("records.referenceUnavailable")}</span>
+                      </>
+                    ) : (
+                      <span>
+                        {ref.displayLabel ||
+                          `${ref.kind} #${ref.id.slice(-6)}`}
+                      </span>
+                    )}
+                  </span>
+                ))}
               </div>
             )}
 
             {record.status === "RESOLVED" && record.resolutionNote && (
-              <div className="mt-3 rounded-lg border border-success-200 bg-success-50/60 px-3 py-2 text-theme-xs text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200">
+              <div className="mt-2.5 rounded-lg border border-success-200 bg-success-50/60 px-3 py-2 text-xs text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200">
                 <div className="font-semibold">
                   {t("records.resolutionNoteLabel")} ·{" "}
                   <span className="tabular-nums">

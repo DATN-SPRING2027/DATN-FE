@@ -9256,6 +9256,7 @@
       "allStatusClasses": "All classifications",
       "allStates": "Active & Reopened",
       "includeCleared": "All (including cleared)",
+      "showClearedToggle": "Show cleared",
       "reset": "Reset filters"
     },
     "rules": {
@@ -9314,7 +9315,8 @@
       "evidenceHeading": "Evidence references",
       "remediationHeading": "Recommended remediation",
       "linkedRecord": "Tracked Gap: {status}",
-      "inspectDetails": "Inspect & Remediate"
+      "inspectDetails": "Inspect & Remediate",
+      "moreActions": "More actions"
     },
     "drawer": {
       "title": "Knowledge Gap Finding Details",

@@ -307,9 +307,16 @@ describe("KnowledgeGapWorkspace & HandoverKnowledgeGapsPanel (G09 FE)", () => {
     ).toBeTruthy();
   });
 
-  it("opens explicit human confirmation modal when clicking Create Gap Record on a finding", () => {
+  it("opens explicit human confirmation modal from the row overflow menu when clicking Create Gap Record", () => {
     render(<KnowledgeGapWorkspace projectId={PROJECT_ID} />);
-    fireEvent.click(screen.getByText("knowledgeGap.actions.createGapRecord"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeGap.card.moreActions" }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", {
+        name: "knowledgeGap.actions.createGapRecord",
+      }),
+    );
     expect(screen.getByText("knowledgeGap.createModal.title")).toBeTruthy();
     expect(mockRemediateMutate).not.toHaveBeenCalled();
   });
@@ -325,7 +332,7 @@ describe("KnowledgeGapWorkspace & HandoverKnowledgeGapsPanel (G09 FE)", () => {
     expect(screen.getByText("DEV-101 — Auth Migration")).toBeTruthy();
   });
 
-  it("localizes explanation and remediation via explanationCode/recommendedRemediationCode and safely falls back on unknown codes (V-G09-01)", () => {
+  it("localizes explanation on the list row and remediation inside the Detail Drawer with safe unknown-code fallback (V-G09-01)", () => {
     const unknownCodeFinding: KnowledgeGapFindingDto = {
       ...SAMPLE_FINDING,
       id: "507f1f77bcf86cd799439072",
@@ -353,11 +360,100 @@ describe("KnowledgeGapWorkspace & HandoverKnowledgeGapsPanel (G09 FE)", () => {
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText(/knowledgeGap\.remediations\.ADD_TASK_WORK_NOTE/),
-    ).toBeTruthy();
-    expect(
       screen.getByText("Fallback deterministic explanation text."),
     ).toBeTruthy();
+
+    // Open Detail Drawer on known-code finding to inspect localized remediation
+    fireEvent.click(
+      screen.getByRole("button", { name: "DEV-101 — Auth Migration" }),
+    );
+    expect(
+      screen.getByText(/knowledgeGap\.remediations\.ADD_TASK_WORK_NOTE/),
+    ).toBeTruthy();
+
+    // Open Detail Drawer on unknown-code finding to verify graceful fallback remediation
+    fireEvent.click(
+      screen.getByRole("button", { name: "DEV-102 — Fallback Check" }),
+    );
     expect(screen.getByText("Fallback remediation guidance.")).toBeTruthy();
+  });
+
+  it("sorts findings severity-first (CRITICAL -> HIGH -> LOW) and hides Pending KPI when count is 0 and healthy", () => {
+    const lowFinding: KnowledgeGapFindingDto = {
+      ...SAMPLE_FINDING,
+      id: "507f1f77bcf86cd799439073",
+      entityDisplayLabel: "LOW-1 — Pending Note",
+      severity: "LOW",
+      statusClass: "POTENTIAL_IMPROVEMENT",
+    };
+    const criticalFinding: KnowledgeGapFindingDto = {
+      ...SAMPLE_FINDING,
+      id: "507f1f77bcf86cd799439074",
+      entityDisplayLabel: "CRIT-1 — Handover Blocker",
+      severity: "CRITICAL",
+      statusClass: "CONFIRMED_VIOLATION",
+    };
+    mockFindings.mockReturnValue({
+      data: makeListResponse({
+        findings: [lowFinding, SAMPLE_FINDING, criticalFinding],
+      }),
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<KnowledgeGapWorkspace projectId={PROJECT_ID} />);
+    const articles = screen.getAllByRole("article");
+    expect(articles[0]?.textContent).toContain("CRIT-1 — Handover Blocker");
+    expect(articles[1]?.textContent).toContain("DEV-101 — Auth Migration");
+    expect(articles[2]?.textContent).toContain("LOW-1 — Pending Note");
+    expect(
+      screen.queryByText("knowledgeGap.summary.insufficientOrUnavailable"),
+    ).toBeNull();
+  });
+
+  it("supports keyboard tab navigation and interactive KPI statusClass quick-filtering", () => {
+    render(<KnowledgeGapWorkspace projectId={PROJECT_ID} />);
+    const findingsTab = screen.getByRole("tab", {
+      name: /knowledgeGap\.tabs\.findings/,
+    });
+    const recordsTab = screen.getByRole("tab", {
+      name: /knowledgeGap\.tabs\.records/,
+    });
+    expect(findingsTab.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.keyDown(findingsTab, { key: "ArrowRight" });
+    expect(recordsTab.getAttribute("aria-selected")).toBe("true");
+
+    // Clicking the Confirmed Violations metric cell switches back to Findings and toggles filter
+    const confirmedMetricBtn = screen.getByRole("button", {
+      name: /knowledgeGap\.summary\.confirmedViolations/,
+    });
+    expect(confirmedMetricBtn.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(confirmedMetricBtn);
+    expect(confirmedMetricBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(findingsTab.getAttribute("aria-selected")).toBe("true");
+
+    // Clicking Reset filters clears active filter
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeGap.filters.reset" }),
+    );
+    expect(confirmedMetricBtn.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("surfaces refetch server error banner alongside existing findings", () => {
+    mockFindings.mockReturnValue({
+      data: makeListResponse(),
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      error: new ApiError(500, "INTERNAL_ERROR", "Backend unavailable"),
+      refetch: vi.fn(),
+    });
+    render(<KnowledgeGapWorkspace projectId={PROJECT_ID} />);
+    expect(screen.getByText("knowledgeGap.states.errorTitle")).toBeTruthy();
+    expect(screen.getByText("DEV-101 — Auth Migration")).toBeTruthy();
   });
 });

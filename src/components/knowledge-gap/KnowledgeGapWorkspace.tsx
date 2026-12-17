@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslations } from "next-intl";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import {
@@ -21,6 +20,7 @@ import type {
   KnowledgeGapFilters,
   KnowledgeGapFindingDto,
   KnowledgeGapSeverity,
+  KnowledgeGapStatusClass,
 } from "@/lib/queries/knowledge-gap/knowledge-gap.types";
 import {
   useCreateKnowledgeGapRecordMutation,
@@ -45,6 +45,23 @@ import {
 } from "./knowledge-gap-ui.utils";
 
 type ActiveTab = "findings" | "records" | "rules";
+
+const TAB_ORDER: readonly ActiveTab[] = ["findings", "records", "rules"];
+
+const SEVERITY_PRIORITY: Readonly<Record<KnowledgeGapSeverity, number>> = {
+  CRITICAL: 0,
+  HIGH: 1,
+  MEDIUM: 2,
+  LOW: 3,
+};
+
+const STATUS_CLASS_PRIORITY: Readonly<Record<KnowledgeGapStatusClass, number>> =
+  {
+    CONFIRMED_VIOLATION: 0,
+    EVALUATION_UNAVAILABLE: 1,
+    INSUFFICIENT_INFORMATION: 2,
+    POTENTIAL_IMPROVEMENT: 3,
+  };
 
 interface KnowledgeGapWorkspaceProps {
   readonly projectId: string;
@@ -78,6 +95,12 @@ export default function KnowledgeGapWorkspace({
     text: string;
   } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const tabButtonRefs = useRef<Record<ActiveTab, HTMLButtonElement | null>>({
+    findings: null,
+    records: null,
+    rules: null,
+  });
 
   const availabilityQuery = useKnowledgeGapAvailabilityQuery(projectId);
   const isFeatureFlagOff =
@@ -118,14 +141,83 @@ export default function KnowledgeGapWorkspace({
     !isDisabledError &&
     (apiError.status === 403 || apiError.status === 404);
 
+  // Prioritize Critical -> High -> Medium -> Low (and Confirmed Violations first) so urgent risks appear at top.
   const visibleFindings = useMemo(() => {
     const raw = findingsQuery.data?.findings ?? [];
-    if (includeCleared) return raw;
-    return raw.filter((f) => f.lifecycleState !== "CLEARED");
+    const filtered = includeCleared
+      ? raw
+      : raw.filter((f) => f.lifecycleState !== "CLEARED");
+
+    return filtered
+      .map((finding, index) => ({ finding, index }))
+      .sort((a, b) => {
+        const sevDiff =
+          SEVERITY_PRIORITY[a.finding.severity] -
+          SEVERITY_PRIORITY[b.finding.severity];
+        if (sevDiff !== 0) return sevDiff;
+        const classDiff =
+          STATUS_CLASS_PRIORITY[a.finding.statusClass] -
+          STATUS_CLASS_PRIORITY[b.finding.statusClass];
+        if (classDiff !== 0) return classDiff;
+        return a.index - b.index;
+      })
+      .map((entry) => entry.finding);
   }, [findingsQuery.data?.findings, includeCleared]);
 
   const records = recordsQuery.data?.data ?? [];
   const rules = findingsQuery.data?.supportedRules ?? [];
+
+  const hasAnyFilter = Boolean(
+    filters.ruleId ||
+      filters.severity ||
+      filters.statusClass ||
+      includeCleared,
+  );
+
+  const handleResetFilters = () => {
+    setFilters({ ruleId: "", severity: "", statusClass: "" });
+    setIncludeCleared(false);
+    setActiveTab("findings");
+  };
+
+  const handleSelectSummaryStatusClass = (
+    nextStatusClass: KnowledgeGapStatusClass | "",
+  ) => {
+    setFilters((prev) => ({
+      ...prev,
+      statusClass: nextStatusClass,
+    }));
+    setActiveTab("findings");
+  };
+
+  const handleTabKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    current: ActiveTab,
+  ) => {
+    const idx = TAB_ORDER.indexOf(current);
+    const isRtl =
+      typeof document !== "undefined" && document.documentElement.dir === "rtl";
+    const nextKey = isRtl ? "ArrowLeft" : "ArrowRight";
+    const prevKey = isRtl ? "ArrowRight" : "ArrowLeft";
+
+    let nextIdx: number | null = null;
+    if (e.key === nextKey) {
+      nextIdx = (idx + 1) % TAB_ORDER.length;
+    } else if (e.key === prevKey) {
+      nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    } else if (e.key === "Home") {
+      nextIdx = 0;
+    } else if (e.key === "End") {
+      nextIdx = TAB_ORDER.length - 1;
+    }
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetTab = TAB_ORDER[nextIdx]!;
+      setActiveTab(targetTab);
+      tabButtonRefs.current[targetTab]?.focus();
+    }
+  };
 
   const handleRunDetection = async () => {
     setFeedbackBanner(null);
@@ -303,27 +395,18 @@ export default function KnowledgeGapWorkspace({
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <PageBreadcrumb
-        pageTitle={t("title")}
-        showTitle={false}
-        items={[
-          { label: t("entityTypes.PROJECT"), href: `/projects/${encodeURIComponent(projectId)}/overview` },
-        ]}
-      />
+  const isRefreshing = findingsQuery.isFetching && !findingsQuery.isLoading;
 
-      {/* Header bar */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
+  return (
+    <div className="space-y-3">
+      {/* Minimal Single-Line Header (sidebar already indicates active Project & Section) */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h1 className="text-lg font-semibold tracking-tight text-gray-900 sm:text-xl dark:text-white">
             {t("title")}
           </h1>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            {t("subtitle")}
-          </p>
           {findingsQuery.data && (
-            <p className="text-theme-xs tabular-nums text-gray-500 dark:text-gray-400">
+            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
               {findingsQuery.data.lastEvaluatedAt
                 ? t("controls.lastEvaluated", {
                     time: formatShortTimestamp(
@@ -331,17 +414,17 @@ export default function KnowledgeGapWorkspace({
                     ),
                   })
                 : t("controls.neverRun")}
-            </p>
+            </span>
           )}
         </div>
 
         {!isDisabledError && !isUnauthorizedError && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              startIcon={<PlusIcon aria-hidden="true" className="size-4" />}
+              startIcon={<PlusIcon aria-hidden="true" className="size-3.5" />}
               onClick={() => {
                 setModalError(null);
                 setCreateModalState({
@@ -350,22 +433,24 @@ export default function KnowledgeGapWorkspace({
                   sourceFinding: null,
                 });
               }}
-              className="py-2"
+              className="h-8 px-3 py-0 text-xs font-medium"
             >
               {t("controls.createGapRecord")}
             </Button>
 
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              startIcon={<RefreshIcon aria-hidden="true" className="size-4" />}
-              isLoading={findingsQuery.isFetching && !findingsQuery.isLoading}
+              aria-label={t("controls.refresh")}
+              title={t("controls.refresh")}
+              disabled={isRefreshing}
               onClick={() => void findingsQuery.refetch()}
-              className="py-2"
+              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
             >
-              {t("controls.refresh")}
-            </Button>
+              <RefreshIcon
+                aria-hidden="true"
+                className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+              />
+            </button>
 
             {findingsQuery.data?.canRunDetection && (
               <Button
@@ -374,7 +459,7 @@ export default function KnowledgeGapWorkspace({
                 size="sm"
                 isLoading={detectMutation.isPending}
                 onClick={handleRunDetection}
-                className="py-2"
+                className="h-8 px-3.5 py-0 text-xs font-semibold"
               >
                 {detectMutation.isPending
                   ? t("controls.runningDetection")
@@ -383,13 +468,13 @@ export default function KnowledgeGapWorkspace({
             )}
           </div>
         )}
-      </div>
+      </header>
 
       {/* Feature Disabled State */}
       {isDisabledError && (
         <div
           role="status"
-          className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-white/[0.03]"
+          className="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
         >
           <LockIcon
             aria-hidden="true"
@@ -408,7 +493,7 @@ export default function KnowledgeGapWorkspace({
       {!isDisabledError && isUnauthorizedError && (
         <div
           role="alert"
-          className="rounded-2xl border border-error-200 bg-error-50/60 px-6 py-12 text-center dark:border-error-500/30 dark:bg-error-500/10"
+          className="rounded-xl border border-error-200 bg-error-50/60 px-6 py-12 text-center dark:border-error-500/30 dark:bg-error-500/10"
         >
           <LockIcon
             aria-hidden="true"
@@ -430,18 +515,25 @@ export default function KnowledgeGapWorkspace({
           <div
             role="status"
             aria-live="polite"
-            className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]"
+            className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
           >
-            <div className="h-5 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-              {Array.from({ length: 5 }).map((_, i) => (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-20 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800/70"
+                  className="h-14 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800/70"
                 />
               ))}
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <div className="space-y-2 pt-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-16 animate-pulse rounded-lg bg-gray-100/80 dark:bg-gray-800/50"
+                />
+              ))}
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {t("states.loading")}
             </p>
           </div>
@@ -453,7 +545,7 @@ export default function KnowledgeGapWorkspace({
         findingsQuery.isError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 p-4 text-sm text-error-900 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-200"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-900 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-200"
           >
             <div className="flex items-start gap-2">
               <AlertIcon
@@ -467,7 +559,7 @@ export default function KnowledgeGapWorkspace({
               variant="outline"
               size="sm"
               onClick={() => void findingsQuery.refetch()}
-              className="py-1.5"
+              className="h-7 px-3 py-0 text-xs"
             >
               {t("states.retry")}
             </Button>
@@ -479,8 +571,8 @@ export default function KnowledgeGapWorkspace({
           role={feedbackBanner.tone === "error" ? "alert" : "status"}
           className={
             feedbackBanner.tone === "error"
-              ? "rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-800 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-200"
-              : "rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200"
+              ? "rounded-xl border border-error-200 bg-error-50 px-4 py-2.5 text-xs font-medium text-error-800 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-200"
+              : "rounded-xl border border-success-200 bg-success-50 px-4 py-2.5 text-xs font-medium text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200"
           }
         >
           {feedbackBanner.text}
@@ -497,158 +589,201 @@ export default function KnowledgeGapWorkspace({
               projectSummary={findingsQuery.data.projectSummary}
               visibleSummary={findingsQuery.data.visibleSummary}
               evaluationStatus={findingsQuery.data.evaluationStatus}
+              activeStatusClass={filters.statusClass ?? ""}
+              hasAnyFilter={hasAnyFilter}
+              onSelectStatusClass={handleSelectSummaryStatusClass}
+              onResetAllFilters={handleResetFilters}
             />
 
-            {/* Tabs */}
-            <div
-              role="tablist"
-              className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-2 dark:border-gray-800"
+            {/* Unified Workbench Surface (Tabs + Inline Filters on ONE row; overflow-visible so row menus never clip) */}
+            <section
+              aria-label={t("title")}
+              className="rounded-xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "findings"}
-                onClick={() => setActiveTab("findings")}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium tabular-nums transition ${
-                  activeTab === "findings"
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
-                }`}
-              >
-                {t("tabs.findings", { count: visibleFindings.length })}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "records"}
-                onClick={() => setActiveTab("records")}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium tabular-nums transition ${
-                  activeTab === "records"
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
-                }`}
-              >
-                {t("tabs.records", { count: records.length })}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "rules"}
-                onClick={() => setActiveTab("rules")}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium tabular-nums transition ${
-                  activeTab === "rules"
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
-                }`}
-              >
-                {t("tabs.rules", { count: rules.length })}
-              </button>
-            </div>
+              <div className="flex flex-col border-b border-gray-200/80 lg:flex-row lg:items-center lg:justify-between lg:gap-4 dark:border-gray-800">
+                {/* Single-row accessible underline tabs (WCAG 1.4.1 non-color underline) */}
+                <div
+                  role="tablist"
+                  aria-label={t("title")}
+                  className="no-scrollbar flex overflow-x-auto px-4"
+                >
+                  <button
+                    ref={(el) => {
+                      tabButtonRefs.current.findings = el;
+                    }}
+                    id="kg-tab-findings"
+                    type="button"
+                    role="tab"
+                    tabIndex={activeTab === "findings" ? 0 : -1}
+                    aria-selected={activeTab === "findings"}
+                    onClick={() => setActiveTab("findings")}
+                    onKeyDown={(e) => handleTabKeyDown(e, "findings")}
+                    className={`relative shrink-0 cursor-pointer border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 sm:text-[13px] ${
+                      activeTab === "findings"
+                        ? "border-brand-500 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                        : "border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
+                    }`}
+                  >
+                    {t("tabs.findings", { count: visibleFindings.length })}
+                  </button>
+                  <button
+                    ref={(el) => {
+                      tabButtonRefs.current.records = el;
+                    }}
+                    id="kg-tab-records"
+                    type="button"
+                    role="tab"
+                    tabIndex={activeTab === "records" ? 0 : -1}
+                    aria-selected={activeTab === "records"}
+                    onClick={() => setActiveTab("records")}
+                    onKeyDown={(e) => handleTabKeyDown(e, "records")}
+                    className={`relative shrink-0 cursor-pointer border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 sm:text-[13px] ${
+                      activeTab === "records"
+                        ? "border-brand-500 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                        : "border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
+                    }`}
+                  >
+                    {t("tabs.records", { count: records.length })}
+                  </button>
+                  <button
+                    ref={(el) => {
+                      tabButtonRefs.current.rules = el;
+                    }}
+                    id="kg-tab-rules"
+                    type="button"
+                    role="tab"
+                    tabIndex={activeTab === "rules" ? 0 : -1}
+                    aria-selected={activeTab === "rules"}
+                    onClick={() => setActiveTab("rules")}
+                    onKeyDown={(e) => handleTabKeyDown(e, "rules")}
+                    className={`relative shrink-0 cursor-pointer border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 sm:text-[13px] ${
+                      activeTab === "rules"
+                        ? "border-brand-500 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                        : "border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
+                    }`}
+                  >
+                    {t("tabs.rules", { count: rules.length })}
+                  </button>
+                </div>
 
-            {activeTab === "findings" && (
-              <div className="space-y-4">
-                <KnowledgeGapFiltersBar
-                  filters={filters}
-                  includeCleared={includeCleared}
-                  onChange={setFilters}
-                  onToggleCleared={setIncludeCleared}
-                  onReset={() => {
-                    setFilters({ ruleId: "", severity: "", statusClass: "" });
-                    setIncludeCleared(false);
-                  }}
-                />
-
-                {visibleFindings.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-gray-700 dark:bg-white/[0.02]">
-                    <CheckCircleIcon
-                      aria-hidden="true"
-                      className="mx-auto size-8 text-success-500"
+                {/* Inline compact filters merged onto Tab row on desktop */}
+                {activeTab === "findings" && (
+                  <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-2 lg:border-t-0 lg:bg-transparent lg:py-1.5 dark:border-gray-800 dark:bg-gray-950/30 lg:dark:bg-transparent">
+                    <KnowledgeGapFiltersBar
+                      filters={filters}
+                      includeCleared={includeCleared}
+                      onChange={setFilters}
+                      onToggleCleared={setIncludeCleared}
+                      onReset={handleResetFilters}
                     />
-                    <h3 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">
-                      {t("states.emptyTitle")}
-                    </h3>
-                    <p className="mx-auto mt-1 max-w-lg text-sm text-gray-600 dark:text-gray-400">
-                      {findingsQuery.data.evaluationStatus === "NEVER_RUN"
-                        ? t("states.emptyNeverRun")
-                        : t("states.emptyDescription")}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {visibleFindings.map((finding) => (
-                      <KnowledgeGapFindingCard
-                        key={finding.id}
-                        projectId={projectId}
-                        finding={finding}
-                        onInspect={setSelectedFinding}
-                        onTriggerMutationAction={handleTriggerMutationAction}
-                      />
-                    ))}
                   </div>
                 )}
               </div>
-            )}
 
-            {activeTab === "records" && (
-              <KnowledgeGapRecordsPanel
-                records={records}
-                busyRecordId={busyRecordId}
-                onStartProgress={handleStartProgress}
-                onOpenResolve={(rec) => {
-                  setModalError(null);
-                  setResolveTarget(rec);
-                }}
-              />
-            )}
+              {activeTab === "findings" && (
+                <div role="tabpanel" aria-labelledby="kg-tab-findings">
+                  {visibleFindings.length === 0 ? (
+                    <div className="px-6 py-12 text-center">
+                      <CheckCircleIcon
+                        aria-hidden="true"
+                        className="mx-auto size-7 text-success-500"
+                      />
+                      <h3 className="mt-2.5 text-sm font-semibold text-gray-900 dark:text-white">
+                        {t("states.emptyTitle")}
+                      </h3>
+                      <p className="mx-auto mt-1 max-w-lg text-xs text-gray-600 dark:text-gray-400">
+                        {findingsQuery.data.evaluationStatus === "NEVER_RUN"
+                          ? t("states.emptyNeverRun")
+                          : t("states.emptyDescription")}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {visibleFindings.map((finding) => (
+                        <KnowledgeGapFindingCard
+                          key={finding.id}
+                          projectId={projectId}
+                          finding={finding}
+                          variant="row"
+                          onInspect={setSelectedFinding}
+                          onTriggerMutationAction={handleTriggerMutationAction}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
-            {activeTab === "rules" && (
-              <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-                <table className="w-full text-start text-sm">
-                  <thead className="border-b border-gray-200 bg-gray-50 text-theme-xs font-semibold uppercase text-gray-500 dark:border-gray-800 dark:bg-gray-900/50 dark:text-gray-400">
-                    <tr>
-                      <th className="px-4 py-3 text-start">
-                        {t("filters.ruleLabel")}
-                      </th>
-                      <th className="px-4 py-3 text-start">
-                        {t("filters.stateLabel")}
-                      </th>
-                      <th className="px-4 py-3 text-start">
-                        {t("card.factsHeading")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                    {rules.map((rule) => (
-                      <tr key={rule.ruleId}>
-                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">
-                          {t(`rules.${rule.ruleId}`)}
-                          {rule.ruleVersion && (
-                            <span className="ms-2 text-theme-xs tabular-nums text-gray-500">
-                              v{rule.ruleVersion}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Badge
-                            size="sm"
-                            color={
-                              rule.supportStatus === "SUPPORTED"
-                                ? "success"
-                                : "light"
-                            }
-                          >
-                            {t(`ruleSupport.${rule.supportStatus}`)}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3 text-theme-xs text-gray-600 dark:text-gray-400">
-                          {resolveLocalizedRuleRationale(rule, t as never)}
-                        </td>
+              {activeTab === "records" && (
+                <div role="tabpanel" aria-labelledby="kg-tab-records">
+                  <KnowledgeGapRecordsPanel
+                    records={records}
+                    busyRecordId={busyRecordId}
+                    onStartProgress={handleStartProgress}
+                    onOpenResolve={(rec) => {
+                      setModalError(null);
+                      setResolveTarget(rec);
+                    }}
+                  />
+                </div>
+              )}
+
+              {activeTab === "rules" && (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="kg-tab-rules"
+                  className="overflow-x-auto"
+                >
+                  <table className="w-full text-start text-sm">
+                    <thead className="border-b border-gray-200/80 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-400">
+                      <tr>
+                        <th className="px-4 py-2.5 text-start">
+                          {t("filters.ruleLabel")}
+                        </th>
+                        <th className="px-4 py-2.5 text-start">
+                          {t("filters.stateLabel")}
+                        </th>
+                        <th className="px-4 py-2.5 text-start">
+                          {t("card.factsHeading")}
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {rules.map((rule) => (
+                        <tr
+                          key={rule.ruleId}
+                          className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/[0.02]"
+                        >
+                          <td className="px-4 py-2.5 text-xs font-medium text-gray-900 dark:text-white">
+                            {t(`rules.${rule.ruleId}`)}
+                            {rule.ruleVersion && (
+                              <span className="ms-2 font-mono text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                                v{rule.ruleVersion}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge
+                              size="sm"
+                              color={
+                                rule.supportStatus === "SUPPORTED"
+                                  ? "success"
+                                  : "light"
+                              }
+                            >
+                              {t(`ruleSupport.${rule.supportStatus}`)}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-gray-600 dark:text-gray-400">
+                            {resolveLocalizedRuleRationale(rule, t as never)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           </>
         )}
 

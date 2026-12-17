@@ -9256,6 +9256,7 @@
       "allStatusClasses": "Tất cả phân loại",
       "allStates": "Đang mở & Mở lại",
       "includeCleared": "Tất cả (gồm đã hết điều kiện)",
+      "showClearedToggle": "Hiện đã xử lý",
       "reset": "Đặt lại bộ lọc"
     },
     "rules": {
@@ -9314,7 +9315,8 @@
       "evidenceHeading": "Tham chiếu bằng chứng",
       "remediationHeading": "Khuyến nghị khắc phục",
       "linkedRecord": "Bản ghi theo dõi: {status}",
-      "inspectDetails": "Xem chi tiết & Khắc phục"
+      "inspectDetails": "Xem chi tiết & Khắc phục",
+      "moreActions": "Thao tác khác"
     },
     "drawer": {
       "title": "Chi tiết phát hiện khoảng trống tri thức",

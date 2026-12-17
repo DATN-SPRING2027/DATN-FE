@@ -1,14 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import Button from "@/components/ui/button/Button";
-import { FilterIcon } from "@/icons";
+import { ChevronDownIcon } from "@/icons";
 import type {
   KnowledgeGapFilters,
-  KnowledgeGapFindingLifecycleState,
   KnowledgeGapRuleId,
   KnowledgeGapSeverity,
-  KnowledgeGapStatusClass,
 } from "@/lib/queries/knowledge-gap/knowledge-gap.types";
 
 const RULE_OPTIONS: readonly KnowledgeGapRuleId[] = [
@@ -27,13 +24,6 @@ const SEVERITY_OPTIONS: readonly KnowledgeGapSeverity[] = [
   "HIGH",
   "MEDIUM",
   "LOW",
-];
-
-const STATUS_CLASS_OPTIONS: readonly KnowledgeGapStatusClass[] = [
-  "CONFIRMED_VIOLATION",
-  "POTENTIAL_IMPROVEMENT",
-  "INSUFFICIENT_INFORMATION",
-  "EVALUATION_UNAVAILABLE",
 ];
 
 interface KnowledgeGapFiltersBarProps {
@@ -60,119 +50,90 @@ export default function KnowledgeGapFiltersBar({
       includeCleared,
   );
 
-  const selectClass =
-    "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100";
+  const buildSelectClass = (isActive: boolean) =>
+    `h-7 w-full cursor-pointer appearance-none rounded-lg border ps-2.5 pe-6 text-xs font-medium transition-colors focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-hidden ${
+      isActive
+        ? "border-brand-300 bg-brand-50/70 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+        : "border-gray-200/90 bg-white text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-gray-600"
+    }`;
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <label className="flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-theme-xs font-medium text-gray-600 dark:text-gray-400">
-            <FilterIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {t("filters.ruleLabel")}
-          </span>
-          <select
-            aria-label={t("filters.ruleLabel")}
-            value={filters.ruleId ?? ""}
-            onChange={(e) =>
-              onChange({
-                ...filters,
-                ruleId: (e.target.value as KnowledgeGapRuleId | "") || "",
-              })
-            }
-            className={selectClass}
-          >
-            <option value="">{t("filters.allRules")}</option>
-            {RULE_OPTIONS.map((rule) => (
-              <option key={rule} value={rule}>
-                {t(`rules.${rule}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-theme-xs font-medium text-gray-600 dark:text-gray-400">
-            {t("filters.severityLabel")}
-          </span>
-          <select
-            aria-label={t("filters.severityLabel")}
-            value={filters.severity ?? ""}
-            onChange={(e) =>
-              onChange({
-                ...filters,
-                severity: (e.target.value as KnowledgeGapSeverity | "") || "",
-              })
-            }
-            className={selectClass}
-          >
-            <option value="">{t("filters.allSeverities")}</option>
-            {SEVERITY_OPTIONS.map((sev) => (
-              <option key={sev} value={sev}>
-                {t(`severity.${sev}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-theme-xs font-medium text-gray-600 dark:text-gray-400">
-            {t("filters.statusClassLabel")}
-          </span>
-          <select
-            aria-label={t("filters.statusClassLabel")}
-            value={filters.statusClass ?? ""}
-            onChange={(e) =>
-              onChange({
-                ...filters,
-                statusClass:
-                  (e.target.value as KnowledgeGapStatusClass | "") || "",
-              })
-            }
-            className={selectClass}
-          >
-            <option value="">{t("filters.allStatusClasses")}</option>
-            {STATUS_CLASS_OPTIONS.map((sc) => (
-              <option key={sc} value={sc}>
-                {t(`statusClass.${sc}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-theme-xs font-medium text-gray-600 dark:text-gray-400">
-            {t("filters.stateLabel")}
-          </span>
-          <select
-            aria-label={t("filters.stateLabel")}
-            value={includeCleared ? "ALL" : "ACTIVE"}
-            onChange={(e) => {
-              const val = e.target.value as
-                | KnowledgeGapFindingLifecycleState
-                | "ALL";
-              onToggleCleared(val === "ALL");
-            }}
-            className={selectClass}
-          >
-            <option value="ACTIVE">{t("filters.allStates")}</option>
-            <option value="ALL">{t("filters.includeCleared")}</option>
-          </select>
-        </label>
-
-        <div className="flex items-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!hasActiveFilter}
-            onClick={onReset}
-            className="w-full py-2"
-          >
-            {t("filters.reset")}
-          </Button>
-        </div>
+    <div
+      data-testid="knowledge-gap-filters-toolbar"
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      <div className="relative min-w-0 flex-1 sm:w-32 sm:flex-none">
+        <select
+          aria-label={t("filters.severityLabel")}
+          value={filters.severity ?? ""}
+          onChange={(e) =>
+            onChange({
+              ...filters,
+              severity: (e.target.value as KnowledgeGapSeverity | "") || "",
+            })
+          }
+          className={buildSelectClass(Boolean(filters.severity))}
+        >
+          <option value="">{t("filters.allSeverities")}</option>
+          {SEVERITY_OPTIONS.map((sev) => (
+            <option key={sev} value={sev}>
+              {t(`severity.${sev}`)}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="pointer-events-none absolute end-1.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+        />
       </div>
+
+      <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-none">
+        <select
+          aria-label={t("filters.ruleLabel")}
+          value={filters.ruleId ?? ""}
+          onChange={(e) =>
+            onChange({
+              ...filters,
+              ruleId: (e.target.value as KnowledgeGapRuleId | "") || "",
+            })
+          }
+          className={buildSelectClass(Boolean(filters.ruleId))}
+        >
+          <option value="">{t("filters.allRules")}</option>
+          {RULE_OPTIONS.map((rule) => (
+            <option key={rule} value={rule}>
+              {t(`rules.${rule}`)}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="pointer-events-none absolute end-1.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+        />
+      </div>
+
+      <button
+        type="button"
+        aria-pressed={includeCleared}
+        onClick={() => onToggleCleared(!includeCleared)}
+        className={`inline-flex h-7 shrink-0 cursor-pointer items-center rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
+          includeCleared
+            ? "border-brand-300 bg-brand-50/70 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+            : "border-gray-200/90 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:text-white"
+        }`}
+      >
+        {t("filters.showClearedToggle")}
+      </button>
+
+      {hasActiveFilter && (
+        <button
+          type="button"
+          onClick={onReset}
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+        >
+          {t("filters.reset")}
+        </button>
+      )}
     </div>
   );
 }
