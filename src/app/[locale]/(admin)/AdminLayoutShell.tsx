@@ -236,7 +236,7 @@ export default function AdminLayoutShell({
             className={
               isChat
                 ? "continuum-page-enter flex min-h-0 flex-1 flex-col overflow-hidden"
-                : "continuum-page-enter mx-auto max-w-(--breakpoint-2xl) p-4 pb-24 has-[[data-meeting-room]]:m-0 has-[[data-meeting-room]]:flex has-[[data-meeting-room]]:min-h-0 has-[[data-meeting-room]]:max-w-none has-[[data-meeting-room]]:flex-1 has-[[data-meeting-room]]:flex-col has-[[data-meeting-room]]:p-0 md:p-6 md:pb-28"
+                : "continuum-page-enter mx-auto max-w-(--breakpoint-2xl) p-4 pb-10 has-[[data-meeting-room]]:m-0 has-[[data-meeting-room]]:flex has-[[data-meeting-room]]:min-h-0 has-[[data-meeting-room]]:max-w-none has-[[data-meeting-room]]:flex-1 has-[[data-meeting-room]]:flex-col has-[[data-meeting-room]]:p-0 md:p-6 md:pb-12"
             }
           >
             {currentUser.data && currentUser.isRefetchError && (
@@ -252,9 +252,11 @@ export default function AdminLayoutShell({
           </div>
         </div>
       </div>
-      {!isHumanChat && !isAiChat && !isMeet && <FloatingChatDock />}
-      {!isHumanChat && !isAiChat && !isMeet && (
-        <ContinuumAiCompanion locale={locale} />
+      {!isHumanChat && !isAiChat && !isMeet && !isKnowledge && (
+        <FloatingChatDock hideIdleLauncher />
+      )}
+      {!isHumanChat && !isAiChat && !isMeet && !isKnowledge && (
+        <ContinuumAiCompanion locale={locale} hideIdleDock />
       )}
     </div>
   );

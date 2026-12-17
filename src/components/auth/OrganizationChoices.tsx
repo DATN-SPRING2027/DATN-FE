@@ -129,7 +129,7 @@ export default function OrganizationChoices({
                       {organization.name}
                     </span>
                     {isCurrentOrg && (
-                      <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25">
+                      <span className="inline-flex shrink-0 items-center rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700 ring-1 ring-inset ring-success-600/20 dark:bg-success-500/15 dark:text-success-300 dark:ring-success-400/25">
                         {t("onboardingCurrentOrganization")}
                       </span>
                     )}

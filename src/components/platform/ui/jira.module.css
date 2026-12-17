@@ -7,7 +7,7 @@
   --op-muted: #465f86;
   --op-line: #dce4ee;
   --op-line-subtle: #e9eef5;
-  --op-accent: #0065ff;
+  --op-accent: #0052cc;
   --op-status-success: #00824b;
   --op-status-warning: #946200;
   --op-status-danger: #df1738;
@@ -174,7 +174,7 @@
   height: 35px;
   border-radius: 50%;
   background: #c9deff;
-  color: #005bdb;
+  color: #0041a8;
   font-size: 15px;
   font-weight: 500;
   place-items: center;

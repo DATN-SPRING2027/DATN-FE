@@ -996,8 +996,8 @@ function TaskNoteQueueRow({
         }}
         className="min-w-0 flex-1 cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             {showTaskChip && (
               <span className="inline-flex shrink-0 items-center rounded border border-gray-200 bg-gray-50 px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                 {taskKey}
@@ -1016,7 +1016,7 @@ function TaskNoteQueueRow({
             </h3>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <ApprovalStatusBadge
               status={effectiveStatus}
               label={t(`taskNotes.status.${effectiveStatus}`)}
@@ -2196,7 +2196,7 @@ export default function WorkNotesWorkspace({
                   </div>
                 </div>
               ) : (
-                <div className="hidden shrink-0 items-center justify-between border-t border-gray-100 bg-white/75 px-3.5 py-2 text-[11px] text-gray-400 lg:flex dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-500">
+                <div className="hidden shrink-0 items-center justify-between border-t border-gray-100 bg-white/75 px-3.5 py-2 text-[11px] text-gray-500 lg:flex dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400">
                   <span className="font-mono">↑↓</span>
                   <span className="tabular-nums">
                     {t("pagination.total", {

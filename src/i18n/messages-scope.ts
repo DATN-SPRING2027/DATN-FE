@@ -77,6 +77,12 @@ export const ADMIN_NAMESPACES = [
   "profile",
   "users",
   "ecommerce",
+  "aiShared",
+  "knowledgeSearch",
+  "taskAssistant",
+  "knowledgeGap",
+  "captureAssistant",
+  "handoverCopilot",
 ] as const;
 
 export function pickMessages(

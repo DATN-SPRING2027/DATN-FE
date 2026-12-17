@@ -18,10 +18,12 @@ import {
   type Project,
 } from "@/lib/queries/projects/useProjects";
 import { useProjectManagementAccess } from "@/lib/queries/projects/useProjectSettings";
+import { useKnowledgeGapAvailabilityQuery } from "@/lib/queries/knowledge-gap/useKnowledgeGaps";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { useSidebar } from "@/context/SidebarContext";
 import {
+  AlertIcon,
   BookOpenIcon,
   BoxCubeIcon,
   CalenderIcon,
@@ -192,6 +194,7 @@ function resolveProjectSwitchDestination(
       subSection === "documents" ||
       subSection === "meetings" ||
       subSection === "work-reports" ||
+      subSection === "knowledge-gaps" ||
       subSection === "teams" ||
       subSection === "handover" ||
       subSection === "settings")
@@ -215,6 +218,19 @@ function ProjectSettingsNavigation({
 }) {
   const access = useProjectManagementAccess(organizationId, projectId, active);
   return access.canAccessSettings ? children : null;
+}
+
+function ProjectKnowledgeGapNavigation({
+  projectId,
+  active,
+  children,
+}: {
+  projectId: string;
+  active: boolean;
+  children: ReactNode;
+}) {
+  const availability = useKnowledgeGapAvailabilityQuery(projectId, active);
+  return availability.data?.features?.KNOWLEDGE_GAP === true ? children : null;
 }
 
 type AppSidebarProps = {
@@ -853,6 +869,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
     const projectWorkNotesPath = `${projectBasePath}/work-notes`;
     const projectDocumentsPath = `${projectBasePath}/documents`;
     const projectWorkReportsPath = `${projectBasePath}/work-reports`;
+    const projectKnowledgeGapsPath = `${projectBasePath}/knowledge-gaps`;
     const projectHandoverPath = `${projectBasePath}/handover`;
     const projectMeetingsPath = `${projectBasePath}/meetings`;
     const projectSettingsPath = `${projectBasePath}/settings`;
@@ -874,6 +891,10 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       isThisProjectInPath &&
       (pathname === projectWorkReportsPath ||
         pathname.startsWith(`${projectWorkReportsPath}/`));
+    const isProjectKnowledgeGapsActive =
+      isThisProjectInPath &&
+      (pathname === projectKnowledgeGapsPath ||
+        pathname.startsWith(`${projectKnowledgeGapsPath}/`));
     const isProjectHandoverActive =
       isThisProjectInPath &&
       (pathname === projectHandoverPath ||
@@ -890,6 +911,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       !isProjectWorkNotesActive &&
       !isProjectDocumentsActive &&
       !isProjectWorkReportsActive &&
+      !isProjectKnowledgeGapsActive &&
       !isProjectHandoverActive &&
       !isProjectMeetingsActive
         ? syncedProjectTab.tab
@@ -963,6 +985,14 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         href: projectWorkReportsPath,
         isActive: isProjectWorkReportsActive,
         icon: CalenderIcon,
+        viewBox: "0 0 24 24",
+      },
+      {
+        key: "knowledgeGaps",
+        label: t("items.knowledgeGap"),
+        href: projectKnowledgeGapsPath,
+        isActive: isProjectKnowledgeGapsActive,
+        icon: AlertIcon,
         viewBox: "0 0 24 24",
       },
       {
@@ -1278,7 +1308,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
               <h2
                 id="sidebar-project-group"
                 className={cn(
-                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500",
+                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
                   !isExpandedView && "sr-only",
                 )}
               >
@@ -1325,36 +1355,41 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                     ? getAllowedHandoverSections(
                         activeHandoverNav.role,
                         activeHandoverNav.published,
+                        Boolean(activeHandoverNav.showCopilot),
                       ).map((section) => {
                         const isSuccessorRole =
                           activeHandoverNav.role === "SUCCESSOR";
                         const labelKey =
                           section === "overview"
                             ? "handoverSections.overview"
-                            : section === "tasks"
-                              ? isSuccessorRole
-                                ? "handoverSections.tasksSuccessor"
-                                : "handoverSections.tasksDeparting"
-                              : section === "notes"
-                                ? "handoverSections.notes"
-                                : section === "sources"
-                                  ? isSuccessorRole
-                                    ? "handoverSections.sourcesSuccessor"
-                                    : "handoverSections.sourcesDeparting"
-                                  : isSuccessorRole
-                                    ? "handoverSections.qaSuccessor"
-                                    : "handoverSections.qaDeparting";
+                            : section === "copilot"
+                              ? "handoverSections.copilot"
+                              : section === "tasks"
+                                ? isSuccessorRole
+                                  ? "handoverSections.tasksSuccessor"
+                                  : "handoverSections.tasksDeparting"
+                                : section === "notes"
+                                  ? "handoverSections.notes"
+                                  : section === "sources"
+                                    ? isSuccessorRole
+                                      ? "handoverSections.sourcesSuccessor"
+                                      : "handoverSections.sourcesDeparting"
+                                    : isSuccessorRole
+                                      ? "handoverSections.qaSuccessor"
+                                      : "handoverSections.qaDeparting";
 
                         const SectionIcon =
                           section === "overview"
                             ? BoxCubeIcon
-                            : section === "tasks"
-                              ? TaskIcon
-                              : section === "notes"
-                                ? BookOpenIcon
-                                : section === "sources"
-                                  ? DocsIcon
-                                  : ChatIcon;
+                            : section === "copilot"
+                              ? ShootingStarIcon
+                              : section === "tasks"
+                                ? TaskIcon
+                                : section === "notes"
+                                  ? BookOpenIcon
+                                  : section === "sources"
+                                    ? DocsIcon
+                                    : ChatIcon;
 
                         let badgeText: string | null = null;
                         let badgeTone: "neutral" | "warning" = "neutral";
@@ -1597,6 +1632,17 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                     >
                       {navigationItem}
                     </ProjectSettingsNavigation>
+                  ) : subItem.key === "knowledgeGaps" ? (
+                    <ProjectKnowledgeGapNavigation
+                      key={subItem.key}
+                      projectId={activeProject.id}
+                      active={
+                        Boolean(visibleUser) &&
+                        activeProject.status === "ACTIVE"
+                      }
+                    >
+                      {navigationItem}
+                    </ProjectKnowledgeGapNavigation>
                   ) : (
                     navigationItem
                   );
@@ -1613,7 +1659,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
               <h2
                 id="sidebar-organization"
                 className={cn(
-                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500",
+                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
                   !isExpandedView && "sr-only",
                 )}
               >
@@ -1631,7 +1677,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                 <h2
                   id="sidebar-administration"
                   className={cn(
-                    "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500",
+                    "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
                     !isExpandedView && "sr-only",
                   )}
                 >

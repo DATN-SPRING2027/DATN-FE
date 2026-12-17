@@ -330,11 +330,11 @@ function ManagerOverviewWorkspace({
           loading="eager"
           fetchPriority="high"
           sizes="(max-width: 1280px) 100vw, 1280px"
-          className="pointer-events-none object-cover object-center"
+          className="pointer-events-none hidden object-cover object-center sm:block"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/90 via-white/55 to-transparent lg:from-white/65 lg:via-white/20 lg:to-transparent dark:from-gray-900/95 dark:via-gray-900/80 dark:to-gray-900/40"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/75 to-white/25 lg:from-white/80 lg:via-white/35 lg:to-transparent dark:from-gray-900/95 dark:via-gray-900/80 dark:to-gray-900/40"
         />
         <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="min-w-0 max-w-xl flex-1">
@@ -360,17 +360,17 @@ function ManagerOverviewWorkspace({
             {/* Organization Title */}
             <h1
               id="org-overview-heading"
-              className="mt-3 truncate text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white"
+              className="mt-3 truncate text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl dark:text-white"
             >
               {organization.name}
             </h1>
 
             {/* Metadata Pills Row */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-lg bg-slate-200/75 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-gray-800 dark:text-gray-300">
+              <span className="inline-flex items-center rounded-lg bg-gray-200/75 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                 @{organization.slug}
               </span>
-              <span className="inline-flex items-center rounded-lg border border-gray-200/90 bg-white px-2.5 py-1 text-xs font-semibold tracking-wide text-slate-700 uppercase shadow-2xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+              <span className="inline-flex items-center rounded-lg border border-gray-200/90 bg-white px-2.5 py-1 text-xs font-semibold tracking-wide text-gray-700 uppercase shadow-2xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
                 {formatPlanLabel(organization.plan, activeLocale)}
               </span>
               <span className="inline-flex items-center rounded-lg bg-brand-100/90 px-2.5 py-1 text-xs font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
@@ -381,9 +381,9 @@ function ManagerOverviewWorkspace({
             {/* Accent Bar & Tagline */}
             <div
               aria-hidden="true"
-              className="mt-4 h-1 w-8 rounded-full bg-slate-800 dark:bg-white/80"
+              className="mt-4 h-1 w-8 rounded-full bg-gray-800 dark:bg-white/80"
             />
-            <p className="mt-3 max-w-xl text-sm text-slate-600 dark:text-gray-300">
+            <p className="mt-3 max-w-xl text-sm text-gray-600 dark:text-gray-300">
               {organization.description || t("heroDefaultTagline")}
             </p>
           </div>
@@ -416,7 +416,7 @@ function ManagerOverviewWorkspace({
             </div>
             <Link
               href="/projects"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-lg bg-warning-600 px-3 text-xs font-semibold whitespace-nowrap text-white shadow-theme-xs transition hover:bg-warning-700 sm:self-center"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-lg bg-warning-700 px-3 text-xs font-semibold whitespace-nowrap text-white shadow-theme-xs transition hover:bg-warning-800 sm:self-center"
             >
               <span>{t("reviewAllProjects")}</span>
               <ArrowRightIcon
@@ -428,11 +428,17 @@ function ManagerOverviewWorkspace({
           </div>
 
           {leaderlessProjects.length > 0 && (
-            <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div
+              className={
+                leaderlessProjects.length === 1
+                  ? "mt-3.5 grid max-w-xl grid-cols-1 gap-3"
+                  : "mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+              }
+            >
               {leaderlessProjects.map((project) => (
                 <div
                   key={project.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-warning-200/90 bg-white p-3 shadow-theme-xs dark:border-warning-500/25 dark:bg-gray-900"
+                  className="flex flex-col gap-2.5 rounded-xl border border-warning-200/90 bg-white p-3 shadow-theme-xs sm:flex-row sm:items-center sm:justify-between dark:border-warning-500/25 dark:bg-gray-900"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -451,7 +457,7 @@ function ManagerOverviewWorkspace({
                   </div>
                   <Link
                     href={`/projects/${encodeURIComponent(project.id)}/members`}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-semibold whitespace-nowrap text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 self-start rounded-lg bg-brand-50 px-2.5 text-xs font-semibold whitespace-nowrap text-brand-700 transition hover:bg-brand-100 sm:self-center dark:bg-brand-500/15 dark:text-brand-300"
                   >
                     <span>{t("appointLeaderNow")}</span>
                     <ArrowRightIcon
@@ -547,7 +553,7 @@ function ManagerOverviewWorkspace({
                 <span className="text-2xl font-bold tracking-tight text-gray-900 tabular-nums dark:text-white">
                   {format.number(metrics.activeProjects)}
                 </span>
-                <span className="text-sm font-semibold text-gray-400 tabular-nums dark:text-gray-500">
+                <span className="text-sm font-semibold text-gray-500 tabular-nums dark:text-gray-400">
                   / {format.number(metrics.totalProjects)}
                 </span>
               </div>
@@ -574,7 +580,7 @@ function ManagerOverviewWorkspace({
               aria-hidden="true"
               className={`flex size-12 shrink-0 items-center justify-center rounded-full ${
                 hasLeaderlessProjects
-                  ? "bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-300"
+                  ? "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300"
                   : "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"
               }`}
             >
@@ -766,7 +772,7 @@ function ManagerOverviewWorkspace({
                     {t("activityCreatedOrg", { actor: primaryManagerName })}
                   </span>
                 </div>
-                <span className="shrink-0 text-xs text-gray-400 tabular-nums dark:text-gray-500">
+                <span className="shrink-0 text-xs text-gray-500 tabular-nums dark:text-gray-400">
                   {formatRelativeDays(organization.createdAt, activeLocale)}
                 </span>
               </li>
@@ -790,7 +796,7 @@ function ManagerOverviewWorkspace({
                       </strong>
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs text-gray-400 tabular-nums dark:text-gray-500">
+                  <span className="shrink-0 text-xs text-gray-500 tabular-nums dark:text-gray-400">
                     {formatRelativeDays(project.createdAt, activeLocale)}
                   </span>
                 </li>

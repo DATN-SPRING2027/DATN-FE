@@ -16,9 +16,24 @@ import { useClientStateStore } from "@/stores/client-state";
 const managementAccess = vi.hoisted(() => ({
   allowed: {} as Record<string, boolean>,
 }));
+const knowledgeGapAccess = vi.hoisted(() => ({
+  enabledByProject: {} as Record<string, boolean>,
+}));
 vi.mock("@/lib/queries/projects/useProjectSettings", () => ({
   useProjectManagementAccess: (_organizationId: string, projectId: string) => ({
     canAccessSettings: managementAccess.allowed[projectId] ?? true,
+  }),
+}));
+vi.mock("@/lib/queries/knowledge-gap/useKnowledgeGaps", () => ({
+  useKnowledgeGapAvailabilityQuery: (projectId: string, enabled = true) => ({
+    data: enabled
+      ? {
+          features: {
+            KNOWLEDGE_GAP:
+              knowledgeGapAccess.enabledByProject[projectId] ?? false,
+          },
+        }
+      : undefined,
   }),
 }));
 
@@ -150,6 +165,7 @@ vi.mock("@/lib/queries/projects/useProjects", () => ({
 vi.mock("@/icons/index", () => {
   const Icon = () => null;
   return {
+    AlertIcon: Icon,
     ArrowRightIcon: Icon,
     BookOpenIcon: Icon,
     ChatIcon: Icon,
@@ -193,10 +209,12 @@ vi.mock("next-intl", () => ({
         "sidebar.items.projectWorkNotes": "Work Notes",
         "sidebar.items.projectDocuments": "Documents",
         "sidebar.items.projectWorkReports": "Work Reports",
+        "sidebar.items.knowledgeGap": "Knowledge Gap",
         "sidebar.items.projectHandover": "Handover",
         "sidebar.handoverSections.toggleAria": "Toggle handover section menu",
         "sidebar.handoverSections.groupAria": "Handover package sections",
         "sidebar.handoverSections.overview": "Overview",
+        "sidebar.handoverSections.copilot": "Handover Copilot",
         "sidebar.handoverSections.tasksSuccessor": "Tasks",
         "sidebar.handoverSections.tasksDeparting": "Tasks to document",
         "sidebar.handoverSections.notes": "Notes & Knowledge",
@@ -1229,6 +1247,111 @@ describe("AppSidebar navigation", () => {
     expect(replace).toHaveBeenCalledWith(
       "/projects/69e923c77859fd1c702d4c99/work-reports",
     );
+  });
+
+  it("gates the Knowledge Gap project navigation item by BE feature availability and preserves /knowledge-gaps on project switch", () => {
+    routeState.pathname = "/projects/69e923c77859fd1c702d4c21/knowledge-gaps";
+    knowledgeGapAccess.enabledByProject = {
+      "69e923c77859fd1c702d4c21": false,
+    };
+
+    const { rerender } = render(<AppSidebar />);
+    expect(
+      screen.queryByRole("link", { name: "Knowledge Gap" }),
+    ).not.toBeInTheDocument();
+
+    knowledgeGapAccess.enabledByProject = {
+      "69e923c77859fd1c702d4c21": true,
+    };
+    rerender(<AppSidebar />);
+
+    const gapLink = screen.getByRole("link", { name: "Knowledge Gap" });
+    expect(gapLink).toHaveAttribute(
+      "href",
+      "/projects/69e923c77859fd1c702d4c21/knowledge-gaps",
+    );
+    expect(gapLink).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose project" }));
+    const projectDropdown = screen.getByRole("region", { name: "Projects" });
+    fireEvent.click(
+      within(projectDropdown).getByRole("button", {
+        name: /AI Knowledge Engine/,
+      }),
+    );
+    expect(replace).toHaveBeenCalledWith(
+      "/projects/69e923c77859fd1c702d4c99/knowledge-gaps",
+    );
+    knowledgeGapAccess.enabledByProject = {};
+  });
+
+  it("shows Handover Copilot section in the handover sidebar dropdown only when showCopilot is true and dispatches copilot section change", () => {
+    routeState.pathname =
+      "/projects/69e923c77859fd1c702d4c21/handover/handover-1";
+    const received: HandoverSectionChangeDetail[] = [];
+    const listener = (event: Event) => {
+      received.push((event as CustomEvent<HandoverSectionChangeDetail>).detail);
+    };
+    window.addEventListener(HANDOVER_SECTION_CHANGE_EVENT, listener);
+
+    try {
+      render(<AppSidebar />);
+      act(() => {
+        dispatchHandoverNavSync({
+          projectId: "69e923c77859fd1c702d4c21",
+          handoverId: "handover-1",
+          role: "SUCCESSOR",
+          activeSection: "overview",
+          published: true,
+          showQa: true,
+          showCopilot: false,
+          counts: {
+            tasks: 2,
+            notes: 1,
+            pendingChecklist: 0,
+            missingNotes: 0,
+            sources: 3,
+            openQuestions: 0,
+          },
+        });
+      });
+
+      expect(
+        screen.queryByRole("button", { name: "Handover Copilot" }),
+      ).not.toBeInTheDocument();
+
+      act(() => {
+        dispatchHandoverNavSync({
+          projectId: "69e923c77859fd1c702d4c21",
+          handoverId: "handover-1",
+          role: "SUCCESSOR",
+          activeSection: "overview",
+          published: true,
+          showQa: true,
+          showCopilot: true,
+          counts: {
+            tasks: 2,
+            notes: 1,
+            pendingChecklist: 0,
+            missingNotes: 0,
+            sources: 3,
+            openQuestions: 0,
+          },
+        });
+      });
+
+      const copilotBtn = screen.getByRole("button", {
+        name: "Handover Copilot",
+      });
+      fireEvent.click(copilotBtn);
+      expect(received).toContainEqual({
+        projectId: "69e923c77859fd1c702d4c21",
+        handoverId: "handover-1",
+        section: "copilot",
+      });
+    } finally {
+      window.removeEventListener(HANDOVER_SECTION_CHANGE_EVENT, listener);
+    }
   });
 
   it("localizes projectMeetings, projectDocuments, and projectWorkReports cleanly in vi.json with EN/VI parity", () => {

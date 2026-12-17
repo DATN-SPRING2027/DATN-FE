@@ -29,6 +29,7 @@ import {
   useSetHandoverSuccessorMutation,
   useUpdateHandoverMetadataMutation,
 } from "@/lib/queries/handovers/useHandovers";
+import { useProjectAiFeaturesQuery } from "@/lib/queries/handovers/useHandoverCopilot";
 import { formatHandoverEtag } from "@/lib/queries/handovers/handover.service";
 import type { AutoBundlePreflightDto } from "@/lib/queries/handovers/handover.types";
 import Button from "@/components/ui/button/Button";
@@ -53,6 +54,7 @@ import {
   HorizontaLDots,
   LockIcon,
   PencilIcon,
+  ShootingStarIcon,
   SlidersIcon,
   TaskIcon,
   UserCircleIcon,
@@ -74,6 +76,7 @@ import HandoverQaDrawer from "./HandoverQaDrawer";
 import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverPreflightPanel from "./HandoverPreflightPanel";
+import HandoverCopilotWorkspace from "./copilot/HandoverCopilotWorkspace";
 import {
   buildHandoverReturnUrl,
   buildOrganizationSuccessorOptions,
@@ -87,10 +90,11 @@ import {
   statusBadgeColor,
 } from "./handover-ui.utils";
 
-type DetailTab = "published" | "draft" | "tasks" | "qa" | "followups";
+type DetailTab = "published" | "copilot" | "draft" | "tasks" | "qa" | "followups";
 
 const VALID_DETAIL_TABS = new Set<DetailTab>([
   "published",
+  "copilot",
   "draft",
   "tasks",
   "qa",
@@ -99,6 +103,7 @@ const VALID_DETAIL_TABS = new Set<DetailTab>([
 
 const SECTION_TO_DETAIL_TAB: Record<string, DetailTab> = {
   published: "published",
+  copilot: "copilot",
   sources: "published",
   overview: "published",
   draft: "draft",
@@ -232,6 +237,7 @@ export default function HandoverDetailWorkspace({
   returnUrl?: string;
 }) {
   const t = useTranslations("handover");
+  const tCopilot = useTranslations("handoverCopilot");
   const t5 = useTranslations("handover.fiveStep");
   const ts = useTranslations("handover.stepper");
   const tPreflight = useTranslations("handover.preflight");
@@ -566,14 +572,37 @@ export default function HandoverDetailWorkspace({
     verifiedLeadersMap,
   ]);
 
+  const aiFeaturesQuery = useProjectAiFeaturesQuery(projectId, {
+    userId: currentUserId,
+    organizationId,
+    enabled: Boolean(projectId && !accessRevoked),
+  });
+  const canUseCopilot =
+    Boolean(aiFeaturesQuery.data?.features.HANDOVER_COPILOT) &&
+    !accessRevoked &&
+    !isCoordinatorRecoveryOnly &&
+    Boolean(handover);
+
   const resolvedTab: DetailTab = useMemo(() => {
     if (isCoordinatorRecoveryOnly) return "published";
+    if (activeTab === "copilot" && !canUseCopilot) {
+      if (!publishedRevision && capabilities.includes("MANAGE")) {
+        return "draft";
+      }
+      return "published";
+    }
     if (activeTab) return activeTab;
     if (!publishedRevision && capabilities.includes("MANAGE")) {
       return "draft";
     }
     return "published";
-  }, [activeTab, publishedRevision, capabilities, isCoordinatorRecoveryOnly]);
+  }, [
+    activeTab,
+    canUseCopilot,
+    publishedRevision,
+    capabilities,
+    isCoordinatorRecoveryOnly,
+  ]);
 
   const hasCoordinatorQaAccess =
     Boolean(handover) &&
@@ -1689,6 +1718,37 @@ export default function HandoverDetailWorkspace({
                     );
                   })()}
 
+                  {/* Advisory AI Handover Copilot Entry Banner (when enabled for project) */}
+                  {canUseCopilot && handover.status !== "CANCELLED" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200/80 bg-brand-50/40 px-4 py-3 text-xs dark:border-brand-500/30 dark:bg-brand-500/10">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
+                          <ShootingStarIcon
+                            className="size-4"
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold text-gray-900 dark:text-white">
+                            {tCopilot("workspaceTab.modeABannerTitle")}
+                          </p>
+                          <p className="text-gray-600 dark:text-gray-300">
+                            {tCopilot("workspaceTab.modeABannerBody")}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => openAdvancedTab("copilot")}
+                      >
+                        {tCopilot("workspaceTab.modeABannerCta")}
+                      </Button>
+                    </div>
+                  )}
+
                   {/* STEP 1: Prepare & Publish Package */}
                   {effectiveStep === 1 && (
                     <section className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-theme-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
@@ -2281,6 +2341,15 @@ export default function HandoverDetailWorkspace({
                           label: t("detail.tabPublished"),
                           icon: BookOpenIcon,
                         },
+                        ...(canUseCopilot
+                          ? [
+                              {
+                                id: "copilot" as const,
+                                label: tCopilot("workspaceTab.label"),
+                                icon: ShootingStarIcon,
+                              },
+                            ]
+                          : []),
                         ...(capabilities.includes("MANAGE") &&
                         handover.status === "OPEN"
                           ? [
@@ -2359,6 +2428,23 @@ export default function HandoverDetailWorkspace({
                         handover.id,
                         { tab: "published" },
                       )}
+                    />
+                  )}
+
+                  {resolvedTab === "copilot" && canUseCopilot && (
+                    <HandoverCopilotWorkspace
+                      userId={currentUserId}
+                      organizationId={organizationId}
+                      projectId={projectId}
+                      handover={handover}
+                      localeCode={localeCode}
+                      onJumpToAccept={() => {
+                        setIsAdvancedMode(false);
+                        setSelectedStep(2);
+                      }}
+                      onJumpToTasks={() => setActiveTab("tasks")}
+                      onJumpToChecklist={() => setActiveTab("published")}
+                      onJumpToFollowUps={() => setActiveTab("followups")}
                     />
                   )}
 
