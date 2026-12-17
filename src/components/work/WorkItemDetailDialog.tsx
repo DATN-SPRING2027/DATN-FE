@@ -994,6 +994,14 @@ export default function WorkItemDetailDialog({
 
   function trapDialogFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab") return;
+    // F02: Defer focus trapping when the portal-mounted Task Assistant modal
+    // drawer is open so Tab stays strictly inside the drawer.
+    if (
+      typeof document !== "undefined" &&
+      document.querySelector('[data-testid="task-assistant-panel"][aria-modal="true"]')
+    ) {
+      return;
+    }
     const activeAlertDialog = dialogRef.current?.querySelector<HTMLElement>(
       '[role="alertdialog"][aria-modal="true"]',
     );

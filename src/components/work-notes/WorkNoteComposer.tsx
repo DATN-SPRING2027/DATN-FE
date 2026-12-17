@@ -67,7 +67,10 @@ import {
   detectPreSendSensitiveData,
   formatMaskedSensitiveText,
 } from "./WorkNoteSecurityNotice";
-import { useCaptureAiAvailability } from "@/lib/queries/work-notes/capture-assistant.api";
+import {
+  computeWorkNoteHashSync,
+  useCaptureAiAvailability,
+} from "@/lib/queries/work-notes/capture-assistant.api";
 import WorkNoteAssistantPanel from "./capture-assistant/WorkNoteAssistantPanel";
 
 type AssistantTab = "chat" | "assessment" | "suggestions" | "context";
@@ -1704,7 +1707,22 @@ export default function WorkNoteComposer({
                               title: fields.title,
                               contentMarkdown: fields.contentMarkdown,
                             }}
-                            onApplyMergedDraft={(merged) => {
+                            onApplyMergedDraft={(merged, _nextRev, meta) => {
+                              if (meta) {
+                                const liveHash = computeWorkNoteHashSync(
+                                  {
+                                    title: fields.title,
+                                    contentMarkdown: fields.contentMarkdown,
+                                  },
+                                  "v2_markdown",
+                                );
+                                if (
+                                  liveHash !== meta.expectedContentHash ||
+                                  (d?.revision ?? 1) !== meta.expectedDraftRevision
+                                ) {
+                                  return;
+                                }
+                              }
                               editor.change({
                                 title: merged.title,
                                 contentMarkdown: merged.contentMarkdown,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
@@ -39,7 +39,14 @@ export interface WorkNoteAssistantPanelProps {
   editorSchema: WorkNoteEditorSchema;
   draftRevision: number;
   currentDraft: WorkNoteDraftPayload;
-  onApplyMergedDraft: (merged: WorkNoteDraftSnapshotView, nextRevision: number) => void;
+  onApplyMergedDraft: (
+    merged: WorkNoteDraftSnapshotView,
+    nextRevision: number,
+    meta?: Readonly<{
+      expectedContentHash: string;
+      expectedDraftRevision: number;
+    }>,
+  ) => void;
   onClose?: () => void;
 }
 
@@ -102,6 +109,22 @@ export default function WorkNoteAssistantPanel({
     () => computeWorkNoteHashSync(currentDraft, editorSchema),
     [currentDraft, editorSchema],
   );
+
+  // F01: Track live draft hash, revision, and monotonic edit generation so a
+  // delayed Apply response can never overwrite edits made while Apply was pending.
+  const latestDraftHashRef = useRef(currentContentHash);
+  const latestDraftRevisionRef = useRef(draftRevision);
+  const editSeqRef = useRef(0);
+  useLayoutEffect(() => {
+    if (
+      latestDraftHashRef.current !== currentContentHash ||
+      latestDraftRevisionRef.current !== draftRevision
+    ) {
+      latestDraftHashRef.current = currentContentHash;
+      latestDraftRevisionRef.current = draftRevision;
+      editSeqRef.current += 1;
+    }
+  }, [currentContentHash, draftRevision]);
 
   const isStale = Boolean(
     proposal &&
@@ -238,6 +261,9 @@ export default function WorkNoteAssistantPanel({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const sentHash = currentContentHash;
+    const sentRevision = draftRevision;
+    const sentEditSeq = editSeqRef.current;
     setBusyMode("applying");
     setErrorMessage(null);
 
@@ -248,8 +274,8 @@ export default function WorkNoteAssistantPanel({
         {
           operationId: createOperationUuid(),
           expectedBaseDraftRevision: proposal.baseDraftRevision,
-          currentDraftRevision: draftRevision,
-          currentContentHash,
+          currentDraftRevision: sentRevision,
+          currentContentHash: sentHash,
           selectedSectionIds: Array.from(selectedSections),
           ...(selectedRefs.size > 0
             ? { selectedReferenceIds: Array.from(selectedRefs) }
@@ -261,7 +287,22 @@ export default function WorkNoteAssistantPanel({
       );
       if (controller.signal.aborted) return;
 
-      onApplyMergedDraft(applied.mergedDraft, applied.nextDraftRevision);
+      // F01: Re-verify live hash, revision, and edit sequence at commit time.
+      // If the user edited the draft while Apply was in flight, preserve their
+      // newer edit and surface a conflict warning instead of overwriting.
+      if (
+        latestDraftHashRef.current !== sentHash ||
+        latestDraftRevisionRef.current !== sentRevision ||
+        editSeqRef.current !== sentEditSeq
+      ) {
+        setErrorMessage(t("common.staleWarning"));
+        return;
+      }
+
+      onApplyMergedDraft(applied.mergedDraft, applied.nextDraftRevision, {
+        expectedContentHash: sentHash,
+        expectedDraftRevision: sentRevision,
+      });
       setProposal(null);
       setSelectedSections(new Set());
       setSelectedRefs(new Set());

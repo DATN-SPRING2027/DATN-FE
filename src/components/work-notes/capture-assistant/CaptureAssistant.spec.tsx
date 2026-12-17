@@ -331,6 +331,67 @@ describe("G13a — WorkNoteAssistantPanel", () => {
       "common.cancelledBanner",
     );
   });
+
+  it("F01: blocks delayed Apply callback from overwriting newer title, body, or revision edits on WorkNote", async () => {
+    vi.spyOn(captureAssistantApi, "proposeWorkNote").mockResolvedValue(
+      mockProposal,
+    );
+    let resolveApply!: (
+      val: Awaited<ReturnType<typeof captureAssistantApi.applyWorkNoteProposal>>,
+    ) => void;
+    vi.spyOn(captureAssistantApi, "applyWorkNoteProposal").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+
+    const onApplyMergedDraft = vi.fn();
+    const renderPanel = (title: string, revision = 1) => (
+      <WorkNoteAssistantPanel
+        projectId={PROJECT_ID}
+        taskId={TASK_ID}
+        editorSchema="v2_markdown"
+        draftRevision={revision}
+        currentDraft={{ ...baseDraft, title }}
+        onApplyMergedDraft={onApplyMergedDraft}
+      />
+    );
+
+    const { rerender } = render(renderPanel(baseDraft.title, 1));
+    fireEvent.click(
+      screen.getByRole("button", { name: /workNote\.actions\.structure/i }),
+    );
+    await screen.findByTestId("wn-assist-proposal");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /common\.applySelected/i }),
+    );
+
+    // User edits title while Apply request is still in flight
+    rerender(renderPanel("Newer user edit during Apply", 1));
+
+    // Delayed server response resolves with old merged draft
+    resolveApply({
+      applied: true,
+      proposalId: mockProposal.proposalId,
+      nextDraftRevision: 2,
+      nextContentHash: "a".repeat(64),
+      appliedSectionIds: ["problem", "solution"],
+      appliedReferenceIds: [],
+      mergedDraft: {
+        ...baseDraft,
+        v1Fields: mockProposal.proposed.v1Fields,
+      },
+      requiresExplicitSave: true,
+    });
+
+    await screen.findByTestId("wn-assist-error");
+    expect(onApplyMergedDraft).not.toHaveBeenCalled();
+    expect(screen.getByTestId("wn-assist-error")).toHaveTextContent(
+      "common.staleWarning",
+    );
+  });
 });
 
 describe("G13b — WorkReportAssistantPanel", () => {
@@ -542,5 +603,72 @@ describe("G13b — WorkReportAssistantPanel", () => {
     expect(
       screen.getByRole("button", { name: /common\.applySelectedReplace/i }),
     ).toBeDisabled();
+  });
+
+  it("F01: blocks delayed Apply callback from overwriting newer edits or version bump on WorkReport", async () => {
+    vi.spyOn(captureAssistantApi, "proposeWorkReport").mockResolvedValue(
+      mockReportProposal,
+    );
+    let resolveApply!: (
+      val: Awaited<
+        ReturnType<typeof captureAssistantApi.applyWorkReportProposal>
+      >,
+    ) => void;
+    vi.spyOn(captureAssistantApi, "applyWorkReportProposal").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+
+    const onApplyMergedDraft = vi.fn();
+    const renderReport = (
+      draft: { title: string; contentMarkdown: string },
+      version = 1,
+    ) => (
+      <WorkReportAssistantPanel
+        projectId={PROJECT_ID}
+        reportId={REPORT_ID}
+        reportVersion={version}
+        periodStart="2026-12-01T00:00:00.000Z"
+        periodEnd="2026-12-08T00:00:00.000Z"
+        currentDraft={draft}
+        onApplyMergedDraft={onApplyMergedDraft}
+      />
+    );
+
+    const { rerender } = render(renderReport(initialReportDraft, 1));
+    fireEvent.click(
+      screen.getByRole("button", { name: /workReport\.actions\.generate/i }),
+    );
+    await screen.findByTestId("wr-assist-proposal");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /common\.applySelectedReplace/i }),
+    );
+
+    // User edits content while Apply is still in flight
+    rerender(
+      renderReport(
+        { title: "Newer report title", contentMarkdown: "User typed during Apply" },
+        1,
+      ),
+    );
+
+    resolveApply({
+      applied: true,
+      proposalId: mockReportProposal.proposalId,
+      reportId: REPORT_ID,
+      nextContentHash: "c".repeat(64),
+      appliedSectionIds: ["completed"],
+      mergedDraft: mockReportProposal.proposed,
+      requiresExplicitSave: true,
+    });
+
+    await screen.findByTestId("wr-assist-error");
+    expect(onApplyMergedDraft).not.toHaveBeenCalled();
+    expect(screen.getByTestId("wr-assist-error")).toHaveTextContent(
+      "common.staleWarning",
+    );
   });
 });

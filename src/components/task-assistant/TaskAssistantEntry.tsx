@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { tr } from "@/i18n/tr";
@@ -30,6 +30,7 @@ function TaskAssistantEntryInner({
 }: Omit<TaskAssistantEntryProps, "isPreview"> & { projectId: string }) {
   const t = useTranslations("taskAssistant");
   const [isOpen, setIsOpen] = useState(false);
+  const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const featuresQuery = useProjectAiFeaturesQuery(projectId);
   const isEnabled = featuresQuery.data?.features?.TASK_ASSISTANT === true;
@@ -42,6 +43,7 @@ function TaskAssistantEntryInner({
   return (
     <>
       <button
+        ref={triggerButtonRef}
         type="button"
         data-testid="task-assistant-open-btn"
         aria-expanded={isOpen}
@@ -58,6 +60,7 @@ function TaskAssistantEntryInner({
       <TaskAssistantPanel
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
+        returnFocusToRef={triggerButtonRef}
         projectId={projectId}
         taskId={taskId}
         taskKey={taskKey}

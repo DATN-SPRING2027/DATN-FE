@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
@@ -43,7 +43,13 @@ export interface WorkReportAssistantPanelProps {
   periodStart: string;
   periodEnd: string;
   currentDraft: Readonly<{ title: string; contentMarkdown: string }>;
-  onApplyMergedDraft: (merged: Readonly<{ title: string; contentMarkdown: string }>) => void;
+  onApplyMergedDraft: (
+    merged: Readonly<{ title: string; contentMarkdown: string }>,
+    meta?: Readonly<{
+      expectedContentHash: string;
+      expectedReportVersion: number;
+    }>,
+  ) => void;
   onClose?: () => void;
 }
 
@@ -102,6 +108,22 @@ export default function WorkReportAssistantPanel({
     () => computeWorkReportHashSync(currentDraft),
     [currentDraft],
   );
+
+  // F01: Track live report hash, version, and edit generation so a delayed
+  // Apply response never overwrites newer unsaved edits in the editor.
+  const latestDraftHashRef = useRef(currentContentHash);
+  const latestReportVersionRef = useRef(reportVersion);
+  const editSeqRef = useRef(0);
+  useLayoutEffect(() => {
+    if (
+      latestDraftHashRef.current !== currentContentHash ||
+      latestReportVersionRef.current !== reportVersion
+    ) {
+      latestDraftHashRef.current = currentContentHash;
+      latestReportVersionRef.current = reportVersion;
+      editSeqRef.current += 1;
+    }
+  }, [currentContentHash, reportVersion]);
 
   const isStale = Boolean(
     proposal &&
@@ -207,6 +229,9 @@ export default function WorkReportAssistantPanel({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const sentHash = currentContentHash;
+    const sentVersion = reportVersion;
+    const sentEditSeq = editSeqRef.current;
     setBusyMode("applying");
     setErrorMessage(null);
 
@@ -218,8 +243,8 @@ export default function WorkReportAssistantPanel({
         {
           operationId: createOperationUuid(),
           expectedBaseReportVersion: proposal.baseReportVersion,
-          currentReportVersion: reportVersion,
-          currentContentHash,
+          currentReportVersion: sentVersion,
+          currentContentHash: sentHash,
           selectedSectionIds: Array.from(selectedSections),
           mode,
           applyTitle,
@@ -232,7 +257,20 @@ export default function WorkReportAssistantPanel({
       );
       if (controller.signal.aborted) return;
 
-      onApplyMergedDraft(applied.mergedDraft);
+      // F01: Re-verify live hash, report version, and edit sequence at commit time.
+      if (
+        latestDraftHashRef.current !== sentHash ||
+        latestReportVersionRef.current !== sentVersion ||
+        editSeqRef.current !== sentEditSeq
+      ) {
+        setErrorMessage(t("common.staleWarning"));
+        return;
+      }
+
+      onApplyMergedDraft(applied.mergedDraft, {
+        expectedContentHash: sentHash,
+        expectedReportVersion: sentVersion,
+      });
       setProposal(null);
       setSelectedSections(new Set());
       setStatusMessage(t("common.appliedBanner"));

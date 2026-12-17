@@ -561,4 +561,93 @@ describe("TaskAssistantEntry & TaskAssistantPanel (G12 FE)", () => {
     });
     expect(screen.getByTestId("task-assistant-input")).toBeDisabled();
   });
+
+  it("F02 & F03: traps Tab/Shift+Tab inside modal dialog, disables background siblings, closes only drawer on Escape, restores focus to Ask AI trigger, and uses >=4.5:1 placeholder contrast tokens", async () => {
+    fetchProjectAiFeaturesMock.mockResolvedValue({
+      projectId: PROJECT_ID,
+      features: {
+        KNOWLEDGE_SEARCH: false,
+        TASK_ASSISTANT: true,
+        KNOWLEDGE_GAP: false,
+        KNOWLEDGE_GAP_EXPLANATION: false,
+        WORK_NOTE_ASSISTANT: false,
+        WORK_REPORT_ASSISTANT: false,
+        HANDOVER_COPILOT: false,
+      },
+    });
+    fetchTaskAssistantContextMock.mockResolvedValue(makeContext(TASK_A_ID));
+    const parentEscapeSpy = vi.fn();
+
+    renderWithQueryClient(
+      <div
+        data-testid="parent-task-modal"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") parentEscapeSpy();
+        }}
+      >
+        <button type="button" data-testid="background-copy-link">
+          Copy link
+        </button>
+        <TaskAssistantEntry
+          projectId={PROJECT_ID}
+          taskId={TASK_A_ID}
+          taskKey="PAY-101"
+          taskTitle="Webhook confirmation"
+          returnUrl={`/projects/${PROJECT_ID}/work`}
+          isPreview={false}
+          clientTaskVersionHint="IN_PROGRESS|user|1"
+        />
+        <button type="button" data-testid="background-close-modal">
+          Close work item details
+        </button>
+      </div>,
+    );
+
+    const openBtn = await screen.findByTestId("task-assistant-open-btn");
+    openBtn.focus();
+    fireEvent.click(openBtn);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toHaveAttribute("data-testid", "task-assistant-panel");
+
+    // F03: Verify >= 4.5:1 placeholder tokens in both light and dark themes
+    const input = screen.getByTestId("task-assistant-input");
+    const inputClasses = input.className.split(/\s+/);
+    expect(inputClasses).toContain("placeholder:text-gray-500");
+    expect(inputClasses).toContain("dark:placeholder:text-gray-400");
+    expect(inputClasses).not.toContain("placeholder:text-gray-400");
+    expect(inputClasses).not.toContain("dark:placeholder:text-gray-500");
+
+    // F02: Background root sibling marked inert & aria-hidden while drawer is open
+    const parentModal = screen.getByTestId("parent-task-modal");
+    expect(parentModal.closest('[aria-hidden="true"]')).not.toBeNull();
+
+    // F02: Tab / Shift+Tab cycle stays strictly inside dialog (wraps last <-> first)
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    expect(focusables.length).toBeGreaterThan(1);
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+
+    last.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+
+    first.focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    // F02: Escape closes ONLY the drawer (never bubbles to parent modal) and returns focus to trigger
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByTestId("task-assistant-panel")).toBeNull();
+    });
+    expect(parentEscapeSpy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(openBtn);
+    expect(parentModal.closest('[aria-hidden="true"]')).toBeNull();
+  });
 });

@@ -105,7 +105,10 @@ import WorkReportDriftPanel from "./work-report-ai/WorkReportDriftPanel";
 import WorkReportPeriodPulseDrawer, {
   type LeaderDraftSeedPayload,
 } from "./work-report-ai/WorkReportPeriodPulseDrawer";
-import { useCaptureAiAvailability } from "@/lib/queries/work-notes/capture-assistant.api";
+import {
+  computeWorkReportHashSync,
+  useCaptureAiAvailability,
+} from "@/lib/queries/work-notes/capture-assistant.api";
 import WorkReportAssistantPanel from "./capture-assistant/WorkReportAssistantPanel";
 
 const FIELD_CLASS =
@@ -564,12 +567,33 @@ function ReportEditor({
             periodStart={report.periodStart}
             periodEnd={report.periodEnd}
             currentDraft={{ title: form.title, contentMarkdown: form.content }}
-            onApplyMergedDraft={(merged) => {
-              setForm({
-                title: merged.title,
-                content: merged.contentMarkdown,
+            onApplyMergedDraft={(merged, meta) => {
+              if (
+                meta &&
+                (report.currentVersionNumber ?? 1) !== meta.expectedReportVersion
+              ) {
+                return;
+              }
+              let applied = false;
+              setForm((prev) => {
+                if (meta) {
+                  const liveHash = computeWorkReportHashSync({
+                    title: prev.title,
+                    contentMarkdown: prev.content,
+                  });
+                  if (liveHash !== meta.expectedContentHash) {
+                    return prev;
+                  }
+                }
+                applied = true;
+                return {
+                  title: merged.title,
+                  content: merged.contentMarkdown,
+                };
               });
-              setEditorMode("write");
+              if (applied || !meta) {
+                setEditorMode("write");
+              }
             }}
             onClose={() => setReportAssistantOpen(false)}
           />

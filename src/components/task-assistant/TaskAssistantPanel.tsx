@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
@@ -35,6 +36,26 @@ export interface TaskAssistantPanelProps {
   returnUrl: string;
   /** Client fingerprint of live Task state (status|assigneeId|updatedAt) so edits refresh context. */
   clientTaskVersionHint: string;
+  /** Optional trigger element ref to restore focus when the modal drawer closes (F02). */
+  returnFocusToRef?: RefObject<HTMLElement | null>;
+}
+
+const DIALOG_FOCUSABLE_SELECTOR =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
+  const candidates = Array.from(
+    root.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR),
+  );
+  return candidates.filter((el) => {
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    const style =
+      typeof window !== "undefined" ? window.getComputedStyle(el) : null;
+    if (style && (style.display === "none" || style.visibility === "hidden")) {
+      return false;
+    }
+    return true;
+  });
 }
 
 const DEFAULT_SUGGESTED_QUESTIONS: readonly TaskAssistantSuggestedQuestionId[] = [
@@ -70,6 +91,7 @@ export default function TaskAssistantPanel({
   taskTitle,
   returnUrl,
   clientTaskVersionHint,
+  returnFocusToRef,
 }: TaskAssistantPanelProps) {
   const t = useTranslations("taskAssistant");
   const tShared = useTranslations("aiShared");
@@ -85,6 +107,10 @@ export default function TaskAssistantPanel({
     setDraftState({ scopeKey: draftScopeKey, value });
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const session = useTaskAssistantSession({
     projectId,
@@ -93,28 +119,119 @@ export default function TaskAssistantPanel({
     clientTaskVersionHint,
   });
 
+  // F02: Capture triggering element on open, focus drawer input, and restore
+  // focus to trigger on close (or unmount while open).
   useEffect(() => {
-    if (isOpen) {
-      textareaRef.current?.focus();
+    if (isOpen && !wasOpenRef.current) {
+      const active =
+        typeof document !== "undefined"
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      previousFocusRef.current =
+        returnFocusToRef?.current ??
+        (active && active !== document.body ? active : null);
+      wasOpenRef.current = true;
     }
-  }, [isOpen, taskId]);
+    if (isOpen) {
+      const target =
+        textareaRef.current && !textareaRef.current.disabled
+          ? textareaRef.current
+          : dialogPanelRef.current;
+      target?.focus();
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const restoreTarget =
+        returnFocusToRef?.current ?? previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (restoreTarget && restoreTarget.isConnected) {
+        restoreTarget.focus();
+      }
+    }
+  }, [isOpen, taskId, returnFocusToRef]);
+
+  // F02: Mark background siblings inert/aria-hidden while modal drawer is open
+  // so focus and assistive tech cannot escape to underlying modals behind backdrop.
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const overlayEl = overlayRef.current;
+    const modified: Array<{
+      el: HTMLElement;
+      prevInert: boolean;
+      prevAriaHidden: string | null;
+    }> = [];
+    for (const child of Array.from(document.body.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (overlayEl && (child === overlayEl || child.contains(overlayEl))) {
+        continue;
+      }
+      modified.push({
+        el: child,
+        prevInert: Boolean((child as HTMLElement & { inert?: boolean }).inert),
+        prevAriaHidden: child.getAttribute("aria-hidden"),
+      });
+      (child as HTMLElement & { inert?: boolean }).inert = true;
+      child.setAttribute("aria-hidden", "true");
+    }
+    return () => {
+      for (const entry of modified) {
+        (entry.el as HTMLElement & { inert?: boolean }).inert = entry.prevInert;
+        if (entry.prevAriaHidden === null) {
+          entry.el.removeAttribute("aria-hidden");
+        } else {
+          entry.el.setAttribute("aria-hidden", entry.prevAriaHidden);
+        }
+      }
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [session.turns.length]);
 
+  // F02: Modal focus trap (Tab / Shift+Tab loop inside drawer) + Escape closes drawer only.
   useEffect(() => {
     if (!isOpen) return;
-    const handleEscape = (event: globalThis.KeyboardEvent) => {
+    const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         event.stopPropagation();
         session.cancelInFlight();
         onClose();
+        return;
+      }
+      if (event.key === "Tab") {
+        const panel = dialogPanelRef.current;
+        if (!panel) return;
+        const focusable = getFocusableElements(panel);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          panel.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !panel.contains(active)) {
+          event.preventDefault();
+          event.stopPropagation();
+          (event.shiftKey ? last : first).focus();
+          return;
+        }
+        if (event.shiftKey && (active === first || active === panel)) {
+          event.preventDefault();
+          event.stopPropagation();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          event.stopPropagation();
+          first.focus();
+        }
       }
     };
-    window.addEventListener("keydown", handleEscape, true);
+    window.addEventListener("keydown", handleGlobalKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", handleEscape, true);
+      window.removeEventListener("keydown", handleGlobalKeyDown, true);
     };
   }, [isOpen, onClose, session]);
 
@@ -157,6 +274,7 @@ export default function TaskAssistantPanel({
 
   const panelContent = (
     <div
+      ref={overlayRef}
       data-testid="task-assistant-overlay"
       className="fixed inset-0 z-999999 flex justify-end"
     >
@@ -169,11 +287,14 @@ export default function TaskAssistantPanel({
         }}
         className="fixed inset-0 bg-gray-950/35 backdrop-blur-[1px] transition-opacity"
       />
-      <aside
-        role="complementary"
-        aria-label={tr(t, "title", "Task Assistant")}
+      <div
+        ref={dialogPanelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="task-assistant-dialog-title"
+        tabIndex={-1}
         data-testid="task-assistant-panel"
-        className="relative z-10 flex h-dvh w-full max-w-md flex-col border-s border-gray-200 bg-gray-50 shadow-theme-xl dark:border-gray-800 dark:bg-gray-950"
+        className="relative z-10 flex h-dvh w-full max-w-md flex-col border-s border-gray-200 bg-gray-50 shadow-theme-xl focus:outline-none dark:border-gray-800 dark:bg-gray-950"
       >
       {/* Header */}
       <header className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
@@ -183,7 +304,10 @@ export default function TaskAssistantPanel({
               className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400"
               aria-hidden="true"
             />
-            <h2 className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+            <h2
+              id="task-assistant-dialog-title"
+              className="truncate text-sm font-semibold text-gray-900 dark:text-white"
+            >
               {tr(t, "title", "Task Assistant")}
             </h2>
           </div>
@@ -449,7 +573,7 @@ export default function TaskAssistantPanel({
               "composer.placeholder",
               "Ask about status, blockers, documented decisions, or where to start…",
             )}
-            className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-500"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400"
           />
 
           {session.isGenerating ? (
@@ -482,7 +606,7 @@ export default function TaskAssistantPanel({
           )}
         </p>
       </form>
-      </aside>
+      </div>
     </div>
   );
 

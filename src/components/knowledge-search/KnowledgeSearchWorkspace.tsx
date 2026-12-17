@@ -538,7 +538,7 @@ export default function KnowledgeSearchWorkspace({
               placeholder={t("searchPlaceholder")}
               maxLength={MAX_QUERY_LENGTH}
               className={cn(
-                "h-11 w-full rounded-xl border bg-white ps-10 pe-10 text-sm text-gray-900 shadow-theme-xs placeholder:text-gray-400 focus:outline-none focus:ring-3 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-500",
+                "h-11 w-full rounded-xl border bg-white ps-10 pe-10 text-sm text-gray-900 shadow-theme-xs placeholder:text-gray-500 focus:outline-none focus:ring-3 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-400",
                 validationError
                   ? "border-error-400 focus:border-error-500 focus:ring-error-500/15 dark:border-error-500"
                   : "border-gray-300 focus:border-brand-500 focus:ring-brand-500/15 dark:border-gray-700",

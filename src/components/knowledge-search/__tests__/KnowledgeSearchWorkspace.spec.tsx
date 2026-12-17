@@ -582,4 +582,23 @@ describe("KnowledgeSearchWorkspace (G06)", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("knowledge-search-idle")).toBeInTheDocument();
   });
+
+  it("F03: uses WCAG >= 4.5:1 placeholder contrast tokens in both light and dark themes", () => {
+    render(
+      <KnowledgeSearchWorkspace
+        userId="user-1"
+        organizationId="org-1"
+        projectId={PROJECT_A}
+        featureEnabled={true}
+        featureUnauthorized={false}
+        onSwitchToUniverse={vi.fn()}
+      />,
+    );
+    const input = screen.getByTestId("knowledge-search-input");
+    const inputClasses = input.className.split(/\s+/);
+    expect(inputClasses).toContain("placeholder:text-gray-500");
+    expect(inputClasses).toContain("dark:placeholder:text-gray-400");
+    expect(inputClasses).not.toContain("placeholder:text-gray-400");
+    expect(inputClasses).not.toContain("dark:placeholder:text-gray-500");
+  });
 });
