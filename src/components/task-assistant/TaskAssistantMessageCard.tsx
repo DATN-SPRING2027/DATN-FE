@@ -249,47 +249,58 @@ export default function TaskAssistantMessageCard({
                 )}
 
                 {/* Provenance-separated sections (prose rendered via safe AssistantMarkdownContent — C05c) */}
-                <div className="space-y-2.5">
-                  {response.sections.map((section, idx) => (
-                    <section
-                      key={`${section.provenance}-${section.titleKey}-${idx}`}
-                      data-testid={`task-assistant-section-${section.provenance}`}
-                      className="space-y-1.5 rounded-lg border border-gray-100 bg-gray-50/60 p-2.5 dark:border-gray-800 dark:bg-gray-800/40"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <TaskAssistantProvenanceBadge
-                          provenance={section.provenance}
+                <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {response.sections.map((section, idx) => {
+                    const isMissingInfo = section.titleKey === "missingInfo";
+                    if (isMissingInfo) {
+                      return (
+                        <section
+                          key={`${section.provenance}-${section.titleKey}-${idx}`}
+                          data-testid={`task-assistant-section-${section.provenance}`}
+                          className="pt-2.5 first:pt-0 text-[11px] leading-4 text-gray-500 dark:text-gray-400"
+                        >
+                          <p className="break-words">{section.content}</p>
+                        </section>
+                      );
+                    }
+
+                    const showSecondaryHeading =
+                      section.titleKey !== "operationalFacts" &&
+                      section.titleKey !== "verifiedKnowledge";
+
+                    return (
+                      <section
+                        key={`${section.provenance}-${section.titleKey}-${idx}`}
+                        data-testid={`task-assistant-section-${section.provenance}`}
+                        className="space-y-1.5 py-2.5 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <TaskAssistantProvenanceBadge
+                            provenance={section.provenance}
+                          />
+                          {showSecondaryHeading && (
+                            <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                              {sectionHeadingText(t, section.titleKey)}
+                            </span>
+                          )}
+                        </div>
+                        <AssistantMarkdownContent
+                          content={section.content}
+                          compact
                         />
-                        <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
-                          {sectionHeadingText(t, section.titleKey)}
-                        </span>
-                      </div>
-                      <AssistantMarkdownContent
-                        content={section.content}
-                        compact
-                      />
-                      {section.provenance === "OPERATIONAL_FACT" &&
-                        section.titleKey === "operationalFacts" && (
-                          <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                            {tr(
-                              t,
-                              "sources.noCitationsOperational",
-                              "Operational fact from MongoDB — no document citation attached.",
-                            )}
-                          </p>
-                        )}
-                      {response.reasonCode === "ACTION_NOT_PERMITTED_FOR_AI" &&
-                        section.titleKey === "actionRefused" && (
-                          <p className="text-[11px] font-medium text-brand-700 dark:text-brand-300">
-                            {tr(
-                              t,
-                              "states.actionRefusedHint",
-                              "Use the authorized Task Detail or Handover controls to make changes.",
-                            )}
-                          </p>
-                        )}
-                    </section>
-                  ))}
+                        {response.reasonCode === "ACTION_NOT_PERMITTED_FOR_AI" &&
+                          section.titleKey === "actionRefused" && (
+                            <p className="text-[11px] font-medium text-brand-700 dark:text-brand-300">
+                              {tr(
+                                t,
+                                "states.actionRefusedHint",
+                                "Use the authorized Task Detail or Handover controls to make changes.",
+                              )}
+                            </p>
+                          )}
+                      </section>
+                    );
+                  })}
                 </div>
 
                 {/* User-provided refs */}

@@ -89,7 +89,6 @@ export default function KnowledgeSearchWorkspace({
   userId,
   organizationId,
   projectId,
-  projectName,
   featureEnabled,
   featureUnauthorized,
   onSwitchToUniverse,
@@ -480,19 +479,12 @@ export default function KnowledgeSearchWorkspace({
       data-testid="knowledge-search-workspace"
       className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pt-5 pb-24 sm:px-6 sm:pb-16"
     >
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {t("title")}
-          </h1>
-          {projectName && (
-            <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-              {projectName}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-gray-600 dark:text-gray-400">
+      {/* Compact Single-Line Header (project selector is already in top bar & sidebar) */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-lg font-semibold tracking-tight text-gray-900 sm:text-xl dark:text-white">
+          {t("title")}
+        </h1>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
           {t("subtitle")}
         </p>
       </div>
@@ -544,7 +536,7 @@ export default function KnowledgeSearchWorkspace({
                   : "border-gray-300 focus:border-brand-500 focus:ring-brand-500/15 dark:border-gray-700",
               )}
             />
-            {queryInput && (
+            {queryInput ? (
               <button
                 type="button"
                 data-testid="knowledge-search-clear-input"
@@ -554,6 +546,13 @@ export default function KnowledgeSearchWorkspace({
               >
                 <CloseLineIcon className="size-4" aria-hidden="true" />
               </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 end-3 hidden -translate-y-1/2 rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-mono text-[11px] text-gray-500 sm:inline-flex dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+              >
+                /
+              </kbd>
             )}
           </div>
 
@@ -585,21 +584,15 @@ export default function KnowledgeSearchWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          {validationError ? (
-            <p
-              role="alert"
-              data-testid="knowledge-search-validation-error"
-              className="font-medium text-error-600 dark:text-error-400"
-            >
-              {validationError}
-            </p>
-          ) : (
-            <span className="text-gray-500 dark:text-gray-400">
-              {t("shortcutHint")}
-            </span>
-          )}
-        </div>
+        {validationError && (
+          <p
+            role="alert"
+            data-testid="knowledge-search-validation-error"
+            className="text-xs font-medium text-error-600 dark:text-error-400"
+          >
+            {validationError}
+          </p>
+        )}
       </form>
 
       {/* Filter Bar */}
@@ -842,7 +835,7 @@ export default function KnowledgeSearchWorkspace({
                 )}
               </div>
 
-              <div className="space-y-3">
+              <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-theme-xs dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">
                 {response.items.map((item) => {
                   const key = itemKey(item);
                   return (

@@ -94,7 +94,6 @@ export default function TaskAssistantPanel({
   returnFocusToRef,
 }: TaskAssistantPanelProps) {
   const t = useTranslations("taskAssistant");
-  const tShared = useTranslations("aiShared");
   const tCommon = useTranslations("common");
   const localeCode = tr(tCommon, "localeCode", "en") === "vi" ? "vi" : "en";
   const draftScopeKey = `${projectId}:${taskId}`;
@@ -297,33 +296,28 @@ export default function TaskAssistantPanel({
         className="relative z-10 flex h-dvh w-full max-w-md flex-col border-s border-gray-200 bg-gray-50 shadow-theme-xl focus:outline-none dark:border-gray-800 dark:bg-gray-950"
       >
       {/* Header */}
-      <header className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <SparkleIcon
-              className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400"
-              aria-hidden="true"
-            />
-            <h2
-              id="task-assistant-dialog-title"
-              className="truncate text-sm font-semibold text-gray-900 dark:text-white"
-            >
-              {tr(t, "title", "Task Assistant")}
-            </h2>
-          </div>
-          <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
-            {tr(t, "subtitle", "Contextual Task Q&A (read-only)")}
-          </p>
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-white px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <SparkleIcon
+            className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400"
+            aria-hidden="true"
+          />
+          <h2
+            id="task-assistant-dialog-title"
+            className="truncate text-sm font-semibold text-gray-900 dark:text-white"
+          >
+            {tr(t, "title", "Task Assistant")}
+          </h2>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           {session.turns.length > 0 && (
             <button
               type="button"
               onClick={session.clearConversation}
               title={tr(t, "actions.clearConversation", "Clear")}
               aria-label={tr(t, "actions.clearConversation", "Clear")}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
             >
               <TrashBinIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -333,7 +327,7 @@ export default function TaskAssistantPanel({
             onClick={() => void session.refreshContext()}
             title={tr(t, "refreshContextAria", "Refresh live Task context")}
             aria-label={tr(t, "refreshContextAria", "Refresh live Task context")}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
           >
             <RefreshIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -344,7 +338,7 @@ export default function TaskAssistantPanel({
               onClose();
             }}
             aria-label={tr(t, "closePanelAria", "Close Task Assistant")}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
           >
             <CloseLineIcon className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -354,22 +348,18 @@ export default function TaskAssistantPanel({
       {/* Live Task Context Header */}
       <div
         data-testid="task-assistant-context-header"
-        className="shrink-0 space-y-2 border-b border-gray-200 bg-white/80 px-4 py-2.5 text-start dark:border-gray-800 dark:bg-gray-900/70"
+        className="shrink-0 space-y-1 border-b border-gray-200 bg-gray-50/70 px-4 py-2 text-start dark:border-gray-800 dark:bg-gray-900/50"
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-200">
-              {ctx?.task.key ?? taskKey}
-            </span>
-            <p className="truncate text-xs font-medium text-gray-900 dark:text-gray-100">
-              {ctx?.task.title ?? taskTitle}
-            </p>
-          </div>
-          {ctx?.context.contextRevision && (
-            <span className="shrink-0 font-mono text-[10px] text-gray-500 tabular-nums dark:text-gray-400">
-              v{ctx.task.version}
-            </span>
-          )}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 font-mono text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+            {ctx?.task.key ?? taskKey}
+          </span>
+          <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+            ·
+          </span>
+          <p className="truncate text-xs font-medium text-gray-900 dark:text-gray-100">
+            {ctx?.task.title ?? taskTitle}
+          </p>
         </div>
 
         {session.contextQuery.isLoading ? (
@@ -377,40 +367,45 @@ export default function TaskAssistantPanel({
             {tr(t, "states.loadingContext", "Loading live Task context…")}
           </p>
         ) : ctx ? (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded bg-blue-light-50 px-1.5 py-0.5 font-medium text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300">
-              {tr(t, "header.statusLabel", "Status")}:{" "}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-600 dark:text-gray-400">
+            <span className="font-medium text-blue-light-700 dark:text-blue-light-300">
               {formatHandoverTaskStatus(ctx.task.status, localeCode)}
             </span>
-            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-              {tr(t, "header.assigneeLabel", "Assignee")}:{" "}
+            <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+              ·
+            </span>
+            <span>
               {ctx.task.assigneeName ?? tr(t, "header.unassigned", "Unassigned")}
             </span>
-            {ctx.task.dueDate && (
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-700 tabular-nums dark:bg-gray-800 dark:text-gray-300">
-                {tr(t, "header.dueDateLabel", "Due date")}:{" "}
-                {ctx.task.dueDate.slice(0, 10)}
-              </span>
-            )}
             {ctx.linkedSources.length > 0 && (
-              <span className="rounded bg-success-50 px-1.5 py-0.5 font-medium text-success-700 tabular-nums dark:bg-success-500/15 dark:text-success-300">
-                {tr(
-                  t,
-                  "header.linkedSourcesCount",
-                  `${ctx.linkedSources.length} linked approved source(s)`,
-                  { count: ctx.linkedSources.length },
-                )}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+                  ·
+                </span>
+                <span className="tabular-nums text-success-700 dark:text-success-400">
+                  {tr(
+                    t,
+                    "header.linkedSourcesCount",
+                    `${ctx.linkedSources.length} linked approved source(s)`,
+                    { count: ctx.linkedSources.length },
+                  )}
+                </span>
+              </>
             )}
             {ctx.handoverRelations.length > 0 && (
-              <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700 tabular-nums dark:bg-brand-500/15 dark:text-brand-300">
-                {tr(
-                  t,
-                  "header.handoverLinked",
-                  `${ctx.handoverRelations.length} linked handover(s)`,
-                  { count: ctx.handoverRelations.length },
-                )}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+                  ·
+                </span>
+                <span className="tabular-nums text-brand-700 dark:text-brand-300">
+                  {tr(
+                    t,
+                    "header.handoverLinked",
+                    `${ctx.handoverRelations.length} linked handover(s)`,
+                    { count: ctx.handoverRelations.length },
+                  )}
+                </span>
+              </>
             )}
             {ctx.unreviewedNotesCount > 0 && (
               <p className="w-full text-[11px] text-warning-800 dark:text-warning-300">
@@ -600,9 +595,9 @@ export default function TaskAssistantPanel({
         </div>
         <p className="text-start text-[11px] text-gray-500 dark:text-gray-400">
           {tr(
-            tShared,
-            "advisory.humanAuthorityNotice",
-            "AI output is advisory only and never approves, publishes, transfers, or modifies official records without your explicit action.",
+            t,
+            "composer.readOnlyHint",
+            "Read-only — cannot edit tasks or approve records.",
           )}
         </p>
       </form>

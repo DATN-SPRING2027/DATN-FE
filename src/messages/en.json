@@ -9024,7 +9024,7 @@
   },
   "knowledgeSearch": {
     "title": "Knowledge Search",
-    "subtitle": "Discover verified project documents and reports without generating an AI answer.",
+    "subtitle": "Search approved project documents and reports.",
     "tabs": {
       "workspaceAria": "Knowledge workspace views",
       "search": "Knowledge Search",
@@ -9065,8 +9065,8 @@
     "results": {
       "summary": "Showing {from}–{to} of {total} verified results",
       "summarySingle": "Showing 1 of 1 verified result",
-      "boundedHint": "Bounded to top {max} authorized matches · 0 AI answer generations",
-      "focusedHint": "Only relevant verified matches are shown · 0 AI answer generations",
+      "boundedHint": "Top {max} approved matches",
+      "focusedHint": "Showing approved project knowledge",
       "rankLabel": "#{rank}",
       "versionBadge": "v{version}",
       "versionIdLabel": "Version ID: {id}",
@@ -9177,7 +9177,7 @@
       "sendButton": "Ask",
       "sendingButton": "Answering…",
       "cancelButton": "Stop",
-      "readOnlyHint": "Read-only: Task Assistant never edits status, transfers tasks, or approves documents."
+      "readOnlyHint": "Read-only — cannot edit tasks or approve records."
     },
     "states": {
       "emptyTitle": "Ask about this Task",
@@ -9205,7 +9205,7 @@
       "pageSingle": "p. {from}",
       "openSource": "Open source",
       "openHandover": "Open handover",
-      "noCitationsOperational": "Operational fact from MongoDB — no document citation attached."
+      "noCitationsOperational": "Live task data — no document citation attached."
     },
     "actions": {
       "clearConversation": "Clear",
@@ -9476,7 +9476,7 @@
   "captureAssistant": {
     "common": {
       "badge": "Capture Assistant",
-      "humanReviewNotice": "AI output stays a proposal until you apply it and click Save / Submit for Review. Nothing is saved, submitted, approved, or indexed automatically.",
+      "humanReviewNotice": "Draft preview — nothing saves until you apply.",
       "modeDeterministic": "Structured rules",
       "modeLlmHybrid": "AI hybrid",
       "compareTitle": "Compare original vs proposed",

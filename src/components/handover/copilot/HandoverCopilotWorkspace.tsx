@@ -4,7 +4,14 @@ import { useTranslations } from "next-intl";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
-import { AlertIcon, CheckCircleIcon, InfoIcon, LockIcon } from "@/icons";
+import {
+  AlertIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  InfoIcon,
+  LockIcon,
+  RefreshIcon,
+} from "@/icons";
 import type { HandoverSummaryDto } from "@/lib/queries/handovers/handover.types";
 import { useHandoverCopilotWorkspaceQuery } from "@/lib/queries/handovers/useHandoverCopilot";
 import { extractHandoverErrorMessage } from "../handover-ui.utils";
@@ -23,8 +30,6 @@ export default function HandoverCopilotWorkspace({
   localeCode,
   onJumpToAccept,
   onJumpToTasks,
-  onJumpToChecklist,
-  onJumpToFollowUps,
 }: {
   userId: string;
   organizationId: string;
@@ -53,17 +58,17 @@ export default function HandoverCopilotWorkspace({
       <section
         aria-busy="true"
         aria-live="polite"
-        className="min-w-0 space-y-4 rounded-2xl border border-gray-200/90 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
+        className="min-w-0 space-y-4 rounded-xl border border-gray-200/90 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
       >
         <div className="space-y-2">
           <div className="h-5 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
           <div className="h-4 w-80 max-w-full animate-pulse rounded bg-gray-100 dark:bg-gray-800/70" />
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-20 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800/60"
+              className="h-16 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800/60"
             />
           ))}
         </div>
@@ -79,7 +84,7 @@ export default function HandoverCopilotWorkspace({
     return (
       <section
         role="alert"
-        className="min-w-0 rounded-2xl border border-gray-200/90 bg-white p-6 text-center shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
+        className="min-w-0 rounded-xl border border-gray-200/90 bg-white p-6 text-center shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
       >
         <div className="mx-auto flex size-10 items-center justify-center rounded-xl bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400">
           {isDenied ? (
@@ -120,48 +125,74 @@ export default function HandoverCopilotWorkspace({
   }
 
   const isUnpublished = !workspace.context.publishedRevisionId;
-  const isCancelled = workspace.overview.operational.handoverStatus === "CANCELLED";
-  const isCompleted = workspace.overview.operational.handoverStatus === "COMPLETED";
+  const isCancelled =
+    workspace.overview.operational.handoverStatus === "CANCELLED";
+  const isCompleted =
+    workspace.overview.operational.handoverStatus === "COMPLETED";
+  const isRefreshing = workspaceQuery.isFetching && !workspaceQuery.isLoading;
 
   return (
-    <div className="min-w-0 space-y-5">
-      {/* Copilot Header Strip */}
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
-              {t("title")}
-            </h1>
-            <Badge color="primary" size="sm">
-              {t(`roleBadge.${workspace.context.copilotRole}`)}
-            </Badge>
-            <Badge color="light" size="sm">
-              {t("badgeAdvisory")}
-            </Badge>
-          </div>
-          <p className="text-xs leading-5 text-gray-600 dark:text-gray-400">
-            {t("subtitle")}
-          </p>
+    <div className="min-w-0 space-y-4">
+      {/* Minimal Single-Line Header (direct on canvas, no hero card wrapper) */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="text-lg font-semibold tracking-tight text-gray-900 sm:text-xl dark:text-white">
+            {t("title")}
+          </h1>
+          <Badge color="primary" size="sm">
+            {t(`roleBadge.${workspace.context.copilotRole}`)}
+          </Badge>
+          {workspace.overview.publishedRevision && (
+            <span className="text-xs font-medium tabular-nums text-gray-500 dark:text-gray-400">
+              {t("overview.revisionLabel", {
+                number: String(
+                  workspace.overview.publishedRevision.revisionNumber,
+                ),
+              })}
+            </span>
+          )}
         </div>
 
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={workspaceQuery.isFetching}
-          aria-busy={workspaceQuery.isFetching ? "true" : undefined}
-          onClick={() => void workspaceQuery.refetch()}
-        >
-          {t("refresh")}
-        </Button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-label={t("refresh")}
+            title={t("refresh")}
+            disabled={workspaceQuery.isFetching}
+            aria-busy={workspaceQuery.isFetching ? "true" : undefined}
+            onClick={() => void workspaceQuery.refetch()}
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+          >
+            <RefreshIcon
+              aria-hidden="true"
+              className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+          </button>
+
+          {workspace.capabilities.canAcceptHandover && onJumpToAccept && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={onJumpToAccept}
+              className="h-8 px-3.5 py-0 text-xs font-semibold"
+            >
+              <span>{t("overview.jumpAccept")}</span>
+              <ArrowRightIcon
+                className="size-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </Button>
+          )}
+        </div>
       </header>
 
       {/* Post-Completion Read-Only Notice */}
       {isCompleted && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-success-200/80 bg-success-50/50 px-4 py-3 text-xs text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200"
+          className="flex items-center gap-2 rounded-xl border border-success-200/80 bg-success-50/50 px-3.5 py-2.5 text-xs text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200"
         >
-          <CheckCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <CheckCircleIcon className="size-4 shrink-0" aria-hidden="true" />
           <span>{t("completedBanner")}</span>
         </div>
       )}
@@ -170,7 +201,7 @@ export default function HandoverCopilotWorkspace({
       {isCancelled && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/60 px-4 py-3 text-xs text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200"
+          className="flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50/60 px-3.5 py-2.5 text-xs text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200"
         >
           <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="space-y-0.5">
@@ -180,20 +211,16 @@ export default function HandoverCopilotWorkspace({
         </div>
       )}
 
-      {/* Handover Overview (Always shown — live operational status vs published revision) */}
+      {/* Handover Overview */}
       <HandoverCopilotOverviewCard
         projectId={projectId}
         workspace={workspace}
         localeCode={localeCode}
-        onJumpToAccept={onJumpToAccept}
-        onJumpToTasks={onJumpToTasks}
-        onJumpToChecklist={onJumpToChecklist}
-        onJumpToFollowUps={onJumpToFollowUps}
       />
 
       {/* Unpublished Gate */}
       {isUnpublished && !isCancelled ? (
-        <section className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center dark:border-gray-700 dark:bg-gray-900">
+        <section className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center dark:border-gray-700 dark:bg-gray-900">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
             {t("unpublishedTitle")}
           </h2>
@@ -214,7 +241,7 @@ export default function HandoverCopilotWorkspace({
             />
           )}
 
-          {/* G09 Knowledge Gaps (Single source of truth — embeds shared G09 panel when live, fail-closed notice when unavailable/disabled) */}
+          {/* G09 Knowledge Gaps (Single source of truth) */}
           {workspace.knowledgeGaps.featureEnabled &&
           workspace.knowledgeGaps.evaluationStatus !== "UNAVAILABLE" ? (
             <HandoverKnowledgeGapsPanel

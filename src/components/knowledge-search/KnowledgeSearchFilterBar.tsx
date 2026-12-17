@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CloseLineIcon, FilterIcon, InfoIcon } from "@/icons";
+import { CloseLineIcon, FilterIcon } from "@/icons";
 import type { KnowledgeSearchSourceType } from "@/lib/queries/knowledge-search/knowledge-search.types";
 import type { BackendTask } from "@/lib/queries/tasks/useTasks";
 import { cn } from "@/utils";
@@ -53,56 +53,49 @@ export default function KnowledgeSearchFilterBar({
     (versionInput.trim() ? 1 : 0);
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="knowledge-search-filters-toggle"
+          aria-expanded={isOpen}
+          aria-controls="knowledge-search-filters-panel"
+          onClick={onToggleOpen}
+          className={cn(
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+            isOpen || activeFilterCount > 0
+              ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
+              : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800",
+          )}
+        >
+          <FilterIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t("filters.toggle")}</span>
+          {activeFilterCount > 0 && (
+            <span className="ms-0.5 rounded-full bg-brand-500 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums">
+              {t("filters.activeCount", { count: activeFilterCount })}
+            </span>
+          )}
+        </button>
+
+        {activeFilterCount > 0 && (
           <button
             type="button"
-            data-testid="knowledge-search-filters-toggle"
-            aria-expanded={isOpen}
-            aria-controls="knowledge-search-filters-panel"
-            onClick={onToggleOpen}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
-              isOpen || activeFilterCount > 0
-                ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
-                : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700",
-            )}
+            data-testid="knowledge-search-clear-filters"
+            disabled={disabled}
+            onClick={onClearAllFilters}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
           >
-            <FilterIcon className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t("filters.toggle")}</span>
-            {activeFilterCount > 0 && (
-              <span className="ms-0.5 rounded-full bg-brand-500 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums">
-                {t("filters.activeCount", { count: activeFilterCount })}
-              </span>
-            )}
+            <CloseLineIcon className="size-3 shrink-0" aria-hidden="true" />
+            <span>{t("filters.clearFilters")}</span>
           </button>
-
-          {activeFilterCount > 0 && (
-            <button
-              type="button"
-              data-testid="knowledge-search-clear-filters"
-              disabled={disabled}
-              onClick={onClearAllFilters}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-            >
-              <CloseLineIcon className="size-3 shrink-0" aria-hidden="true" />
-              <span>{t("filters.clearFilters")}</span>
-            </button>
-          )}
-        </div>
-
-        <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-          <InfoIcon className="size-3.5 shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true" />
-          <span>{t("filters.eligibilityNote")}</span>
-        </p>
+        )}
       </div>
 
       {isOpen && (
         <div
           id="knowledge-search-filters-panel"
           data-testid="knowledge-search-filters-panel"
-          className="grid grid-cols-1 gap-4 border-t border-gray-200 px-4 py-3.5 md:grid-cols-12 dark:border-gray-800"
+          className="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3.5 shadow-theme-xs md:grid-cols-12 dark:border-gray-800 dark:bg-gray-900"
         >
           {/* Real Filter 1: Eligible Source Types */}
           <div className="md:col-span-12">

@@ -11,7 +11,6 @@ import {
   HelpCircle,
   Loader2,
   RotateCw,
-  ShieldCheck,
   Sparkles,
   Wand2,
   X,
@@ -339,26 +338,18 @@ export default function WorkNoteAssistantPanel({
     <section
       aria-label={t("workNote.title")}
       data-testid="work-note-assistant-panel"
-      className="rounded-xl border border-brand-200/80 bg-gray-50 p-4 text-start dark:border-brand-500/30 dark:bg-gray-950"
+      className="rounded-xl border border-gray-200/90 bg-gray-50/70 p-3 text-start dark:border-gray-800 dark:bg-gray-950/60"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-600 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-            <h4 className="text-xs font-semibold text-gray-900 dark:text-white">
-              {t("workNote.title")}
-            </h4>
-            <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-              <ShieldCheck className="h-3 w-3 text-success-600 dark:text-success-400" aria-hidden="true" />
-              <span>{t("workNote.nonFabricationBadge")}</span>
-            </span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-gray-600 dark:text-gray-400">
-            {t("workNote.subtitle")}
-          </p>
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Sparkles
+            className="h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-400"
+            aria-hidden="true"
+          />
+          <h4 className="truncate text-xs font-semibold text-gray-900 dark:text-white">
+            {t("workNote.title")}
+          </h4>
         </div>
 
         {onClose && (
@@ -366,15 +357,15 @@ export default function WorkNoteAssistantPanel({
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-200/60 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-200/60 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
       </div>
 
-      {/* Action buttons */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {/* Compact 2x2 Action Grid */}
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
         <Button
           type="button"
           size="sm"
@@ -382,9 +373,10 @@ export default function WorkNoteAssistantPanel({
           disabled={busyMode !== "idle"}
           onClick={() => void handlePropose("structure")}
           data-testid="wn-assist-structure-btn"
+          className="h-8 justify-start px-2.5 py-0 text-xs font-medium"
         >
-          <Columns2 className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("workNote.actions.structure")}
+          <Columns2 className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("workNote.actions.structure")}</span>
         </Button>
         <Button
           type="button"
@@ -393,9 +385,10 @@ export default function WorkNoteAssistantPanel({
           disabled={busyMode !== "idle"}
           onClick={() => void handlePropose("clarify")}
           data-testid="wn-assist-clarify-btn"
+          className="h-8 justify-start px-2.5 py-0 text-xs font-medium"
         >
-          <Wand2 className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("workNote.actions.clarify")}
+          <Wand2 className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("workNote.actions.clarify")}</span>
         </Button>
         <Button
           type="button"
@@ -404,9 +397,10 @@ export default function WorkNoteAssistantPanel({
           disabled={busyMode !== "idle"}
           onClick={() => void handlePropose("detect_missing")}
           data-testid="wn-assist-missing-btn"
+          className="h-8 justify-start px-2.5 py-0 text-xs font-medium"
         >
-          <FileSearch className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("workNote.actions.detectMissing")}
+          <FileSearch className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("workNote.actions.detectMissing")}</span>
         </Button>
         <Button
           type="button"
@@ -415,26 +409,30 @@ export default function WorkNoteAssistantPanel({
           disabled={busyMode !== "idle"}
           onClick={() => void handlePropose("suggest_references")}
           data-testid="wn-assist-refs-btn"
+          className="h-8 justify-start px-2.5 py-0 text-xs font-medium"
         >
-          <BookOpen className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("workNote.actions.suggestReferences")}
+          <BookOpen className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("workNote.actions.suggestReferences")}</span>
         </Button>
+      </div>
 
-        {busyMode !== "idle" && (
+      {busyMode !== "idle" && (
+        <div className="mt-2 flex justify-end">
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={handleCancel}
             data-testid="wn-assist-cancel-btn"
+            className="h-7 px-2.5 py-0 text-xs"
           >
             {t("common.cancel")}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Human Authority Notice */}
-      <p className="mt-2.5 text-[11px] text-gray-500 dark:text-gray-400">
+      {/* Subtle 1-line Authority Hint */}
+      <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
         {t("common.humanReviewNotice")}
       </p>
 
@@ -483,29 +481,18 @@ export default function WorkNoteAssistantPanel({
           data-testid="wn-assist-proposal"
           className="mt-3 space-y-3 border-t border-gray-200 pt-3 dark:border-gray-800"
         >
-          {/* Mode + Stale Warning */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md border border-gray-200 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-                {proposal.mode === "LLM_HYBRID"
-                  ? t("common.modeLlmHybrid")
-                  : t("common.modeDeterministic")}
-              </span>
-              <span className="rounded-md border border-blue-light-200 bg-blue-light-50 px-2 py-0.5 text-[10px] font-medium text-blue-light-700 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-300">
-                {t("common.provenance.USER_PROVIDED")}
-              </span>
-            </div>
-
-            {proposal.sections.length > 0 && (
+          {/* Compare Toggle (hide noisy mode/provenance internal pills) */}
+          {proposal.sections.length > 0 && (
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setShowCompare((prev) => !prev)}
-                className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
+                className="cursor-pointer text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
               >
                 {t("common.compareTitle")}
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {isStale && (
             <div

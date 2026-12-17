@@ -16,6 +16,22 @@ export interface HighlightSegment {
 const TOKEN_SPLIT_RE = /[\s,.;:!?()[\]{}"'`/\\<>|+-]+/u;
 const MAX_HIGHLIGHT_TERMS = 12;
 
+const HIGHLIGHT_STOP_WORDS = new Set([
+  // English function words
+  "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
+  "can", "did", "do", "does", "for", "from", "had", "has", "have", "how",
+  "if", "in", "into", "is", "it", "its", "of", "on", "or", "same", "so",
+  "than", "that", "the", "their", "them", "then", "there", "these", "they",
+  "this", "to", "was", "we", "were", "what", "when", "where", "which",
+  "who", "why", "will", "with", "would", "you", "your",
+  // Vietnamese function words
+  "bị", "bởi", "các", "cái", "cần", "cho", "có", "của", "cũng", "đã",
+  "đang", "để", "đến", "đó", "được", "hay", "hoặc", "khi", "không", "là",
+  "lại", "làm", "mà", "một", "nào", "này", "nếu", "như", "nhưng", "những",
+  "ở", "ra", "rất", "sẽ", "sau", "tại", "theo", "thì", "thế", "trong",
+  "trên", "từ", "và", "vào", "về", "vì", "với",
+]);
+
 /**
  * Builds the canonical internal return URL for Knowledge Search (opaque projectId only;
  * never embeds query text or snippets in URLs).
@@ -107,8 +123,13 @@ export function splitHighlightedSnippet(
     return [{ text: snippet, highlighted: false }];
   }
 
+  const contentTerms = rawTerms.filter(
+    (term) => !HIGHLIGHT_STOP_WORDS.has(term.toLowerCase()),
+  );
+  const effectiveTerms = contentTerms.length > 0 ? contentTerms : rawTerms;
+
   const uniqueTerms = Array.from(
-    new Set(rawTerms.map((term) => term.toLowerCase())),
+    new Set(effectiveTerms.map((term) => term.toLowerCase())),
   )
     .sort((a, b) => b.length - a.length)
     .slice(0, MAX_HIGHLIGHT_TERMS);

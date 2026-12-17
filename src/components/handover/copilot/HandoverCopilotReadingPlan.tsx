@@ -9,8 +9,7 @@ import {
   AlertIcon,
   ArrowRightIcon,
   BookOpenIcon,
-  DocsIcon,
-  InfoIcon,
+  ChevronDownIcon,
 } from "@/icons";
 import type {
   CopilotReadingState,
@@ -118,34 +117,33 @@ export default function HandoverCopilotReadingPlan({
   return (
     <section
       aria-label={t("readingPlan.heading")}
-      className="min-w-0 space-y-4 rounded-2xl border border-gray-200/90 bg-white p-4 shadow-theme-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900"
+      className="min-w-0 overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
     >
-      {/* Header + Generate / Regenerate CTA */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+      {/* Compact Header Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <BookOpenIcon
-              className="size-4.5 shrink-0 text-brand-600 dark:text-brand-400"
+              className="size-4 shrink-0 text-brand-600 dark:text-brand-400"
               aria-hidden="true"
             />
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
               {t("readingPlan.heading")}
             </h2>
-            {activePlan && (
-              <Badge color="light" size="sm">
-                <span className="tabular-nums">
-                  {t("readingPlan.boundMeta", {
-                    revision: String(activePlan.revisionNumber),
-                    assignment: String(activePlan.assignmentVersion),
-                    planVersion: String(activePlan.planVersion),
-                  })}
-                </span>
-              </Badge>
+            {capabilities.canTrackReadingProgress && activePlan && (
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                {t("readingPlan.progressSummary", {
+                  read: String(readCount),
+                  total: String(activePlan.items.length),
+                })}
+              </span>
             )}
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            {t("readingPlan.subtitle")}
-          </p>
+          {capabilities.canTrackReadingProgress && activePlan && (
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              {t("readingPlan.progressNotice")}
+            </p>
+          )}
         </div>
 
         {capabilities.canGeneratePlan && (
@@ -159,6 +157,7 @@ export default function HandoverCopilotReadingPlan({
             disabled={generateMutation.isPending}
             aria-busy={generateMutation.isPending ? "true" : undefined}
             onClick={() => void handleGenerate()}
+            className="h-7 px-2.5 py-0 text-xs font-medium"
           >
             {generateMutation.isPending
               ? t("readingPlan.generating")
@@ -173,9 +172,9 @@ export default function HandoverCopilotReadingPlan({
       {readingPlan.staleness.isStale && (
         <div
           role="status"
-          className="rounded-xl border border-warning-200/90 bg-warning-50/70 p-3.5 text-xs dark:border-warning-500/30 dark:bg-warning-500/10"
+          className="border-b border-warning-200/80 bg-warning-50/70 px-4 py-2.5 text-xs dark:border-warning-500/30 dark:bg-warning-500/10"
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2">
             <AlertIcon
               className="mt-0.5 size-4 shrink-0 text-warning-600 dark:text-warning-400"
               aria-hidden="true"
@@ -203,33 +202,18 @@ export default function HandoverCopilotReadingPlan({
         </div>
       )}
 
-      {/* Personal Reading Progress Disclaimer (STRICT separation from Acceptance) */}
-      {capabilities.canTrackReadingProgress && activePlan && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200/80 bg-gray-50/70 px-3.5 py-2.5 text-xs dark:border-gray-800 dark:bg-gray-800/40">
-          <div className="flex min-w-0 items-center gap-2 text-gray-700 dark:text-gray-300">
-            <InfoIcon className="size-4 shrink-0 text-gray-500" aria-hidden="true" />
-            <span>{t("readingPlan.progressNotice")}</span>
-          </div>
-          <Badge color="light" size="sm">
-            <span className="tabular-nums">
-              {t("readingPlan.progressSummary", {
-                read: String(readCount),
-                total: String(activePlan.items.length),
-              })}
-            </span>
-          </Badge>
-        </div>
-      )}
-
       {actionError && (
-        <p role="alert" className="text-xs text-error-600 dark:text-error-400">
+        <p
+          role="alert"
+          className="border-b border-error-100 bg-error-50/50 px-4 py-2 text-xs text-error-600 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400"
+        >
           {actionError}
         </p>
       )}
 
       {/* Empty Plan State */}
       {!activePlan ? (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50/40 px-5 py-8 text-center dark:border-gray-700 dark:bg-gray-800/20">
+        <div className="px-5 py-8 text-center">
           <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
             {t("readingPlan.emptyTitle")}
           </p>
@@ -240,19 +224,19 @@ export default function HandoverCopilotReadingPlan({
           </p>
         </div>
       ) : activePlan.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50/40 px-5 py-6 text-center text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800/20 dark:text-gray-400">
+        <div className="px-5 py-6 text-center text-xs text-gray-600 dark:text-gray-400">
           {t("readingPlan.emptyNoSources")}
         </div>
       ) : (
         <>
           {activePlan.degraded && (
-            <p className="rounded-lg border border-info-200/80 bg-blue-light-50/60 px-3 py-2 text-xs text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-200">
+            <p className="border-b border-blue-light-200/70 bg-blue-light-50/60 px-4 py-2 text-xs text-blue-light-800 dark:border-blue-light-500/30 dark:bg-blue-light-500/10 dark:text-blue-light-200">
               {t("readingPlan.degradedNotice")}
             </p>
           )}
 
-          {/* Ordered Reading Steps */}
-          <ol className="space-y-3">
+          {/* Crisp Dense Checklist Rows (zero repeated category/task boilerplate) */}
+          <ol className="divide-y divide-gray-100 dark:divide-gray-800">
             {activePlan.items.map((item) => {
               const sourceHref = buildSourceWorkspaceHref(
                 projectId,
@@ -271,58 +255,55 @@ export default function HandoverCopilotReadingPlan({
                     : item.priority === "MEDIUM"
                       ? "info"
                       : "light";
+              const isDegradedAvail =
+                item.availability.status !== "AVAILABLE_CURRENT";
               const availColor =
-                item.availability.status === "AVAILABLE_CURRENT"
-                  ? "success"
-                  : item.availability.status === "INDEX_FAILED"
-                    ? "error"
-                    : "warning";
+                item.availability.status === "INDEX_FAILED"
+                  ? "error"
+                  : "warning";
               const isItemBusy = busyStepId === item.stepId;
+              const isRead = item.readingState === "READ";
 
               return (
                 <li
                   key={item.stepId}
-                  className="min-w-0 rounded-xl border border-gray-200/90 bg-white p-3.5 transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700"
+                  className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-gray-50/70 sm:flex-row sm:items-center sm:justify-between sm:gap-3 dark:hover:bg-white/[0.02]"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-gray-100 font-mono text-xs font-semibold tabular-nums text-gray-800 dark:bg-gray-800 dark:text-gray-200">
-                          {item.order}
-                        </span>
-                        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                          {t(`readingPlan.categories.${item.category}`)}
-                        </span>
-                        <Badge color={priorityColor} size="sm">
-                          {t(`readingPlan.priorities.${item.priority}`)}
-                        </Badge>
-                        <Badge color={availColor} size="sm">
-                          {t(
-                            `readingPlan.availability.${item.availability.status}`,
-                          )}
-                        </Badge>
-                        <Badge color="light" size="sm">
-                          {item.isPinnedInRevision
-                            ? t("readingPlan.pinnedBadge")
-                            : t("readingPlan.projectRelatedBadge")}
-                        </Badge>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <DocsIcon
-                          className="size-4 shrink-0 text-gray-400"
-                          aria-hidden="true"
-                        />
-                        <p className="min-w-0 text-sm font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-white">
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                    <span className="w-5 shrink-0 font-mono text-xs font-medium tabular-nums text-gray-400 dark:text-gray-500">
+                      {item.order}.
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p
+                          className={`min-w-0 text-sm font-medium [overflow-wrap:anywhere] ${
+                            isRead
+                              ? "text-gray-500 line-through dark:text-gray-400"
+                              : "text-gray-900 dark:text-white"
+                          }`}
+                        >
                           {item.source.title}
                         </p>
-                        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                        <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
                           {formatHandoverSourceKind(
                             item.source.kind,
                             localeCode,
                           )}{" "}
-                          · v{item.source.version}
+                          v{item.source.version}
                         </span>
+                        {(item.priority === "CRITICAL" ||
+                          item.priority === "HIGH") && (
+                          <Badge color={priorityColor} size="sm">
+                            {t(`readingPlan.priorities.${item.priority}`)}
+                          </Badge>
+                        )}
+                        {isDegradedAvail && (
+                          <Badge color={availColor} size="sm">
+                            {t(
+                              `readingPlan.availability.${item.availability.status}`,
+                            )}
+                          </Badge>
+                        )}
                         {!item.source.isCurrent &&
                           item.source.currentVersion !== null && (
                             <Badge color="warning" size="sm">
@@ -334,58 +315,40 @@ export default function HandoverCopilotReadingPlan({
                             </Badge>
                           )}
                       </div>
-
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
-                        {t(`readingPlan.reasons.${item.reasonCode}`)}
-                        {item.relatedItemTitle
-                          ? ` · ${item.relatedItemTitle}`
-                          : ""}
-                      </p>
-
-                      {item.relatedTasks.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {item.relatedTasks.map((task) => (
-                            <span
-                              key={task.taskId}
-                              className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 font-mono text-[11px] tabular-nums text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                            >
-                              {task.key}
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
+                  </div>
 
-                    {/* Authorized Navigation + Personal Reading State */}
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {sourceHref && (
-                        <Link
-                          href={sourceHref}
-                          onClick={() => {
-                            if (
-                              capabilities.canTrackReadingProgress &&
-                              item.readingState === "UNREAD"
-                            ) {
-                              void handleProgressChange(item, "OPENED");
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-                        >
-                          <span className="tabular-nums">
-                            {t("readingPlan.openSource", {
-                              version: item.source.version,
-                            })}
-                          </span>
-                          <ArrowRightIcon
-                            className="size-3.5 rtl:rotate-180"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      )}
+                  {/* Authorized Navigation + Compact Styled Reading State */}
+                  <div className="flex shrink-0 items-center justify-end gap-2">
+                    {sourceHref && (
+                      <Link
+                        href={sourceHref}
+                        onClick={() => {
+                          if (
+                            capabilities.canTrackReadingProgress &&
+                            item.readingState === "UNREAD"
+                          ) {
+                            void handleProgressChange(item, "OPENED");
+                          }
+                        }}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium whitespace-nowrap text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                      >
+                        <span className="tabular-nums">
+                          {t("readingPlan.openSource", {
+                            version: item.source.version,
+                          })}
+                        </span>
+                        <ArrowRightIcon
+                          className="size-3 rtl:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    )}
 
-                      {capabilities.canTrackReadingProgress &&
-                        item.readingState !== null &&
-                        !activePlan.isStale && (
+                    {capabilities.canTrackReadingProgress &&
+                      item.readingState !== null &&
+                      !activePlan.isStale && (
+                        <div className="relative">
                           <select
                             aria-label={`${item.source.title} reading progress`}
                             value={item.readingState}
@@ -397,7 +360,11 @@ export default function HandoverCopilotReadingPlan({
                                 e.target.value as CopilotReadingState,
                               )
                             }
-                            className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                            className={`h-7 cursor-pointer appearance-none rounded-lg border ps-2.5 pe-6 text-xs font-medium transition-colors focus:border-brand-500 focus:outline-none ${
+                              isRead
+                                ? "border-success-200 bg-success-50/70 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300"
+                                : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                            }`}
                           >
                             <option value="UNREAD">
                               {t("readingPlan.readingStates.UNREAD")}
@@ -409,8 +376,12 @@ export default function HandoverCopilotReadingPlan({
                               {t("readingPlan.readingStates.READ")}
                             </option>
                           </select>
-                        )}
-                    </div>
+                          <ChevronDownIcon
+                            aria-hidden="true"
+                            className="pointer-events-none absolute end-1.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+                          />
+                        </div>
+                      )}
                   </div>
                 </li>
               );
@@ -420,15 +391,17 @@ export default function HandoverCopilotReadingPlan({
           {/* Optional Coordinator Review Section (OD-G10-02) */}
           {(capabilities.canReviewPlan ||
             activePlan.review.status !== "NOT_REVIEWED") && (
-            <HandoverCopilotCoordinatorReview
-              userId={userId}
-              organizationId={organizationId}
-              projectId={projectId}
-              handoverId={context.handoverId}
-              plan={activePlan}
-              canReviewPlan={capabilities.canReviewPlan}
-              localeCode={localeCode}
-            />
+            <div className="border-t border-gray-100 p-4 dark:border-gray-800">
+              <HandoverCopilotCoordinatorReview
+                userId={userId}
+                organizationId={organizationId}
+                projectId={projectId}
+                handoverId={context.handoverId}
+                plan={activePlan}
+                canReviewPlan={capabilities.canReviewPlan}
+                localeCode={localeCode}
+              />
+            </div>
           )}
         </>
       )}

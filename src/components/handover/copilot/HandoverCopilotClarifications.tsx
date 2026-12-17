@@ -234,9 +234,6 @@ export default function HandoverCopilotClarifications({
                   className="space-y-2 rounded-lg border border-gray-200/80 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge color="info" size="sm">
-                      {t("advisoryBadge")}
-                    </Badge>
                     {s.relatedTaskKey && (
                       <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                         {s.relatedTaskKey}

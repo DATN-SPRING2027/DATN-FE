@@ -5,12 +5,10 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   BookOpen,
-  Calendar,
   Check,
   Clock,
   Columns2,
   FileText,
-  Layers,
   Loader2,
   RotateCw,
   ShieldCheck,
@@ -57,8 +55,6 @@ export default function WorkReportAssistantPanel({
   projectId,
   reportId,
   reportVersion,
-  periodStart,
-  periodEnd,
   currentDraft,
   onApplyMergedDraft,
   onClose,
@@ -319,86 +315,80 @@ export default function WorkReportAssistantPanel({
     <section
       aria-label={t("workReport.title")}
       data-testid="work-report-assistant-panel"
-      className="rounded-xl border border-brand-200/80 bg-gray-50 p-4 text-start dark:border-brand-500/30 dark:bg-gray-950"
+      className="rounded-xl border border-gray-200/90 bg-gray-50/70 p-3 text-start dark:border-gray-800 dark:bg-gray-950/60"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-600 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-500/30">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-            <h3 className="text-xs font-semibold text-gray-900 dark:text-white">
-              {t("workReport.title")}
-            </h3>
-            <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 font-mono text-[10px] tabular-nums text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-              <Calendar className="h-3 w-3 text-gray-400" aria-hidden="true" />
-              <span>
-                {periodStart.slice(0, 10)} → {periodEnd.slice(0, 10)}
-              </span>
-            </span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-gray-600 dark:text-gray-400">
-            {t("workReport.subtitle")}
-          </p>
+      {/* Compact Single-Row Header + Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Sparkles
+            className="h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-400"
+            aria-hidden="true"
+          />
+          <h3 className="truncate text-xs font-semibold text-gray-900 dark:text-white">
+            {t("workReport.title")}
+          </h3>
         </div>
 
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-200/60 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      {/* Action Buttons */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="primary"
-          disabled={busyMode !== "idle"}
-          onClick={() => void handlePropose("generate")}
-          data-testid="wr-assist-generate-btn"
-        >
-          <Sparkles className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("workReport.actions.generate")}
-        </Button>
-
-        {hasExistingContent && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="primary"
             disabled={busyMode !== "idle"}
-            onClick={() => void handlePropose("improve")}
-            data-testid="wr-assist-improve-btn"
+            onClick={() => void handlePropose("generate")}
+            data-testid="wr-assist-generate-btn"
+            className="h-7 px-2.5 py-0 text-xs font-medium"
           >
-            <Wand2 className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            {t("workReport.actions.improve")}
+            <Sparkles className="me-1 h-3.5 w-3.5" aria-hidden="true" />
+            {t("workReport.actions.generate")}
           </Button>
-        )}
 
-        {busyMode !== "idle" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleCancel}
-            data-testid="wr-assist-cancel-btn"
-          >
-            {t("common.cancel")}
-          </Button>
-        )}
+          {hasExistingContent && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busyMode !== "idle"}
+              onClick={() => void handlePropose("improve")}
+              data-testid="wr-assist-improve-btn"
+              className="h-7 px-2.5 py-0 text-xs font-medium"
+            >
+              <Wand2 className="me-1 h-3.5 w-3.5" aria-hidden="true" />
+              {t("workReport.actions.improve")}
+            </Button>
+          )}
+
+          {busyMode !== "idle" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleCancel}
+              data-testid="wr-assist-cancel-btn"
+              className="h-7 px-2.5 py-0 text-xs"
+            >
+              {t("common.cancel")}
+            </Button>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("common.close")}
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-200/60 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-        {t("common.humanReviewNotice")}
-      </p>
+      {!proposal && (
+        <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+          {t("common.humanReviewNotice")}
+        </p>
+      )}
 
       {/* Loading */}
       {busyMode !== "idle" && (
@@ -445,27 +435,81 @@ export default function WorkReportAssistantPanel({
           data-testid="wr-assist-proposal"
           className="mt-3 space-y-3 border-t border-gray-200 pt-3 dark:border-gray-800"
         >
-          {/* Period Window & Mode Header */}
+          {/* Compact Evidence Summary + Compare Toggle (hide zero counts & internal UTC/rule jargon) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300">
-              <span className="rounded-md border border-gray-200 bg-white px-2 py-0.5 font-mono text-[10px] font-medium dark:border-gray-700 dark:bg-gray-900">
-                {proposal.mode === "LLM_HYBRID"
-                  ? t("common.modeLlmHybrid")
-                  : t("common.modeDeterministic")}
-              </span>
-              <span className="tabular-nums">
-                {t("workReport.periodWindowLabel", {
-                  start: proposal.periodWindow.periodStart.slice(0, 10),
-                  end: proposal.periodWindow.periodEnd.slice(0, 10),
-                  timezone: proposal.periodWindow.timezone,
-                })}
-              </span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-gray-700 dark:text-gray-300">
+              {proposal.evidenceSummary.tasksCompletedCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-success-50 px-2 py-0.5 font-medium text-success-700 dark:bg-success-500/15 dark:text-success-300">
+                  {t("workReport.summary.completed", {
+                    count: proposal.evidenceSummary.tasksCompletedCount,
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.tasksInProgressCount > 0 && (
+                <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  {t("workReport.summary.inProgress", {
+                    count: proposal.evidenceSummary.tasksInProgressCount,
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.tasksPlannedCount > 0 && (
+                <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  {t("workReport.summary.planned", {
+                    count: proposal.evidenceSummary.tasksPlannedCount,
+                  })}
+                </span>
+              )}
+              {(proposal.evidenceSummary.tasksBlockedCount > 0 ||
+                proposal.evidenceSummary.tasksOverdueCount > 0) && (
+                <span className="inline-flex items-center rounded-md bg-error-50 px-2 py-0.5 font-medium text-error-700 dark:bg-error-500/15 dark:text-error-300">
+                  {t("workReport.summary.blocked", {
+                    count:
+                      proposal.evidenceSummary.tasksBlockedCount +
+                      proposal.evidenceSummary.tasksOverdueCount,
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.tasksUnrecordedAssignedCount > 0 && (
+                <span className="inline-flex items-center rounded-md bg-warning-50 px-2 py-0.5 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
+                  {t("workReport.summary.unrecorded", {
+                    count:
+                      proposal.evidenceSummary.tasksUnrecordedAssignedCount,
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.totalLoggedMinutes > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  <Clock className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                  {t("workReport.summary.hours", {
+                    hours: formatHours(
+                      proposal.evidenceSummary.totalLoggedMinutes,
+                    ),
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.taskNotesCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  <FileText className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                  {t("workReport.summary.notes", {
+                    count: proposal.evidenceSummary.taskNotesCount,
+                  })}
+                </span>
+              )}
+              {proposal.evidenceSummary.verifiedKnowledgeCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-success-50 px-2 py-0.5 text-success-700 dark:bg-success-500/15 dark:text-success-300">
+                  <BookOpen className="h-3 w-3" aria-hidden="true" />
+                  {t("workReport.summary.verifiedDocs", {
+                    count: proposal.evidenceSummary.verifiedKnowledgeCount,
+                  })}
+                </span>
+              )}
             </div>
+
             <button
               type="button"
               onClick={() => setShowCompare((prev) => !prev)}
               data-testid="wr-assist-compare-toggle"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
             >
               <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("common.compareTitle")}</span>
@@ -493,71 +537,6 @@ export default function WorkReportAssistantPanel({
               <span>{t("workReport.insufficientActivityBanner")}</span>
             </div>
           )}
-
-          {/* Evidence Counters (tabular-nums) */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-gray-700 dark:text-gray-300">
-            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-900">
-              <Layers className="h-3 w-3 text-success-600 dark:text-success-400" aria-hidden="true" />
-              {t("workReport.summary.completed", {
-                count: proposal.evidenceSummary.tasksCompletedCount,
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-900">
-              {t("workReport.summary.inProgress", {
-                count: proposal.evidenceSummary.tasksInProgressCount,
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-900">
-              {t("workReport.summary.planned", {
-                count: proposal.evidenceSummary.tasksPlannedCount,
-              })}
-            </span>
-            {(proposal.evidenceSummary.tasksBlockedCount > 0 ||
-              proposal.evidenceSummary.tasksOverdueCount > 0) && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-error-200 bg-error-50 px-2 py-0.5 font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
-                {t("workReport.summary.blocked", {
-                  count:
-                    proposal.evidenceSummary.tasksBlockedCount +
-                    proposal.evidenceSummary.tasksOverdueCount,
-                })}
-              </span>
-            )}
-            {proposal.evidenceSummary.tasksUnrecordedAssignedCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-warning-200 bg-warning-50 px-2 py-0.5 text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
-                {t("workReport.summary.unrecorded", {
-                  count: proposal.evidenceSummary.tasksUnrecordedAssignedCount,
-                })}
-              </span>
-            )}
-            {proposal.evidenceSummary.totalLoggedMinutes > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-900">
-                <Clock className="h-3 w-3 text-gray-400" aria-hidden="true" />
-                {t("workReport.summary.hours", {
-                  hours: formatHours(
-                    proposal.evidenceSummary.totalLoggedMinutes,
-                  ),
-                })}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-900">
-              <FileText className="h-3 w-3 text-gray-400" aria-hidden="true" />
-              {t("workReport.summary.notes", {
-                count: proposal.evidenceSummary.taskNotesCount,
-              })}
-            </span>
-            {proposal.evidenceSummary.verifiedKnowledgeCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-success-200 bg-success-50 px-2 py-0.5 text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300">
-                <BookOpen className="h-3 w-3" aria-hidden="true" />
-                {t("workReport.summary.verifiedDocs", {
-                  count: proposal.evidenceSummary.verifiedKnowledgeCount,
-                })}
-              </span>
-            )}
-          </div>
-
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
-            {t("workReport.operationalDisclaimer")}
-          </p>
 
           {/* Compare View */}
           {showCompare && (

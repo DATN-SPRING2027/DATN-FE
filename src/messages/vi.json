@@ -9024,7 +9024,7 @@
   },
   "knowledgeSearch": {
     "title": "Tìm kiếm tri thức",
-    "subtitle": "Khám phá tài liệu và báo cáo dự án đã xác thực mà không cần AI sinh câu trả lời.",
+    "subtitle": "Tìm kiếm tài liệu và báo cáo dự án đã phê duyệt.",
     "tabs": {
       "workspaceAria": "Chế độ xem không gian tri thức",
       "search": "Tìm kiếm tri thức",
@@ -9065,8 +9065,8 @@
     "results": {
       "summary": "Hiển thị {from}–{to} trên {total} kết quả đã xác thực",
       "summarySingle": "Hiển thị 1 trên 1 kết quả đã xác thực",
-      "boundedHint": "Giới hạn tối đa {max} kết quả được ủy quyền · 0 lần gọi AI sinh câu trả lời",
-      "focusedHint": "Chỉ hiển thị các kết quả đã xác thực phù hợp · 0 lần gọi AI sinh câu trả lời",
+      "boundedHint": "Tối đa {max} kết quả đã duyệt",
+      "focusedHint": "Chỉ hiển thị tri thức dự án đã duyệt",
       "rankLabel": "#{rank}",
       "versionBadge": "v{version}",
       "versionIdLabel": "Mã phiên bản: {id}",
@@ -9177,7 +9177,7 @@
       "sendButton": "Hỏi",
       "sendingButton": "Đang trả lời…",
       "cancelButton": "Dừng",
-      "readOnlyHint": "Chỉ đọc: Trợ lý công việc không bao giờ đổi trạng thái, chuyển giao công việc hay phê duyệt tài liệu."
+      "readOnlyHint": "Chỉ đọc — không tự sửa công việc hay duyệt bản ghi."
     },
     "states": {
       "emptyTitle": "Hỏi về công việc này",
@@ -9205,7 +9205,7 @@
       "pageSingle": "tr. {from}",
       "openSource": "Mở nguồn",
       "openHandover": "Mở bàn giao",
-      "noCitationsOperational": "Dữ kiện vận hành từ cơ sở dữ liệu công việc — không gắn trích dẫn tài liệu."
+      "noCitationsOperational": "Dữ kiện trực tiếp của công việc — không gắn trích dẫn tài liệu."
     },
     "actions": {
       "clearConversation": "Xóa hội thoại",
@@ -9476,7 +9476,7 @@
   "captureAssistant": {
     "common": {
       "badge": "Trợ lý ghi nhận",
-      "humanReviewNotice": "Kết quả AI chỉ là bản đề xuất cho tới khi bạn chọn áp dụng và chủ động bấm Lưu / Gửi duyệt. Hệ thống không tự lưu, tự gửi, tự duyệt hay tự lập chỉ mục.",
+      "humanReviewNotice": "Bản xem trước — chỉ lưu khi bạn chọn áp dụng.",
       "modeDeterministic": "Quy tắc có cấu trúc",
       "modeLlmHybrid": "AI kết hợp",
       "compareTitle": "So sánh bản gốc và bản đề xuất",
