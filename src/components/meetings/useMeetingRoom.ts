@@ -41,7 +41,15 @@ async function enableMedia(
       ? await local.createScreenTracks({ audio: true })
       : await local.createTracks(
           source === Track.Source.Microphone
-            ? { audio: { deviceId: deviceId || undefined } }
+            ? {
+                audio: {
+                  deviceId: deviceId || undefined,
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true,
+                  channelCount: 1,
+                },
+              }
             : { video: { deviceId: deviceId || undefined } },
         );
   const stop = () => tracks.forEach((track) => track.stop());
@@ -176,6 +184,12 @@ export default function useMeetingRoom(
       adaptiveStream: true,
       dynacast: true,
       disconnectOnPageLeave: true,
+      audioCaptureDefaults: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
       videoCaptureDefaults: {
         resolution: { width: 1280, height: 720 },
         frameRate: { ideal: 30, max: 30 },

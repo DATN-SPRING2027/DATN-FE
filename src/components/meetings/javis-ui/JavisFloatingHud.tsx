@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import {
   CpuIcon,
@@ -29,28 +30,61 @@ export default function JavisFloatingHud({
       localIdentity === `user:${proposal.actorId}`,
   );
   const voiceState = javisVoice?.voiceState ?? "IDLE";
+  const presenceMode = javisVoice?.presenceMode ?? "ACTIVE_COHOST";
+  const liveCaption = javisVoice?.liveCaption ?? null;
+  const pttActive = Boolean(javisVoice?.pttActive);
 
-  if (!visible || !javisVoice || (!hasMyPendingDraft && voiceState === "IDLE")) {
+  // Alt+J push-to-talk shortcut for noisy rooms & explicit AI address
+  useEffect(() => {
+    if (!visible || !javisVoice) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey && event.key.toLowerCase() === "j" && !event.repeat) {
+        event.preventDefault();
+        void javisVoice.setPushToTalk(!javisVoice.pttActive);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [visible, javisVoice]);
+
+  const showIdleModePill =
+    presenceMode === "SILENT_SCRIBE" ||
+    presenceMode === "PUSH_TO_TALK" ||
+    pttActive;
+
+  if (
+    !visible ||
+    !javisVoice ||
+    (!hasMyPendingDraft && voiceState === "IDLE" && !showIdleModePill && !liveCaption)
+  ) {
     return null;
   }
 
   const statusLabel =
-    voiceState === "LISTENING"
-      ? t("javisStatusListening")
-      : voiceState === "THINKING"
-        ? javisVoice.voiceDetail === "transcribing"
-          ? t("javisStatusTranscribing")
-          : javisVoice.voiceDetail === "querying_project"
-            ? t("javisToolExecuteCode")
-            : javisVoice.voiceDetail === "searching_docs"
-              ? t("javisToolSearchDocs")
-              : javisVoice.voiceDetail === "synthesizing"
-                ? t("javisStatusSynthesizing")
-                : t("javisStatusThinking")
-        : t("javisStatusSpeaking");
+    pttActive
+      ? t("javisPttActive")
+      : voiceState === "LISTENING"
+        ? javisVoice.voiceDetail === "waiting_incomplete"
+          ? t("javisStatusWaitingIncomplete")
+          : t("javisStatusListening")
+        : voiceState === "THINKING"
+          ? javisVoice.voiceDetail === "transcribing"
+            ? t("javisStatusTranscribing")
+            : javisVoice.voiceDetail === "querying_project"
+              ? t("javisToolExecuteCode")
+              : javisVoice.voiceDetail === "searching_docs"
+                ? t("javisToolSearchDocs")
+                : javisVoice.voiceDetail === "synthesizing"
+                  ? t("javisStatusSynthesizing")
+                  : t("javisStatusThinking")
+          : voiceState === "SPEAKING"
+            ? t("javisStatusSpeaking")
+            : presenceMode === "SILENT_SCRIBE"
+              ? t("javisModeSilentScribe")
+              : t("javisModePushToTalk");
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto flex max-w-md justify-center px-14">
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto flex max-w-xl flex-col items-center gap-2 px-14">
       {hasMyPendingDraft ? (
         <div
           role="status"
@@ -87,6 +121,25 @@ export default function JavisFloatingHud({
             )}
             <span className="truncate">{statusLabel}</span>
           </button>
+          {javisVoice.ttsDegraded && voiceState === "SPEAKING" && (
+            <span className="rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
+              {t("javisTtsDegraded")}
+            </span>
+          )}
+          {presenceMode === "PUSH_TO_TALK" && voiceState !== "SPEAKING" && (
+            <button
+              type="button"
+              aria-pressed={pttActive}
+              onClick={() => void javisVoice.setPushToTalk(!pttActive)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${
+                pttActive
+                  ? "bg-brand-600 text-white"
+                  : "bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-200"
+              }`}
+            >
+              {pttActive ? t("javisPttActive") : t("javisPttHold")}
+            </button>
+          )}
           {voiceState === "SPEAKING" && (
             <button
               type="button"
@@ -98,6 +151,17 @@ export default function JavisFloatingHud({
               <StopSquareIcon className="size-3.5" />
             </button>
           )}
+        </div>
+      )}
+
+      {liveCaption && (
+        <div
+          role="region"
+          aria-label={t("javisLiveCaptionLabel")}
+          aria-live="polite"
+          className="pointer-events-auto max-w-lg rounded-xl border border-gray-200/80 bg-gray-900/88 px-3.5 py-2 text-center text-xs leading-5 text-white shadow-theme-md backdrop-blur-xs dark:border-gray-700 dark:bg-gray-950/92"
+        >
+          {liveCaption}
         </div>
       )}
     </div>
