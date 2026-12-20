@@ -397,4 +397,57 @@ describe("streamAiChatAsk", () => {
       }),
     );
   });
+
+  it("refreshes an expired access session on pre-stream 401 and retries the AI Chat SSE request once with the rotated CSRF token", async () => {
+    if (typeof document !== "undefined") {
+      document.cookie = "continuum_csrf=stale-csrf; path=/";
+    }
+    const encoder = new TextEncoder();
+    const rawSse =
+      'event: started\ndata: {"runId":"r-ref","threadId":"t1","userMessageId":"u-ref"}\n\n' +
+      'event: delta\ndata: {"text":"Phiên đã được làm mới thành công."}\n\n' +
+      'event: completed\ndata: {"messageId":"a-ref","content":"Phiên đã được làm mới thành công.","answerStatus":"answered","citations":[],"sessionCitations":[],"retrievalSteps":[]}\n\n';
+
+    const fetchMock = vi
+      .fn()
+      // 1) Initial /ask fails with 401 (expired access JWT)
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: "UNAUTHORIZED", message: "Access token expired." },
+          { status: 401 },
+        ),
+      )
+      // 2) Cross-tab recoverAuthSession calls POST /api/v1/auth/refresh -> 200 OK
+      .mockImplementationOnce(async () => {
+        if (typeof document !== "undefined") {
+          document.cookie = "continuum_csrf=fresh-csrf; path=/";
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      })
+      // 3) Retried /ask succeeds with 200 SSE stream
+      .mockResolvedValueOnce(
+        new Response(streamFromChunks([encoder.encode(rawSse)]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream; charset=utf-8" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const events: AiChatStreamEvent[] = [];
+    await streamAiChatAsk({
+      projectId: "proj-1",
+      threadId: "t1",
+      query: "Kiểm tra tự làm mới JWT",
+      onEvent: (ev) => events.push(ev),
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain("/api/v1/auth/refresh");
+    const retryInit = fetchMock.mock.calls[2]?.[1] as RequestInit;
+    const retryHeaders = new Headers(retryInit.headers);
+    if (typeof document !== "undefined") {
+      expect(retryHeaders.get("X-CSRF-Token")).toBe("fresh-csrf");
+    }
+    expect(events.map((e) => e.event)).toEqual(["started", "delta", "completed"]);
+  });
 });

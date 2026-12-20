@@ -451,4 +451,110 @@ describe("AI Chat activity progress", () => {
     expect(screen.getByText(en.AiChat.activitySecurityWithheld)).toBeVisible();
     expect(screen.queryByText(en.AiChat.activityNoSteps)).not.toBeInTheDocument();
   });
+
+  it("renders localized labels for Cortex probe kinds and extended SAG tools (R5)", () => {
+    render(
+      ui(
+        {
+          ...defaults,
+          isStreaming: false,
+          hasContent: true,
+          defaultExpanded: true,
+          steps: [
+            {
+              id: "p-1",
+              status: "completed",
+              kind: "tool",
+              label: "find_exact",
+              probeKind: "exact_grep",
+              count: 4,
+              durationMs: 42,
+            },
+            {
+              id: "p-2",
+              status: "completed",
+              kind: "tool",
+              label: "Kiểm tra lịch sử thay thế & xung đột",
+              probeKind: "lineage_check",
+              count: 2,
+              durationMs: 65,
+            },
+            {
+              id: "p-3",
+              status: "completed",
+              kind: "tool",
+              label: "outline_document",
+              count: 1,
+              durationMs: 25,
+            },
+          ],
+        },
+        "en",
+      ),
+    );
+
+    expect(screen.getByText("Exact identifier & clause lookup")).toBeVisible();
+    expect(screen.getByText("Verify version lineage & conflicts")).toBeVisible();
+    expect(screen.getByText("Inspect document outline")).toBeVisible();
+  });
+
+  it("formats >=1000ms durations in seconds, renders Cortex answer verification thoughts and verified badge, and summarizes reasoning/lookup counts", () => {
+    render(
+      ui(
+        {
+          ...defaults,
+          isStreaming: false,
+          hasContent: true,
+          defaultExpanded: true,
+          steps: [
+            {
+              id: "model-turn-1",
+              status: "completed",
+              kind: "thinking",
+              label: "Reasoning",
+              phase: "plan",
+              thought:
+                "• Dạng câu hỏi: So sánh & đối chiếu kỹ thuật.\n• Phân rã thành 2 ý cần xác minh.",
+              durationMs: 1240,
+            },
+            {
+              id: "probe-1",
+              status: "completed",
+              kind: "tool",
+              label: "Tìm trong kho tri thức",
+              count: 8,
+              refs: ["1", "4"],
+              resultSummary:
+                'Truy vấn "Direct KMS vs Envelope Encryption" → 8 đoạn từ Key Management Standard.',
+              durationMs: 1496,
+            },
+            {
+              id: "model-turn-2",
+              status: "completed",
+              kind: "answer",
+              label: "Answer Synthesis",
+              count: 5,
+              verificationStatus: "verified",
+              thought:
+                "• Nguồn sử dụng: 5 trích dẫn từ 1 tài liệu (Key Management Standard).",
+              durationMs: 9899,
+            },
+          ],
+        },
+        "vi",
+      ),
+    );
+
+    expect(screen.getByText("1.2s")).toBeVisible();
+    expect(screen.getByText("1.5s")).toBeVisible();
+    expect(screen.getByText("9.9s")).toBeVisible();
+    expect(screen.getByText("1 bước phân tích · 1 lượt tra cứu")).toBeVisible();
+    expect(screen.getByText("Tổng hợp & kiểm chứng")).toBeVisible();
+    expect(
+      screen.getByText("Đã kiểm chứng số liệu & trích dẫn"),
+    ).toBeVisible();
+    expect(screen.getByText("[1]")).toBeVisible();
+    expect(screen.getByText("[4]")).toBeVisible();
+    expect(screen.getAllByTestId("step-thought-block")).toHaveLength(2);
+  });
 });

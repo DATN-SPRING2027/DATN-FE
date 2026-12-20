@@ -57,9 +57,12 @@ function renderInlineWithCitations(
       >
         {token.items.map((item, subIdx) => {
           const isSession = item.type === "session";
+          const isRuntime = item.type === "runtime";
           const matched = isSession
             ? sessionCitations.some((sc) => sc.ref === item.ref)
-            : citations.some((c) => c.number === item.number);
+            : isRuntime
+              ? true
+              : citations.some((c) => c.number === item.number);
           return (
             <button
               key={`${item.label}-${subIdx}`}
@@ -70,9 +73,11 @@ function renderInlineWithCitations(
                 "inline-flex items-center rounded px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums transition-colors",
                 isSession
                   ? "bg-warning-500/15 text-warning-700 hover:bg-warning-500/25 dark:text-warning-300"
-                  : matched
-                    ? "bg-brand-500/15 text-brand-600 hover:bg-brand-500/25 dark:text-brand-300"
-                    : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
+                  : isRuntime
+                    ? "bg-success-500/15 text-success-700 hover:bg-success-500/25 dark:text-success-300"
+                    : matched
+                      ? "bg-brand-500/15 text-brand-600 hover:bg-brand-500/25 dark:text-brand-300"
+                      : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
               )}
             >
               [{item.label}]

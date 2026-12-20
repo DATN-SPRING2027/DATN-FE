@@ -27,6 +27,7 @@ import type {
   AiChatClientStreamTelemetry,
   AiChatMessage,
   AiChatProgressPhase,
+  AiChatRetrievalStep,
   AiChatSessionCitation,
   AiChatThread,
 } from "@/lib/queries/ai-chat/ai-chat.types";
@@ -212,8 +213,27 @@ function renderBoldAndCodeText(
 interface CitationTooltipHelpers {
   hoverHint: string;
   sessionHoverTitle: string;
+  runtimeHoverTitle: string;
+  runtimeHoverHint: string;
   formatPage: (cit: AiChatCitation) => string | null;
   formatVersion: (version: number) => string;
+}
+
+function findMatchingRuntimeStep(
+  retrievalSteps: readonly AiChatRetrievalStep[] | undefined,
+  ref: string,
+): AiChatRetrievalStep | undefined {
+  if (!retrievalSteps || retrievalSteps.length === 0) return undefined;
+  const normalized = ref.toUpperCase();
+  const exact = retrievalSteps.find((step) =>
+    step.refs?.some((token) => token.toUpperCase() === normalized),
+  );
+  if (exact) return exact;
+  return retrievalSteps.find(
+    (step) =>
+      step.kind === "tool" &&
+      /vận hành|execute_code|delegate_react|workspace/i.test(step.label),
+  );
 }
 
 interface TooltipCoords {
@@ -230,6 +250,7 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
   item,
   matchedDoc,
   matchedSession,
+  matchedRuntimeStep,
   citationJumpAria,
   onClickToken,
   tooltipHelpers,
@@ -237,6 +258,7 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
   item: CitationItemToken;
   matchedDoc: AiChatCitation | undefined;
   matchedSession: AiChatSessionCitation | undefined;
+  matchedRuntimeStep: AiChatRetrievalStep | undefined;
   citationJumpAria: (label: string) => string;
   onClickToken: (item: CitationItemToken) => void;
   tooltipHelpers: CitationTooltipHelpers;
@@ -246,7 +268,8 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
     null,
   );
   const isSession = item.type === "session";
-  const matched = Boolean(matchedDoc || matchedSession);
+  const isRuntime = item.type === "runtime";
+  const matched = Boolean(matchedDoc || matchedSession || matchedRuntimeStep);
 
   const tooltipTitle = matchedDoc
     ? (matchedDoc.documentName ??
@@ -255,7 +278,9 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
       matchedDoc.documentId)
     : matchedSession
       ? tooltipHelpers.sessionHoverTitle
-      : null;
+      : isRuntime
+        ? tooltipHelpers.runtimeHoverTitle
+        : null;
   const tooltipMeta = matchedDoc
     ? [
         matchedDoc.versionNo !== undefined
@@ -265,11 +290,24 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
       ]
         .filter(Boolean)
         .join(" · ")
-    : "";
+    : isRuntime && matchedRuntimeStep?.durationMs !== undefined
+      ? matchedRuntimeStep.durationMs < 1000
+        ? `${matchedRuntimeStep.durationMs}ms`
+        : `${(matchedRuntimeStep.durationMs / 1000).toFixed(1)}s`
+      : "";
   const rawSnippet = matchedDoc
     ? (matchedDoc.snippet ?? matchedDoc.heading ?? "")
-    : (matchedSession?.summaryExcerpt ?? "");
+    : matchedSession
+      ? (matchedSession.summaryExcerpt ?? "")
+      : isRuntime
+        ? (matchedRuntimeStep?.resultSummary ?? matchedRuntimeStep?.label ?? "")
+        : "";
   const tooltipSnippet = formatCitationSnippetPreview(rawSnippet, 140);
+  const tooltipHint = isRuntime
+    ? matchedRuntimeStep
+      ? tooltipHelpers.runtimeHoverHint
+      : null
+    : tooltipHelpers.hoverHint;
 
   const openPreview = useCallback(() => {
     if (!tooltipTitle) return;
@@ -321,9 +359,11 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
           "inline-flex items-center rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:outline-none",
           isSession
             ? "bg-warning-500/15 text-warning-700 ring-1 ring-inset ring-warning-500/25 hover:bg-warning-500/25 dark:text-warning-300"
-            : matched
-              ? "bg-brand-500/12 text-brand-700 ring-1 ring-inset ring-brand-500/20 hover:bg-brand-500/20 dark:bg-brand-400/15 dark:text-brand-300 dark:ring-brand-400/25 dark:hover:bg-brand-400/25"
-              : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
+            : isRuntime
+              ? "bg-success-500/12 text-success-700 ring-1 ring-inset ring-success-500/25 hover:bg-success-500/20 dark:bg-success-500/15 dark:text-success-300 dark:ring-success-400/25 dark:hover:bg-success-500/25"
+              : matched
+                ? "bg-brand-500/12 text-brand-700 ring-1 ring-inset ring-brand-500/20 hover:bg-brand-500/20 dark:bg-brand-400/15 dark:text-brand-300 dark:ring-brand-400/25 dark:hover:bg-brand-400/25"
+                : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
         )}
       >
         [{item.label}]
@@ -349,7 +389,9 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
                   "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums",
                   isSession
                     ? "bg-warning-500/20 text-warning-700 dark:text-warning-300"
-                    : "bg-brand-500/15 text-brand-700 dark:text-brand-300",
+                    : isRuntime
+                      ? "bg-success-500/15 text-success-700 dark:text-success-300"
+                      : "bg-brand-500/15 text-brand-700 dark:text-brand-300",
                 )}
               >
                 [{item.label}]
@@ -369,9 +411,18 @@ const InlineCitationBadge = memo(function InlineCitationBadge({
               {tooltipSnippet}
             </span>
           )}
-          <span className="mt-1.5 block text-xs font-medium text-brand-600 dark:text-brand-300">
-            {tooltipHelpers.hoverHint}
-          </span>
+          {tooltipHint && (
+            <span
+              className={cn(
+                "mt-1.5 block text-xs font-medium",
+                isRuntime
+                  ? "text-success-700 dark:text-success-300"
+                  : "text-brand-600 dark:text-brand-300",
+              )}
+            >
+              {tooltipHint}
+            </span>
+          )}
         </span>
       )}
     </span>
@@ -382,6 +433,7 @@ function renderInlineWithCitations(
   line: string,
   citations: readonly AiChatCitation[],
   sessionCitations: readonly AiChatSessionCitation[],
+  retrievalSteps: readonly AiChatRetrievalStep[],
   citationJumpAria: (label: string) => string,
   onClickToken: (item: CitationItemToken) => void,
   tooltipHelpers: CitationTooltipHelpers,
@@ -406,19 +458,25 @@ function renderInlineWithCitations(
       >
         <span className="inline-flex items-baseline gap-1">
           {token.items.map((item, subIdx) => {
-            const isSession = item.type === "session";
-            const matchedDoc = isSession
-              ? undefined
-              : citations.find((c) => c.number === item.number);
-            const matchedSession = isSession
-              ? sessionCitations.find((sc) => sc.ref === item.ref)
-              : undefined;
+            const matchedDoc =
+              item.type === "document"
+                ? citations.find((c) => c.number === item.number)
+                : undefined;
+            const matchedSession =
+              item.type === "session"
+                ? sessionCitations.find((sc) => sc.ref === item.ref)
+                : undefined;
+            const matchedRuntimeStep =
+              item.type === "runtime"
+                ? findMatchingRuntimeStep(retrievalSteps, item.ref)
+                : undefined;
             return (
               <InlineCitationBadge
                 key={`${item.label}-${subIdx}`}
                 item={item}
                 matchedDoc={matchedDoc}
                 matchedSession={matchedSession}
+                matchedRuntimeStep={matchedRuntimeStep}
                 citationJumpAria={citationJumpAria}
                 onClickToken={onClickToken}
                 tooltipHelpers={tooltipHelpers}
@@ -489,6 +547,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
   content,
   citations,
   sessionCitations,
+  retrievalSteps,
   citationJumpAria,
   onClickToken,
   tooltipHelpers,
@@ -496,6 +555,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
   content: string;
   citations: readonly AiChatCitation[];
   sessionCitations: readonly AiChatSessionCitation[];
+  retrievalSteps: readonly AiChatRetrievalStep[];
   citationJumpAria: (label: string) => string;
   onClickToken: (item: CitationItemToken) => void;
   tooltipHelpers: CitationTooltipHelpers;
@@ -559,6 +619,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                     numbered.titleText,
                     citations,
                     sessionCitations,
+                    retrievalSteps,
                     citationJumpAria,
                     onClickToken,
                     tooltipHelpers,
@@ -570,6 +631,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                 cleanedHeading,
                 citations,
                 sessionCitations,
+                retrievalSteps,
                 citationJumpAria,
                 onClickToken,
                 tooltipHelpers,
@@ -601,6 +663,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                   qLine,
                   citations,
                   sessionCitations,
+                  retrievalSteps,
                   citationJumpAria,
                   onClickToken,
                   tooltipHelpers,
@@ -642,6 +705,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                   item.text,
                   citations,
                   sessionCitations,
+                  retrievalSteps,
                   citationJumpAria,
                   onClickToken,
                   tooltipHelpers,
@@ -682,6 +746,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                   item.text,
                   citations,
                   sessionCitations,
+                  retrievalSteps,
                   citationJumpAria,
                   onClickToken,
                   tooltipHelpers,
@@ -721,6 +786,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
               joined,
               citations,
               sessionCitations,
+              retrievalSteps,
               citationJumpAria,
               onClickToken,
               tooltipHelpers,
@@ -815,6 +881,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                               stripLeadingDecorativeEmoji(headerCell),
                               citations,
                               sessionCitations,
+                              retrievalSteps,
                               citationJumpAria,
                               onClickToken,
                               tooltipHelpers,
@@ -843,6 +910,7 @@ const FormattedAnswerProse = memo(function FormattedAnswerProse({
                                 ),
                                 citations,
                                 sessionCitations,
+                                retrievalSteps,
                                 citationJumpAria,
                                 onClickToken,
                                 tooltipHelpers,
@@ -1016,6 +1084,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const t = useTranslations("AiChat");
   const versionCount = versions.length;
   const [showSourceDetails, setShowSourceDetails] = useState(mode === "work");
+  const [runtimeReveal, setRuntimeReveal] = useState<{
+    ref: string;
+    seq: number;
+  } | null>(null);
 
   const citationJumpAria = useCallback(
     (label: string) => t("citationJumpAria", { label }),
@@ -1026,6 +1098,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     () => ({
       hoverHint: t("citationHoverHint"),
       sessionHoverTitle: t("citationSessionHoverTitle"),
+      runtimeHoverTitle: t("citationRuntimeHoverTitle"),
+      runtimeHoverHint: t("citationRuntimeHoverHint"),
       formatPage: (cit) =>
         cit.pageFrom && cit.pageTo && cit.pageFrom !== cit.pageTo
           ? t("pageRangeLabel", { from: cit.pageFrom, to: cit.pageTo })
@@ -1053,6 +1127,11 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               : undefined,
           });
         }
+      } else if (item.type === "runtime") {
+        setRuntimeReveal((prev) => ({
+          ref: item.ref,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
       } else {
         const foundSession = message.sessionCitations.find(
           (sc) => sc.ref === item.ref,
@@ -1244,6 +1323,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
         startedAt={message.activityStartedAt}
         finishedAt={message.activityFinishedAt}
         defaultExpanded={mode === "work"}
+        highlightedRef={runtimeReveal?.ref ?? null}
+        revealSignal={runtimeReveal?.seq ?? 0}
       />
 
       {/* Fail-Closed Security Guard Card, Empty-Evidence Callout, Honest Abstention, or Verified Answer Prose */}
@@ -1323,6 +1404,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
             content={message.content}
             citations={message.citations}
             sessionCitations={message.sessionCitations}
+            retrievalSteps={message.retrievalSteps}
             citationJumpAria={citationJumpAria}
             onClickToken={handleTokenClick}
             tooltipHelpers={tooltipHelpers}
