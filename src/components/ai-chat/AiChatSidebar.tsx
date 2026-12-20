@@ -62,6 +62,7 @@ export interface AiChatSidebarProps {
   projectName: string;
   threads: readonly AiChatThread[];
   pinnedThreadIds: ReadonlySet<string>;
+  streamingThreadIds?: ReadonlySet<string>;
   activeThreadId: string | null;
   isLoading: boolean;
   isError: boolean;
@@ -84,6 +85,7 @@ export default function AiChatSidebar({
   projectName,
   threads,
   pinnedThreadIds,
+  streamingThreadIds,
   activeThreadId,
   isLoading,
   isError,
@@ -304,6 +306,7 @@ export default function AiChatSidebar({
   const renderThreadRow = (thread: AiChatThread) => {
     const isActive = thread.id === activeThreadId;
     const isPinned = pinnedThreadIds.has(thread.id);
+    const isThreadStreaming = Boolean(streamingThreadIds?.has(thread.id));
     const isEditing = editingThreadId === thread.id;
     const isDeleting = deletingThreadId === thread.id;
     const isBranched = Boolean(thread.isBranched || thread.branchPointMessageId);
@@ -383,6 +386,13 @@ export default function AiChatSidebar({
               isActive && "max-md:w-[calc(100%-4.75rem)]",
             )}
           >
+            {isThreadStreaming && (
+              <span
+                aria-hidden="true"
+                data-testid={`sidebar-streaming-indicator-${thread.id}`}
+                className="me-1.5 inline-block size-2 shrink-0 rounded-full bg-brand-500 align-[1px] motion-safe:animate-pulse dark:bg-brand-400"
+              />
+            )}
             {isBranched && (
               <span
                 aria-hidden="true"

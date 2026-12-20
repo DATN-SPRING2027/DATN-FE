@@ -118,4 +118,39 @@ describe("tokenizeTextWithCitations", () => {
       ),
     ).toBe(`/projects/${projectId}/work-notes?noteId=${noteId}`);
   });
+
+  it("parses single, compound, and mixed runtime citations [R1], [R1, R2], [1, R1], [r2、S1] while ignoring code/links/invalid tokens", () => {
+    const tokens = tokenizeTextWithCitations(
+      "Dự án có 4 task [R1], phân bổ chi tiết [R1, R2], đối chiếu tài liệu [1, R1] và ngữ cảnh [r2、S1]. Code `[R1]`, link [R1](https://continuum.ai/ops), [R0] và [README] giữ nguyên text.",
+    );
+
+    const citationGroups = tokens.filter((t) => t.kind === "citations");
+    expect(citationGroups).toEqual([
+      {
+        kind: "citations",
+        items: [{ type: "runtime", ref: "R1", label: "R1" }],
+      },
+      {
+        kind: "citations",
+        items: [
+          { type: "runtime", ref: "R1", label: "R1" },
+          { type: "runtime", ref: "R2", label: "R2" },
+        ],
+      },
+      {
+        kind: "citations",
+        items: [
+          { type: "document", number: 1, label: "1" },
+          { type: "runtime", ref: "R1", label: "R1" },
+        ],
+      },
+      {
+        kind: "citations",
+        items: [
+          { type: "runtime", ref: "R2", label: "R2" },
+          { type: "session", ref: "S1", label: "S1" },
+        ],
+      },
+    ]);
+  });
 });

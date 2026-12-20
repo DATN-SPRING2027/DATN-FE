@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertIcon,
   CheckLineIcon,
   ChevronDownIcon,
   LockIcon,
+  ShootingStarIcon,
   StopSquareIcon,
 } from "@/icons";
 import type {
@@ -25,6 +26,8 @@ export interface AiChatActivityProgressProps {
   startedAt?: number;
   finishedAt?: number;
   defaultExpanded?: boolean;
+  highlightedRef?: string | null;
+  revealSignal?: number;
 }
 
 const PROGRESS_PHASE_LABEL_KEYS: Readonly<
@@ -51,15 +54,23 @@ type CanonicalToolKey =
   | "activityToolWebSearch"
   | "activityToolOpenUrl"
   | "activityToolExecuteCode"
-  | "activityToolSearchTools";
+  | "activityToolSearchTools"
+  | "activityToolFindExact"
+  | "activityToolExpandEvidence"
+  | "activityToolReadSection"
+  | "activityToolListDocuments"
+  | "activityToolOutlineDocument"
+  | "activityToolLineageCheck";
 
 const CANONICAL_TOOL_LABEL_KEYS: Readonly<Record<string, CanonicalToolKey>> = {
   "Tìm trong kho tri thức": "activityToolSearchContext",
   "Tìm kiếm kho tri thức": "activityToolSearchContext",
   "Knowledge Retrieval": "activityToolSearchContext",
   search_context: "activityToolSearchContext",
+  semantic: "activityToolSearchContext",
   "Tra cứu thực thể": "activityToolGetEntity",
   get_entity: "activityToolGetEntity",
+  entity_hop: "activityToolGetEntity",
   "Tra cứu thời gian": "activityToolSearchTimeline",
   search_timeline: "activityToolSearchTimeline",
   "Tìm kiếm Internet": "activityToolWebSearch",
@@ -67,9 +78,28 @@ const CANONICAL_TOOL_LABEL_KEYS: Readonly<Record<string, CanonicalToolKey>> = {
   "Mở trang web": "activityToolOpenUrl",
   open_url: "activityToolOpenUrl",
   "Thực thi truy vấn vận hành": "activityToolExecuteCode",
+  "Truy vấn dữ liệu vận hành dự án": "activityToolExecuteCode",
   execute_code: "activityToolExecuteCode",
+  delegate_react: "activityToolExecuteCode",
   "Tìm công cụ vận hành": "activityToolSearchTools",
   search_tools: "activityToolSearchTools",
+  "Tìm khớp chính xác mã/từ khóa": "activityToolFindExact",
+  find_exact: "activityToolFindExact",
+  exact_grep: "activityToolFindExact",
+  "Đọc mở rộng ngữ cảnh": "activityToolExpandEvidence",
+  expand_evidence: "activityToolExpandEvidence",
+  expand: "activityToolExpandEvidence",
+  "Đọc mục tài liệu": "activityToolReadSection",
+  read_document_section: "activityToolReadSection",
+  read_section: "activityToolReadSection",
+  "Liệt kê danh mục tài liệu": "activityToolListDocuments",
+  list_documents: "activityToolListDocuments",
+  catalog: "activityToolListDocuments",
+  "Xem mục lục tài liệu": "activityToolOutlineDocument",
+  outline_document: "activityToolOutlineDocument",
+  outline: "activityToolOutlineDocument",
+  "Kiểm tra lịch sử thay thế & xung đột": "activityToolLineageCheck",
+  lineage_check: "activityToolLineageCheck",
 };
 
 type SubToolI18nKey =
@@ -165,7 +195,7 @@ function StepThoughtBlock({
   collapseLabel: string;
 }) {
   const [showFull, setShowFull] = useState(false);
-  const PREVIEW_LIMIT = 520;
+  const PREVIEW_LIMIT = 680;
   const isLong = !isRunning && thought.length > PREVIEW_LIMIT;
   const visibleText =
     isLong && !showFull
@@ -175,11 +205,12 @@ function StepThoughtBlock({
   return (
     <div
       data-testid="step-thought-block"
-      className="mt-1.5 rounded-lg border border-gray-200/80 border-s-2 border-s-brand-500/70 bg-white/90 px-3 py-2 dark:border-white/10 dark:border-s-brand-400/70 dark:bg-white/[0.04]"
+      className="mt-1.5 rounded-xl border border-brand-200/70 border-s-2 border-s-brand-500 bg-brand-50/40 px-3.5 py-2.5 dark:border-brand-400/20 dark:border-s-brand-400 dark:bg-brand-500/[0.06]"
     >
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-brand-700 uppercase dark:text-brand-300">
-          {label}
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-brand-700 uppercase dark:text-brand-300">
+          <ShootingStarIcon aria-hidden="true" className="size-3 shrink-0" />
+          <span>{label}</span>
         </span>
         {isLong && (
           <button
@@ -191,7 +222,7 @@ function StepThoughtBlock({
           </button>
         )}
       </div>
-      <p className="max-h-60 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] break-words text-[13px] leading-relaxed text-gray-700 dark:text-gray-200">
+      <p className="max-h-72 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] break-words text-[13px] leading-6 text-gray-800 dark:text-gray-200">
         {visibleText}
         {isRunning && (
           <span
@@ -230,12 +261,31 @@ export default function AiChatActivityProgress({
   startedAt,
   finishedAt,
   defaultExpanded = false,
+  highlightedRef = null,
+  revealSignal = 0,
 }: AiChatActivityProgressProps) {
   const t = useTranslations("AiChat");
   const panelId = useId();
-  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const [expandedOverride, setExpandedOverride] = useState<{
+    signal: number;
+    open: boolean;
+  } | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const isOpen = expanded ?? (isStreaming || defaultExpanded);
+  const isOpen =
+    expandedOverride !== null && expandedOverride.signal === revealSignal
+      ? expandedOverride.open
+      : revealSignal > 0
+        ? true
+        : isStreaming || defaultExpanded;
+
+  useEffect(() => {
+    if (!revealSignal) return;
+    const el = sectionRef.current;
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [revealSignal]);
 
   useEffect(() => {
     if (!isStreaming || startedAt === undefined) return;
@@ -255,6 +305,10 @@ export default function AiChatActivityProgress({
     }
     if (step.kind === "session_context") return t("activityStepSessionContext");
     if (step.kind === "answer") return t("activityStepAnswer");
+    if (step.probeKind) {
+      const probeKey = CANONICAL_TOOL_LABEL_KEYS[step.probeKind.trim()];
+      if (probeKey) return t(probeKey);
+    }
     const canonicalKey = CANONICAL_TOOL_LABEL_KEYS[step.label.trim()];
     return canonicalKey ? t(canonicalKey) : step.label;
   };
@@ -290,6 +344,19 @@ export default function AiChatActivityProgress({
   const hasThoughtTrace = steps.some(
     (step) => typeof step.thought === "string" && step.thought.trim().length > 0,
   );
+  const thinkingStepCount = steps.filter(
+    (step) => step.kind === "thinking",
+  ).length;
+  const toolStepCount = steps.filter((step) => step.kind === "tool").length;
+
+  const formatStepDuration = (ms: number): string => {
+    if (ms >= 1000) {
+      return t("retrievalStepDurationSeconds", {
+        seconds: (ms / 1000).toFixed(1),
+      });
+    }
+    return t("retrievalStepDuration", { ms });
+  };
 
   const stage = hasContent
     ? t("activityWriting")
@@ -313,6 +380,7 @@ export default function AiChatActivityProgress({
 
   return (
     <section
+      ref={sectionRef}
       className="min-w-0 rounded-xl border border-gray-200/70 bg-gray-50/80 dark:border-white/10 dark:bg-gpt-sidebar"
       aria-label={t("activityAriaLabel")}
       aria-busy={isStreaming}
@@ -321,7 +389,9 @@ export default function AiChatActivityProgress({
         type="button"
         aria-expanded={isOpen}
         aria-controls={panelId}
-        onClick={() => setExpanded(!isOpen)}
+        onClick={() =>
+          setExpandedOverride({ signal: revealSignal, open: !isOpen })
+        }
         className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-200 dark:hover:bg-white/5"
       >
         {isStreaming ? (
@@ -361,6 +431,22 @@ export default function AiChatActivityProgress({
             {t("activityHasReasoningBadge")}
           </span>
         )}
+        {!isStreaming && (thinkingStepCount > 0 || toolStepCount > 0) && (
+          <span className="hidden text-[11px] font-normal text-gray-500 sm:inline dark:text-gray-400">
+            {[
+              thinkingStepCount > 0
+                ? t("activitySummaryThinkingCount", {
+                    count: thinkingStepCount,
+                  })
+                : null,
+              toolStepCount > 0
+                ? t("activitySummaryToolCount", { count: toolStepCount })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
         <ChevronDownIcon
           aria-hidden="true"
           className={cn(
@@ -384,7 +470,8 @@ export default function AiChatActivityProgress({
               );
               const stepTitle = resolveStepTitle(step);
               const showDuration =
-                stepStatus !== "running" || step.durationMs > 0;
+                step.durationMs > 0 ||
+                (stepStatus !== "running" && step.kind !== "thinking");
 
               return (
                 <li
@@ -407,6 +494,11 @@ export default function AiChatActivityProgress({
                       <StopSquareIcon
                         aria-hidden="true"
                         className="mt-0.5 size-3.5 shrink-0 text-gray-500 dark:text-gray-400"
+                      />
+                    ) : step.kind === "thinking" ? (
+                      <ShootingStarIcon
+                        aria-hidden="true"
+                        className="mt-0.5 size-3.5 shrink-0 text-brand-600 dark:text-brand-400"
                       />
                     ) : (
                       <CheckLineIcon
@@ -445,11 +537,7 @@ export default function AiChatActivityProgress({
                                 : t("activityStepCompleted")}
                         </span>
                         {showDuration && (
-                          <span>
-                            {t("retrievalStepDuration", {
-                              ms: step.durationMs,
-                            })}
-                          </span>
+                          <span>{formatStepDuration(step.durationMs)}</span>
                         )}
                         {step.count !== undefined &&
                           !(stepStatus === "failed" && step.count === 0) &&
@@ -461,7 +549,8 @@ export default function AiChatActivityProgress({
                               {t("retrievalStepCount", { count: step.count })}
                             </span>
                           )}
-                        {step.verificationStatus?.startsWith("verified_") && (
+                        {(step.verificationStatus === "verified" ||
+                          step.verificationStatus?.startsWith("verified_")) && (
                           <span className="rounded bg-success-50 px-1.5 py-0.5 text-[11px] font-medium text-success-700 dark:bg-success-500/15 dark:text-success-300">
                             {t("activityVerifiedFastPass")}
                           </span>
@@ -476,7 +565,11 @@ export default function AiChatActivityProgress({
                         <StepThoughtBlock
                           thought={step.thought}
                           isRunning={stepStatus === "running"}
-                          label={t("activityThoughtLabel")}
+                          label={
+                            step.kind === "answer"
+                              ? t("activityAnswerThoughtLabel")
+                              : t("activityThoughtLabel")
+                          }
                           expandLabel={t("activityThoughtExpand")}
                           collapseLabel={t("activityThoughtCollapse")}
                         />
@@ -492,14 +585,32 @@ export default function AiChatActivityProgress({
                               {formatSubTool(toolName)}
                             </span>
                           ))}
-                          {step.refs?.map((refToken) => (
-                            <span
-                              key={refToken}
-                              className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                            >
-                              {`[${refToken}]`}
-                            </span>
-                          ))}
+                          {step.refs?.map((refToken) => {
+                            const normalizedRef = refToken.toUpperCase();
+                            const isRuntimeRef = /^R\d+$/.test(normalizedRef);
+                            const isHighlightedRef =
+                              Boolean(highlightedRef) &&
+                              normalizedRef === highlightedRef?.toUpperCase();
+                            return (
+                              <span
+                                key={refToken}
+                                data-testid={`activity-ref-chip-${normalizedRef}`}
+                                data-highlighted={
+                                  isHighlightedRef ? "true" : "false"
+                                }
+                                className={cn(
+                                  "inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium transition-shadow",
+                                  isRuntimeRef
+                                    ? "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300"
+                                    : "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300",
+                                  isHighlightedRef &&
+                                    "ring-2 ring-success-500/60 ring-offset-1 dark:ring-success-400/70 dark:ring-offset-gpt-canvas",
+                                )}
+                              >
+                                {`[${refToken}]`}
+                              </span>
+                            );
+                          })}
                         </div>
                       )}
                       {step.resultSummary &&

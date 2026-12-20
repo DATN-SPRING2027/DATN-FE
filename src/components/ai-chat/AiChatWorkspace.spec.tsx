@@ -10,6 +10,7 @@ import type {
   AiChatThread,
 } from "@/lib/queries/ai-chat/ai-chat.types";
 import AiChatWorkspace from "./AiChatWorkspace";
+import { resetAiChatStreamStore } from "./ai-chat-stream.store";
 
 const {
   replaceMock,
@@ -170,6 +171,7 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
 
   beforeEach(() => {
     window.localStorage.clear();
+    resetAiChatStreamStore();
     replaceMock.mockReset();
     branchThreadMutateAsync.mockReset();
     invalidateQueriesMock.mockReset().mockResolvedValue(undefined);
@@ -1798,7 +1800,9 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
       screen.queryByRole("button", { name: messages.AiChat.shareAction }),
     ).not.toBeInTheDocument();
     // Permission banner must also alert the user when membership was revoked in flight
-    expect(screen.getAllByText(messages.AiChat.permissionDeniedBody).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(messages.AiChat.permissionDeniedBody).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("W35-08: aborts active SSE stream cleanly via AbortController when Stop generating is clicked", async () => {
@@ -1855,7 +1859,9 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
     });
 
     expect(capturedSignal?.aborted).toBe(true);
-    expect(screen.getAllByText(messages.AiChat.statusCancelled).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(messages.AiChat.statusCancelled).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("FE-01: immediately closes open evidence citation dialog and purges excerpt when parent message becomes revokedBySecurityGuard", async () => {
@@ -1956,5 +1962,317 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
     expect(
       screen.queryByText(/CANARY_SECRET_EXCERPT_FE01_MUST_PURGE/),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps an active thread streaming in the background when switching conversation tabs and displays live/completed output upon returning", async () => {
+    const twoThreads: AiChatThread[] = [
+      ...sampleThreads,
+      {
+        id: "thread-2",
+        title: "Database Migration Notes",
+        createdAt: "2026-10-28T09:00:00Z",
+        updatedAt: "2026-10-28T09:05:00Z",
+      },
+    ];
+    useThreadsMock.mockReturnValue({
+      data: twoThreads,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    let emitThread1!: (event: AiChatStreamEvent) => void;
+    let finishThread1!: () => void;
+    let signalThread1: AbortSignal | undefined;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({
+        onEvent,
+        signal,
+      }: {
+        onEvent: (event: AiChatStreamEvent) => void;
+        signal?: AbortSignal;
+      }) => {
+        emitThread1 = onEvent;
+        signalThread1 = signal;
+        return new Promise<void>((resolve) => {
+          finishThread1 = resolve;
+        });
+      },
+    );
+
+    renderWorkspace();
+    const sidebar = screen.getByRole("complementary", {
+      name: "AI Chat conversation history",
+    });
+
+    // Open thread-1 and start streaming a question
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, {
+      target: { value: "Explain KMS vs Envelope Encryption." },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    });
+
+    expect(streamAiChatAskMock).toHaveBeenCalledTimes(1);
+    expect(signalThread1?.aborted).toBe(false);
+
+    await act(async () => {
+      emitThread1({
+        event: "started",
+        data: {
+          runId: "run-bg-1",
+          threadId: "thread-1",
+          userMessageId: "msg-u-bg-1",
+        },
+      });
+      emitThread1({
+        event: "delta",
+        data: { text: "Direct KMS uses one key; " },
+      });
+    });
+
+    // Switch to thread-2 while thread-1 is actively streaming
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "Database Migration Notes" }),
+    );
+
+    // Must NOT abort thread-1's HTTP stream!
+    expect(signalThread1?.aborted).toBe(false);
+    // Sidebar indicates thread-1 is still generating in the background
+    expect(
+      screen.getByTestId("sidebar-streaming-indicator-thread-1"),
+    ).toBeInTheDocument();
+    // Active thread-2 is idle (composer shows Send, not Stop) and does not leak thread-1 output
+    expect(
+      screen.queryByRole("button", { name: "Stop generating" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Direct KMS uses one key/),
+    ).not.toBeInTheDocument();
+
+    // Thread-1 finishes in the background while user is viewing thread-2
+    await act(async () => {
+      emitThread1({
+        event: "delta",
+        data: { text: "Envelope Encryption wraps a DEK with a KEK [1]." },
+      });
+      emitThread1({
+        event: "completed",
+        data: {
+          messageId: "msg-a-bg-1",
+          replyToMessageId: "msg-u-bg-1",
+          content:
+            "Direct KMS uses one key; Envelope Encryption wraps a DEK with a KEK [1].",
+          answerStatus: "answered",
+          citations: [],
+          sessionCitations: [],
+          retrievalSteps: [],
+        },
+      });
+      finishThread1();
+    });
+
+    expect(
+      screen.queryByTestId("sidebar-streaming-indicator-thread-1"),
+    ).not.toBeInTheDocument();
+
+    // Switch back to thread-1 -> full completed response is immediately visible (not cancelled!)
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    expect(
+      screen.getByText(
+        /Direct KMS uses one key; Envelope Encryption wraps a DEK with a KEK/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps an active stream running across route tab navigation (unmount/remount) and re-attaches live on return", async () => {
+    let emitEvent!: (event: AiChatStreamEvent) => void;
+    let finishStream!: () => void;
+    let streamSignal: AbortSignal | undefined;
+    streamAiChatAskMock.mockImplementationOnce(
+      ({
+        onEvent,
+        signal,
+      }: {
+        onEvent: (event: AiChatStreamEvent) => void;
+        signal?: AbortSignal;
+      }) => {
+        emitEvent = onEvent;
+        streamSignal = signal;
+        return new Promise<void>((resolve) => {
+          finishStream = resolve;
+        });
+      },
+    );
+
+    const firstView = renderWorkspace();
+    fireEvent.click(
+      screen.getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    const composer = screen.getByRole("textbox", { name: "Ask Continuum SAG" });
+    fireEvent.change(composer, {
+      target: { value: "Continue streaming when switching app pages" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    });
+
+    await act(async () => {
+      emitEvent({
+        event: "started",
+        data: {
+          runId: "run-route-1",
+          threadId: "thread-1",
+          userMessageId: "msg-u-route-1",
+        },
+      });
+      emitEvent({
+        event: "delta",
+        data: { text: "Streaming part 1. " },
+      });
+    });
+
+    // Simulate navigating away to another sidebar route (e.g. /projects)
+    firstView.unmount();
+
+    // Must NOT abort the active SSE stream on unmount!
+    expect(streamSignal?.aborted).toBe(false);
+
+    // More deltas arrive while the user is on another route
+    await act(async () => {
+      emitEvent({
+        event: "delta",
+        data: { text: "Streaming part 2 while away." },
+      });
+    });
+
+    // Simulate returning to /ai-chat
+    renderWorkspace();
+
+    expect(
+      screen.getByRole("button", { name: "Stop generating" }),
+    ).toBeInTheDocument();
+
+    // Complete the stream after remounting
+    await act(async () => {
+      emitEvent({
+        event: "completed",
+        data: {
+          messageId: "msg-a-route-1",
+          replyToMessageId: "msg-u-route-1",
+          content: "Streaming part 1. Streaming part 2 while away.",
+          answerStatus: "answered",
+          citations: [],
+          sessionCitations: [],
+          retrievalSteps: [],
+        },
+      });
+      finishStream();
+    });
+
+    expect(
+      screen.getByText("Streaming part 1. Streaming part 2 while away."),
+    ).toBeInTheDocument();
+  });
+
+  it("aborts only the active thread when clicking Stop generating while leaving background thread streams running", async () => {
+    const twoThreads: AiChatThread[] = [
+      ...sampleThreads,
+      {
+        id: "thread-2",
+        title: "Database Migration Notes",
+        createdAt: "2026-10-28T09:00:00Z",
+        updatedAt: "2026-10-28T09:05:00Z",
+      },
+    ];
+    useThreadsMock.mockReturnValue({
+      data: twoThreads,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    let signal1: AbortSignal | undefined;
+    let signal2: AbortSignal | undefined;
+    let finish1!: () => void;
+    let reject2!: (error: Error) => void;
+
+    streamAiChatAskMock
+      .mockImplementationOnce(
+        ({ signal }: { signal?: AbortSignal }) => {
+          signal1 = signal;
+          return new Promise<void>((resolve) => {
+            finish1 = resolve;
+          });
+        },
+      )
+      .mockImplementationOnce(
+        ({ signal }: { signal?: AbortSignal }) => {
+          signal2 = signal;
+          return new Promise<void>((_resolve, reject) => {
+            reject2 = reject;
+            signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          });
+        },
+      );
+
+    renderWorkspace();
+    const sidebar = screen.getByRole("complementary", {
+      name: "AI Chat conversation history",
+    });
+
+    // Start stream on thread-1
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "SAG BFF Security Review" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Ask Continuum SAG" }),
+      { target: { value: "Thread 1 question" } },
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    });
+
+    // Switch to thread-2 and start stream on thread-2
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "Database Migration Notes" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Ask Continuum SAG" }),
+      { target: { value: "Thread 2 question" } },
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    });
+
+    expect(signal1?.aborted).toBe(false);
+    expect(signal2?.aborted).toBe(false);
+
+    // Explicitly click Stop generating on thread-2
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Stop generating" }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(signal2?.aborted).toBe(true);
+    expect(signal1?.aborted).toBe(false);
+
+    // Cleanup thread-1 promise
+    await act(async () => {
+      finish1();
+      void reject2;
+    });
   });
 });

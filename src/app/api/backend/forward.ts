@@ -77,8 +77,10 @@ export async function forwardBackendRequest(
   let body: BodyInit | undefined;
   let usesReadableStream = false;
   if (streamBody) {
-    if (isMcpRequest) {
-      // Buffer JSON-RPC payloads as Uint8Array so Node undici handles 401 WWW-Authenticate retries cleanly.
+    if (isMcpRequest || isAiChatRequest) {
+      // Buffer small JSON payloads (MCP & AI Chat) as Uint8Array without `duplex: "half"`
+      // so Node undici handles early 401/403/409 rejections cleanly instead of throwing
+      // a socket reset error (which mapped to 503 BACKEND_UNAVAILABLE).
       body = new Uint8Array(await request.arrayBuffer());
       headers.delete("content-length");
     } else {

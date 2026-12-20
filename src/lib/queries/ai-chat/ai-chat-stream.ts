@@ -3,6 +3,7 @@ import {
   getApiBaseUrl,
   getCsrfToken,
   getExpectedOrganizationId,
+  recoverAuthSession,
 } from "@/lib/api-client";
 import type {
   AiChatAnswerDisposition,
@@ -409,7 +410,18 @@ async function consumeAiChatSseStream(
     }
   };
 
-  const response = await executeFetch();
+  let response = await executeFetch();
+
+  if (response.status === 401 && !signal?.aborted) {
+    await recoverAuthSession();
+    if (signal?.aborted) {
+      throw (
+        signal.reason ??
+        new DOMException("The operation was aborted", "AbortError")
+      );
+    }
+    response = await executeFetch();
+  }
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "Unknown error");
