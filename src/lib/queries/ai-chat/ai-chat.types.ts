@@ -110,6 +110,7 @@ export type AiChatRetrievalStep = Readonly<{
   verificationStatus?: string;
   thought?: string;
   resultSummary?: string;
+  probeKind?: string;
 }>;
 
 export type AiChatProgressPhase =

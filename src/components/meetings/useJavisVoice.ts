@@ -15,6 +15,7 @@ const MAX_VOICE_PACKET_BYTES = 16_384;
 export type JavisVoiceState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
 export type JavisVoiceDetail =
   | "hearing"
+  | "waiting_incomplete"
   | "transcribing"
   | "thinking"
   | "querying_project"
@@ -22,6 +23,25 @@ export type JavisVoiceDetail =
   | "synthesizing"
   | null;
 export type JavisScope = "ROOM" | "PRIVATE";
+export type JavisPresenceMode =
+  | "ACTIVE_COHOST"
+  | "ON_DEMAND_MENTION"
+  | "SILENT_SCRIBE"
+  | "PUSH_TO_TALK";
+
+export const JAVIS_VOICE_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  accent: string;
+}> = [
+  { id: "hai_dang", label: "Hải Đăng", accent: "Nam · Bắc · Tự nhiên" },
+  { id: "ngoc_huyen", label: "Ngọc Huyền", accent: "Nữ · Bắc · Tự nhiên" },
+  { id: "bao_trang", label: "Bảo Trang", accent: "Nữ · Bắc · Tin tức" },
+  { id: "thuy_dung", label: "Thùy Dung", accent: "Nữ · Nam · Tin tức" },
+  { id: "quang_son", label: "Quang Sơn", accent: "Nam · Trung · Tự nhiên" },
+  { id: "minh_duc", label: "Minh Đức", accent: "Nam · Bắc · Trầm ấm" },
+  { id: "thanh_binh", label: "Thanh Bình", accent: "Nam · Nam · Tự nhiên" },
+];
 
 export type JavisUiKpiMetric = {
   key: "total" | "done" | "in_progress" | "blocked" | "overdue";
@@ -103,6 +123,13 @@ export type JavisVoiceController = {
   voiceState: JavisVoiceState;
   voiceDetail: JavisVoiceDetail;
   activeSpeakerId: string | null;
+  presenceMode: JavisPresenceMode;
+  ttsVoice: string;
+  ttsSpeed: number;
+  ttsDegraded: boolean;
+  liveCaption: string | null;
+  pttActive: boolean;
+  localMuted: boolean;
   roomTurns: JavisTurnItem[];
   privateTurns: JavisTurnItem[];
   pendingProposal: JavisProposalCardItem | null;
@@ -114,6 +141,13 @@ export type JavisVoiceController = {
     patchedWrites?: ReadonlyArray<JavisStagedWrite>,
   ) => Promise<boolean>;
   stopJavis: () => Promise<boolean>;
+  setJavisConfig: (patch: {
+    presenceMode?: JavisPresenceMode;
+    voice?: string;
+    speed?: number;
+  }) => Promise<boolean>;
+  setPushToTalk: (active: boolean) => Promise<boolean>;
+  toggleLocalMute: () => void;
 };
 
 function isObj(value: unknown): value is Record<string, unknown> {
@@ -190,11 +224,31 @@ export default function useJavisVoice(
   const [voiceState, setVoiceState] = useState<JavisVoiceState>("IDLE");
   const [voiceDetail, setVoiceDetail] = useState<JavisVoiceDetail>(null);
   const [activeSpeakerId, setActiveSpeakerId] = useState<string | null>(null);
+  const [presenceMode, setPresenceMode] =
+    useState<JavisPresenceMode>("ACTIVE_COHOST");
+  const [ttsVoice, setTtsVoice] = useState<string>("hai_dang");
+  const [ttsSpeed, setTtsSpeed] = useState<number>(1.0);
+  const [ttsDegraded, setTtsDegraded] = useState<boolean>(false);
+  const [liveCaption, setLiveCaption] = useState<string | null>(null);
+  const [pttActive, setPttActive] = useState<boolean>(false);
+  const [localMuted, setLocalMuted] = useState<boolean>(false);
   const [roomTurns, setRoomTurns] = useState<JavisTurnItem[]>([]);
   const [privateTurns, setPrivateTurns] = useState<JavisTurnItem[]>([]);
   const [pendingProposal, setPendingProposal] =
     useState<JavisProposalCardItem | null>(null);
   const submittedProposalsRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!room) return;
+    const javisParticipant = room.remoteParticipants?.get("javis");
+    if (!javisParticipant?.audioTrackPublications) return;
+    for (const pub of javisParticipant.audioTrackPublications.values()) {
+      const track = pub.audioTrack as
+        | { setVolume?: (volume: number) => void }
+        | undefined;
+      track?.setVolume?.(localMuted ? 0 : 1);
+    }
+  }, [room, localMuted]);
 
   useEffect(() => {
     if (!room) return;
@@ -236,12 +290,17 @@ export default function useJavisVoice(
           st === "SPEAKING"
         ) {
           setVoiceState(st);
+          if (st === "IDLE") {
+            setLiveCaption(null);
+            setPttActive(false);
+          }
           const rawDetail =
             typeof packet.detail === "string" ? packet.detail : null;
           setVoiceDetail(
             st === "IDLE"
               ? null
               : rawDetail === "hearing" ||
+                  rawDetail === "waiting_incomplete" ||
                   rawDetail === "transcribing" ||
                   rawDetail === "thinking" ||
                   rawDetail === "querying_project" ||
@@ -255,6 +314,43 @@ export default function useJavisVoice(
               ? packet.activeSpeakerId
               : null,
           );
+        }
+        return;
+      }
+
+      if (type === "javis.caption") {
+        const sentence =
+          typeof packet.sentence === "string" ? packet.sentence.trim() : "";
+        if (sentence) {
+          setLiveCaption(sentence.slice(0, 320));
+        }
+        if (typeof packet.ttsDegraded === "boolean") {
+          setTtsDegraded(packet.ttsDegraded);
+        }
+        return;
+      }
+
+      if (type === "javis.config") {
+        const pm = packet.presenceMode;
+        if (
+          pm === "ACTIVE_COHOST" ||
+          pm === "ON_DEMAND_MENTION" ||
+          pm === "SILENT_SCRIBE" ||
+          pm === "PUSH_TO_TALK"
+        ) {
+          setPresenceMode(pm);
+        }
+        if (typeof packet.voice === "string" && packet.voice.trim()) {
+          setTtsVoice(packet.voice.trim());
+        }
+        if (
+          typeof packet.speed === "number" &&
+          Number.isFinite(packet.speed)
+        ) {
+          setTtsSpeed(packet.speed);
+        }
+        if (typeof packet.ttsDegraded === "boolean") {
+          setTtsDegraded(packet.ttsDegraded);
         }
         return;
       }
@@ -498,19 +594,63 @@ export default function useJavisVoice(
   );
 
   const stopJavis = useCallback(
-    async (): Promise<boolean> => sendCommand({ type: "javis.cmd.stop" }),
+    async (): Promise<boolean> => {
+      setLiveCaption(null);
+      return sendCommand({ type: "javis.cmd.stop" });
+    },
     [sendCommand],
   );
+
+  const setJavisConfig = useCallback(
+    async (patch: {
+      presenceMode?: JavisPresenceMode;
+      voice?: string;
+      speed?: number;
+    }): Promise<boolean> => {
+      if (patch.presenceMode) setPresenceMode(patch.presenceMode);
+      if (patch.voice) setTtsVoice(patch.voice);
+      if (patch.speed !== undefined) setTtsSpeed(patch.speed);
+      return sendCommand({
+        type: "javis.cmd.set_config",
+        ...(patch.presenceMode ? { presenceMode: patch.presenceMode } : {}),
+        ...(patch.voice ? { voice: patch.voice } : {}),
+        ...(patch.speed !== undefined ? { speed: patch.speed } : {}),
+      });
+    },
+    [sendCommand],
+  );
+
+  const setPushToTalk = useCallback(
+    async (active: boolean): Promise<boolean> => {
+      setPttActive(active);
+      return sendCommand({ type: "javis.cmd.ptt", active });
+    },
+    [sendCommand],
+  );
+
+  const toggleLocalMute = useCallback(() => {
+    setLocalMuted((prev) => !prev);
+  }, []);
 
   return {
     voiceState,
     voiceDetail,
     activeSpeakerId,
+    presenceMode,
+    ttsVoice,
+    ttsSpeed,
+    ttsDegraded,
+    liveCaption,
+    pttActive,
+    localMuted,
     roomTurns,
     privateTurns,
     pendingProposal,
     askJavis,
     decideProposal,
     stopJavis,
+    setJavisConfig,
+    setPushToTalk,
+    toggleLocalMute,
   };
 }

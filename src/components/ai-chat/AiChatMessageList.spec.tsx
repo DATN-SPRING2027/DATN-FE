@@ -870,4 +870,84 @@ describe("AI Chat no-answer presentation", () => {
     );
     expect(screen.getByText(en.AiChat.partialAnswerBadge)).toBeVisible();
   });
+
+  it("renders inline [R#] runtime citations as interactive badges with hover preview and expands the matching query step on click", () => {
+    const operationalTurn: DisplayAiChatMessage = {
+      id: "msg-ops-1",
+      role: "assistant",
+      content: [
+        "Dự án hiện có 4 task [R2].",
+        "",
+        "| Mã Task | Người phụ trách |",
+        "|:---|:---|",
+        "| DATN-KI8-1 | Development Admin [R2] |",
+      ].join("\n"),
+      createdAt: "2026-12-20T04:00:00.000Z",
+      status: "ok",
+      citations: [],
+      sessionCitations: [],
+      retrievalSteps: [
+        {
+          id: "step-ops-1",
+          kind: "tool",
+          status: "completed",
+          label: "Truy vấn dữ liệu vận hành dự án",
+          count: 2,
+          refs: ["R1", "R2"],
+          durationMs: 420,
+          resultSummary: "Truy vấn dữ liệu vận hành dự án → thu được 2 bản ghi.",
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AiChatMessageList
+        projectId="proj-1"
+        mode="chat"
+        messages={[operationalTurn]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        hasOlderMessages={false}
+        isLoadingOlder={false}
+        highlightedTurnId={null}
+        onLoadOlder={vi.fn()}
+        onRetryMessages={vi.fn()}
+        onRetryTurn={vi.fn()}
+        onInspectEvidence={vi.fn()}
+        onJumpToTurn={vi.fn()}
+      />,
+      "vi",
+    );
+
+    const runtimeButtons = screen.getAllByRole("button", {
+      name: viMessages.AiChat.citationJumpAria.replace("{label}", "R2"),
+    });
+    expect(runtimeButtons).toHaveLength(2);
+
+    // Hovering [R2] mounts an accessible tooltip with the operational query finding
+    fireEvent.mouseEnter(runtimeButtons[0]!);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toBeVisible();
+    expect(tooltip.textContent).toContain(
+      viMessages.AiChat.citationRuntimeHoverTitle,
+    );
+    expect(tooltip.textContent).toContain(
+      "Truy vấn dữ liệu vận hành dự án → thu được 2 bản ghi.",
+    );
+    expect(tooltip.textContent).toContain(
+      viMessages.AiChat.citationRuntimeHoverHint,
+    );
+    fireEvent.mouseLeave(runtimeButtons[0]!);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    // Clicking [R2] expands the activity timeline and highlights the matching [R2] ref chip
+    fireEvent.click(runtimeButtons[0]!);
+    const stepSummary = screen.getByTestId("step-result-summary");
+    expect(stepSummary).toBeVisible();
+    expect(stepSummary.textContent).toContain(
+      "Truy vấn dữ liệu vận hành dự án → thu được 2 bản ghi.",
+    );
+    const highlightedRefChip = screen.getByTestId("activity-ref-chip-R2");
+    expect(highlightedRefChip).toHaveAttribute("data-highlighted", "true");
+  });
 });

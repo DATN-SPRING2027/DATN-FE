@@ -172,7 +172,13 @@ describe("meeting connection lifecycle", () => {
     });
     await waitFor(() =>
       expect(connecting[1].localParticipant.createTracks).toHaveBeenCalledWith({
-        audio: { deviceId: undefined },
+        audio: {
+          deviceId: undefined,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
       }),
     );
     expect(result.current.room).toBe(connecting[1]);

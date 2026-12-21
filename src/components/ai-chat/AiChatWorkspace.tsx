@@ -35,20 +35,12 @@ import {
 } from "@/icons";
 import { ApiError, isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import { sanitizeReturnUrl } from "@/lib/navigation/context-links";
-import {
-  streamAiChatAsk,
-  streamAiChatRegenerate,
-} from "@/lib/queries/ai-chat/ai-chat-stream";
 import type {
-  AiChatClientStreamTelemetry,
   AiChatMessage,
-  AiChatMessagePage,
-  AiChatRetrievalStep,
   AiChatSessionCitation,
   AiChatThread,
 } from "@/lib/queries/ai-chat/ai-chat.types";
 import {
-  aiChatKeys,
   useAiChatMessagesInfiniteQuery,
   useAiChatThreadsQuery,
   useBranchAiChatThreadMutation,
@@ -71,6 +63,19 @@ import AiChatMessageList, {
 import AiChatSidebar from "./AiChatSidebar";
 import AiChatMindMapPanel from "./AiChatMindMapPanel";
 import AiChatSourcesPanel from "./AiChatSourcesPanel";
+import {
+  abortAiChatThreadStream,
+  appendStepThought,
+  cleanupDeletedAiChatThread,
+  clearThreadPermissionError,
+  clearThreadValidationError,
+  pruneSyncedAiChatLocalTurns,
+  settleRunningSteps,
+  startAiChatAskStream,
+  startAiChatRegenerateStream,
+  upsertRetrievalStep,
+  useAiChatStreamStore,
+} from "./ai-chat-stream.store";
 import { aiMindMapKeys } from "@/lib/queries/ai-chat/useAiMindMap";
 import { isPersistedMessageId } from "./answer-action-utils";
 import AiChatEvidenceSheet from "./AiChatEvidenceSheet";
@@ -98,76 +103,7 @@ function revalidateCurrentUserSession(queryClient: QueryClient): void {
     .catch(() => undefined);
 }
 
-export function upsertRetrievalStep(
-  steps: readonly AiChatRetrievalStep[],
-  incoming: AiChatRetrievalStep,
-): AiChatRetrievalStep[] {
-  if (!incoming.id) {
-    return [...steps, incoming];
-  }
-  const index = steps.findIndex((item) => item.id === incoming.id);
-  if (index === -1) {
-    return [...steps, incoming];
-  }
-  const next = [...steps];
-  const previous = next[index]!;
-  next[index] = {
-    ...previous,
-    ...incoming,
-    label: incoming.label || previous.label,
-    phase: incoming.phase ?? previous.phase,
-    subTools: incoming.subTools ?? previous.subTools,
-    refs: incoming.refs ?? previous.refs,
-    retryReason: incoming.retryReason ?? previous.retryReason,
-    verificationStatus:
-      incoming.verificationStatus ?? previous.verificationStatus,
-    thought: incoming.thought ?? previous.thought,
-    resultSummary: incoming.resultSummary ?? previous.resultSummary,
-  };
-  return next;
-}
-
-export function appendStepThought(
-  steps: readonly AiChatRetrievalStep[],
-  stepId: string,
-  text: string,
-): AiChatRetrievalStep[] {
-  if (!text) return [...steps];
-  const index = steps.findIndex((item) => item.id === stepId);
-  if (index === -1) {
-    return [
-      ...steps,
-      {
-        id: stepId,
-        status: "running",
-        kind: "thinking",
-        label: "Reasoning",
-        durationMs: 0,
-        thought: text.slice(0, 16000),
-      },
-    ];
-  }
-  const next = [...steps];
-  const previous = next[index]!;
-  const combined = `${previous.thought ?? ""}${text}`.slice(0, 16000);
-  next[index] = {
-    ...previous,
-    thought: combined,
-  };
-  return next;
-}
-
-export function settleRunningSteps(
-  steps: readonly AiChatRetrievalStep[],
-  terminalStatus: "completed" | "failed",
-): AiChatRetrievalStep[] {
-  if (!steps.some((step) => step.status === "running")) {
-    return [...steps];
-  }
-  return steps.map((step) =>
-    step.status === "running" ? { ...step, status: terminalStatus } : step,
-  );
-}
+export { upsertRetrievalStep, appendStepThought, settleRunningSteps };
 
 function deriveThreadTitle(query: string): string {
   const collapsed = query.replace(/\s+/g, " ").trim();
@@ -450,36 +386,32 @@ function AiChatWorkspaceContent() {
 
   const [validationError, setValidationError] = useState<string | null>(null);
   const [permissionBanner, setPermissionBanner] = useState<string | null>(null);
-  const [isStreaming, setIsStreaming] = useState(false);
+  const [isCreatingInitialThread, setIsCreatingInitialThread] = useState(false);
 
-  const [localTurnsByThread, setLocalTurnsByThread] = useState<
-    Record<string, readonly DisplayAiChatMessage[]>
-  >({});
-  const [activityTimingsByMessageId, setActivityTimingsByMessageId] = useState<
-    Record<
-      string,
-      Pick<DisplayAiChatMessage, "activityStartedAt" | "activityFinishedAt">
-    >
-  >({});
-  const [answerStatusByMessageId, setAnswerStatusByMessageId] = useState<
-    Record<string, "answered" | "no_answer">
-  >({});
-  const [answerMetaByMessageId, setAnswerMetaByMessageId] = useState<
-    Record<
-      string,
-      Pick<
-        DisplayAiChatMessage,
-        | "answerDisposition"
-        | "noAnswerReason"
-        | "abstentionExplanation"
-        | "revokedBySecurityGuard"
-        | "streamTelemetry"
-      >
-    >
-  >({});
-  const [retrievalStepsByMessageId, setRetrievalStepsByMessageId] = useState<
-    Record<string, readonly AiChatRetrievalStep[]>
-  >({});
+  const activeStreamsByThread = useAiChatStreamStore(
+    (state) => state.activeStreamsByThread,
+  );
+  const localTurnsByThread = useAiChatStreamStore(
+    (state) => state.localTurnsByThread,
+  );
+  const activityTimingsByMessageId = useAiChatStreamStore(
+    (state) => state.activityTimingsByMessageId,
+  );
+  const answerStatusByMessageId = useAiChatStreamStore(
+    (state) => state.answerStatusByMessageId,
+  );
+  const answerMetaByMessageId = useAiChatStreamStore(
+    (state) => state.answerMetaByMessageId,
+  );
+  const retrievalStepsByMessageId = useAiChatStreamStore(
+    (state) => state.retrievalStepsByMessageId,
+  );
+  const permissionErrorByThread = useAiChatStreamStore(
+    (state) => state.permissionErrorByThread,
+  );
+  const validationErrorByThread = useAiChatStreamStore(
+    (state) => state.validationErrorByThread,
+  );
   const [highlightedTurnId, setHighlightedTurnId] = useState<string | null>(
     null,
   );
@@ -503,8 +435,7 @@ function AiChatWorkspaceContent() {
   } | null>(null);
   const [taskNoteSavedNotice, setTaskNoteSavedNotice] = useState(false);
 
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const deltaRafIdRef = useRef<number | null>(null);
+  const pendingCreateEpochRef = useRef(0);
   const branchNavEpochRef = useRef(0);
   const composerControllerRef = useRef<AiChatComposerHandle | null>(null);
   const lastAppliedUrlPromptRef = useRef<string | null>(null);
@@ -522,12 +453,10 @@ function AiChatWorkspaceContent() {
     controller.setValue(trimmed.slice(0, 2000));
   }, [urlPrompt, projectId]);
 
-  const cancelScheduledDeltaRaf = useCallback(() => {
-    if (deltaRafIdRef.current !== null && typeof window !== "undefined") {
-      window.cancelAnimationFrame(deltaRafIdRef.current);
-      deltaRafIdRef.current = null;
-    }
-  }, []);
+  const streamingThreadIds = useMemo(
+    () => new Set(Object.keys(activeStreamsByThread)),
+    [activeStreamsByThread],
+  );
 
   const pinnedThreadIds = useMemo(() => {
     if (!userId || !organizationId || !projectId) return new Set<string>();
@@ -553,13 +482,6 @@ function AiChatWorkspaceContent() {
     },
     [organizationId, pinnedStorageKey, projectId, userId],
   );
-
-  useEffect(() => {
-    return () => {
-      cancelScheduledDeltaRaf();
-      abortControllerRef.current?.abort();
-    };
-  }, [cancelScheduledDeltaRaf]);
 
   useEffect(() => {
     if (!isProjectMenuOpen && !isEngineMenuOpen) return;
@@ -716,11 +638,15 @@ function AiChatWorkspaceContent() {
     );
   }, [activeThreadId, currentScopeBranchedThreads, effectiveThreads]);
 
+  const isStreaming = activeThreadId
+    ? Boolean(activeStreamsByThread[activeThreadId])
+    : isCreatingInitialThread;
+
   useDocumentTitle(
     formatAiChatTitle({
       threadTitle: activeThread?.title,
       fallbackLabel: tPage("aiChat"),
-      isStreaming,
+      isStreaming: isStreaming || streamingThreadIds.size > 0,
     }),
   );
 
@@ -857,6 +783,21 @@ function AiChatWorkspaceContent() {
     [displayedMessages],
   );
 
+  useEffect(() => {
+    if (!activeThreadId || serverMessages.length === 0) return;
+    const localTurns = localTurnsByThread[activeThreadId];
+    if (!localTurns || localTurns.length === 0) return;
+    const serverIds = new Set(serverMessages.map((msg) => msg.id));
+    if (
+      localTurns.some(
+        (turn) =>
+          !turn.isStreaming && turn.status === "ok" && serverIds.has(turn.id),
+      )
+    ) {
+      pruneSyncedAiChatLocalTurns(activeThreadId, serverIds);
+    }
+  }, [activeThreadId, localTurnsByThread, serverMessages]);
+
   const queryAccessError = useMemo(() => {
     if (isProjectOrAuthAccessError(threadsQuery.error)) {
       return threadsQuery.error;
@@ -875,10 +816,8 @@ function AiChatWorkspaceContent() {
   const handleSelectProject = useCallback(
     (project: Project) => {
       branchNavEpochRef.current += 1;
-      cancelScheduledDeltaRaf();
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      setIsStreaming(false);
+      pendingCreateEpochRef.current += 1;
+      setIsCreatingInitialThread(false);
       setManualProjectId(project.id);
       setActiveThreadId(
         null,
@@ -886,8 +825,6 @@ function AiChatWorkspaceContent() {
       );
       setBranchNotice(null);
       setBranchingMessageId(null);
-      setAnswerMetaByMessageId({});
-      setRetrievalStepsByMessageId({});
       setValidationError(null);
       setPermissionBanner(null);
       setInspectedEvidence(null);
@@ -902,7 +839,6 @@ function AiChatWorkspaceContent() {
       router.replace(`${pathname}?${nextParams.toString()}`);
     },
     [
-      cancelScheduledDeltaRaf,
       organizationId,
       pathname,
       router,
@@ -914,10 +850,8 @@ function AiChatWorkspaceContent() {
 
   const handleStartNewChat = useCallback(() => {
     branchNavEpochRef.current += 1;
-    cancelScheduledDeltaRaf();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setIsStreaming(false);
+    pendingCreateEpochRef.current += 1;
+    setIsCreatingInitialThread(false);
     setActiveThreadId(null);
     setBranchNotice(null);
     setBranchingMessageId(null);
@@ -927,22 +861,20 @@ function AiChatWorkspaceContent() {
     setIsEngineMenuOpen(false);
     setIsProjectMenuOpen(false);
     setIsComposerProjectMenuOpen(false);
-  }, [cancelScheduledDeltaRaf, setActiveThreadId]);
+  }, [setActiveThreadId]);
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
       branchNavEpochRef.current += 1;
-      cancelScheduledDeltaRaf();
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      setIsStreaming(false);
+      pendingCreateEpochRef.current += 1;
+      setIsCreatingInitialThread(false);
       setActiveThreadId(threadId);
       setBranchingMessageId(null);
       setValidationError(null);
       setPermissionBanner(null);
       setHighlightedTurnId(null);
     },
-    [cancelScheduledDeltaRaf, setActiveThreadId],
+    [setActiveThreadId],
   );
 
   const handleRenameThread = useCallback(
@@ -979,11 +911,7 @@ function AiChatWorkspaceContent() {
   const handleDeleteThread = useCallback(
     async (threadId: string) => {
       await deleteThreadMutation.mutateAsync({ threadId });
-      setLocalTurnsByThread((prev) => {
-        const next = { ...prev };
-        delete next[threadId];
-        return next;
-      });
+      cleanupDeletedAiChatThread(threadId);
       setLocalBranchedThreadsByScope((prev) => {
         const scoped = prev[pinnedStorageKey];
         if (!scoped) return prev;
@@ -1016,16 +944,11 @@ function AiChatWorkspaceContent() {
         });
       }
       if (activeThreadId === threadId) {
-        cancelScheduledDeltaRaf();
-        abortControllerRef.current?.abort();
-        abortControllerRef.current = null;
-        setIsStreaming(false);
         setActiveThreadId(null);
       }
     },
     [
       activeThreadId,
-      cancelScheduledDeltaRaf,
       deleteThreadMutation,
       organizationId,
       pinnedStorageKey,
@@ -1035,89 +958,15 @@ function AiChatWorkspaceContent() {
   );
 
   const handleStopStreaming = useCallback(() => {
-    cancelScheduledDeltaRaf();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setIsStreaming(false);
-  }, [cancelScheduledDeltaRaf]);
-
-  const updateLocalTurn = useCallback(
-    (
-      threadId: string,
-      turnId: string,
-      updater: (turn: DisplayAiChatMessage) => DisplayAiChatMessage,
-    ) => {
-      setLocalTurnsByThread((prev) => {
-        const list = prev[threadId] ?? [];
-        return {
-          ...prev,
-          [threadId]: list.map((item) =>
-            item.id === turnId ? updater(item) : item,
-          ),
-        };
-      });
-    },
-    [],
-  );
-
-  const reconcileAfterInterruptedStream = useCallback(
-    async (
-      projectId: string,
-      threadId: string,
-      userMessageId: string,
-      assistantMessageId: string,
-    ) => {
-      const messagesKey = aiChatKeys.messages(
-        organizationId,
-        projectId,
-        threadId,
-      );
-      await Promise.allSettled([
-        queryClient.invalidateQueries({
-          queryKey: aiChatKeys.threads(organizationId, projectId),
-        }),
-        queryClient.invalidateQueries({ queryKey: messagesKey }),
-      ]);
-
-      if (typeof queryClient.getQueryData !== "function") return;
-      const refreshed = queryClient.getQueryData<{
-        pages?: readonly AiChatMessagePage[];
-      }>(messagesKey);
-      const messages = (refreshed?.pages ?? []).flatMap((page) => page.items);
-      const persistedIds = new Set(messages.map((message) => message.id));
-      const persistedAssistantReply = messages.some(
-        (message) =>
-          message.role === "assistant" &&
-          message.replyToMessageId === userMessageId,
-      );
-
-      setLocalTurnsByThread((prev) => {
-        const existing = prev[threadId];
-        if (!existing?.length) return prev;
-        const filtered = existing.filter((turn) => {
-          if (
-            turn.role === "user" &&
-            turn.id === userMessageId &&
-            persistedIds.has(userMessageId)
-          ) {
-            return false;
-          }
-          if (
-            turn.role === "assistant" &&
-            turn.id === assistantMessageId &&
-            persistedAssistantReply
-          ) {
-            return false;
-          }
-          return true;
-        });
-        return filtered.length === existing.length
-          ? prev
-          : { ...prev, [threadId]: filtered };
-      });
-    },
-    [organizationId, queryClient],
-  );
+    if (activeThreadId && activeStreamsByThread[activeThreadId]) {
+      abortAiChatThreadStream(activeThreadId);
+      return;
+    }
+    if (isCreatingInitialThread) {
+      pendingCreateEpochRef.current += 1;
+      setIsCreatingInitialThread(false);
+    }
+  }, [activeStreamsByThread, activeThreadId, isCreatingInitialThread]);
 
   const sendQuestion = useCallback(
     async (rawQuery: string) => {
@@ -1137,491 +986,33 @@ function AiChatWorkspaceContent() {
       }
 
       const requestProjectId = selectedProject.id;
-      const controller = new AbortController();
-      cancelScheduledDeltaRaf();
-      abortControllerRef.current = controller;
-      setIsStreaming(true);
       setValidationError(null);
       setPermissionBanner(null);
       composerControllerRef.current?.setValue("");
 
-      try {
-        let targetThreadId = activeThreadId;
-        if (!targetThreadId) {
-          try {
-            const created = await createThreadMutation.mutateAsync({
-              title: deriveThreadTitle(trimmed),
-            });
-            if (
-              controller.signal.aborted ||
-              abortControllerRef.current !== controller
-            ) {
-              return;
-            }
-            targetThreadId = created.id;
-            setActiveThreadId(created.id);
-          } catch (error) {
-            if (
-              controller.signal.aborted ||
-              abortControllerRef.current !== controller ||
-              isAbortError(error)
-            ) {
-              return;
-            }
-            composerControllerRef.current?.setValue(rawQuery);
-            if (isProjectOrAuthAccessError(error)) {
-              if (error.status === 401) {
-                revalidateCurrentUserSession(queryClient);
-              }
-              setPermissionBanner(
-                error.status === 401
-                  ? t("sessionExpiredBody")
-                  : t("permissionDeniedBody"),
-              );
-            } else {
-              setValidationError(
-                error instanceof Error
-                  ? error.message
-                  : t("streamFailedDefault"),
-              );
-            }
-            return;
-          }
-        }
-
-        const nowIso = new Date().toISOString();
-        const tempUserTurnId = `local-user-${Date.now()}`;
-        const tempAssistantTurnId = `local-assistant-${Date.now()}`;
-
-        const optimisticUserTurn: DisplayAiChatMessage = {
-          id: tempUserTurnId,
-          role: "user",
-          content: trimmed,
-          status: "ok",
-          citations: [],
-          sessionCitations: [],
-          retrievalSteps: [],
-          createdAt: nowIso,
-        };
-        const optimisticAssistantTurn: DisplayAiChatMessage = {
-          id: tempAssistantTurnId,
-          role: "assistant",
-          content: "",
-          status: "ok",
-          citations: [],
-          sessionCitations: [],
-          retrievalSteps: [],
-          createdAt: nowIso,
-          replyToMessageId: tempUserTurnId,
-          isStreaming: true,
-          activityStartedAt: Date.parse(nowIso),
-          retryQuery: trimmed,
-        };
-
-        const currentServerIds = new Set(serverMessages.map((msg) => msg.id));
-        setLocalTurnsByThread((prev) => {
-          const retained = (prev[targetThreadId] ?? []).filter(
-            (turn) =>
-              turn.isStreaming ||
-              turn.status !== "ok" ||
-              !currentServerIds.has(turn.id),
-          );
-          return {
-            ...prev,
-            [targetThreadId]: [
-              ...retained,
-              optimisticUserTurn,
-              optimisticAssistantTurn,
-            ],
-          };
-        });
-
-        let activeUserTurnId = tempUserTurnId;
-        let activeAssistantTurnId = tempAssistantTurnId;
-        let collectedSteps: AiChatRetrievalStep[] = [];
-        let pendingDeltaText = "";
-        let localDeltaRafId: number | null = null;
-        let latestTelemetry: AiChatClientStreamTelemetry | undefined;
-
-        const discardPendingDelta = () => {
-          if (localDeltaRafId !== null && typeof window !== "undefined") {
-            window.cancelAnimationFrame(localDeltaRafId);
-            if (deltaRafIdRef.current === localDeltaRafId) {
-              deltaRafIdRef.current = null;
-            }
-            localDeltaRafId = null;
-          }
-          pendingDeltaText = "";
-        };
-
-        const flushPendingDelta = () => {
-          if (localDeltaRafId !== null && typeof window !== "undefined") {
-            window.cancelAnimationFrame(localDeltaRafId);
-            if (deltaRafIdRef.current === localDeltaRafId) {
-              deltaRafIdRef.current = null;
-            }
-            localDeltaRafId = null;
-          }
-          if (!pendingDeltaText) return;
-          const chunk = pendingDeltaText;
-          pendingDeltaText = "";
-          updateLocalTurn(targetThreadId, activeAssistantTurnId, (turn) => ({
-            ...turn,
-            content: `${turn.content}${chunk}`,
-          }));
-        };
-
-        const enqueueDelta = (text: string) => {
-          if (!text) return;
-          pendingDeltaText += text;
-          if (localDeltaRafId !== null) return;
-          if (
-            typeof window === "undefined" ||
-            typeof window.requestAnimationFrame !== "function"
-          ) {
-            flushPendingDelta();
-            return;
-          }
-          localDeltaRafId = window.requestAnimationFrame(() => {
-            if (deltaRafIdRef.current === localDeltaRafId) {
-              deltaRafIdRef.current = null;
-            }
-            localDeltaRafId = null;
-            if (
-              controller.signal.aborted ||
-              abortControllerRef.current !== controller
-            ) {
-              pendingDeltaText = "";
-              return;
-            }
-            flushPendingDelta();
-          });
-          deltaRafIdRef.current = localDeltaRafId;
-        };
-
+      let targetThreadId = activeThreadId;
+      if (!targetThreadId) {
+        pendingCreateEpochRef.current += 1;
+        const createEpoch = pendingCreateEpochRef.current;
+        setIsCreatingInitialThread(true);
         try {
-          await streamAiChatAsk({
-            projectId: requestProjectId,
-            threadId: targetThreadId,
-            query: trimmed,
-            signal: controller.signal,
-            onTelemetry: (telemetry) => {
-              latestTelemetry = telemetry;
-            },
-            onEvent: (event) => {
-              if (event.event === "started") {
-                const realUserMessageId = event.data.userMessageId;
-                if (realUserMessageId) {
-                  updateLocalTurn(targetThreadId, activeUserTurnId, (turn) => ({
-                    ...turn,
-                    id: realUserMessageId,
-                  }));
-                  activeUserTurnId = realUserMessageId;
-                  updateLocalTurn(
-                    targetThreadId,
-                    activeAssistantTurnId,
-                    (turn) => ({
-                      ...turn,
-                      replyToMessageId: realUserMessageId,
-                    }),
-                  );
-                }
-                return;
-              }
-
-              if (event.event === "progress") {
-                updateLocalTurn(
-                  targetThreadId,
-                  activeAssistantTurnId,
-                  (turn) => ({
-                    ...turn,
-                    liveProgressPhase: event.data.phase,
-                    liveProgressElapsedMs: event.data.elapsedMs,
-                  }),
-                );
-                return;
-              }
-
-              if (event.event === "step") {
-                collectedSteps = upsertRetrievalStep(
-                  collectedSteps,
-                  event.data,
-                );
-                const snapshot = collectedSteps;
-                updateLocalTurn(
-                  targetThreadId,
-                  activeAssistantTurnId,
-                  (turn) => ({
-                    ...turn,
-                    retrievalSteps: snapshot,
-                  }),
-                );
-                return;
-              }
-
-              if (event.event === "thought") {
-                collectedSteps = appendStepThought(
-                  collectedSteps,
-                  event.data.stepId,
-                  event.data.text,
-                );
-                const snapshot = collectedSteps;
-                updateLocalTurn(
-                  targetThreadId,
-                  activeAssistantTurnId,
-                  (turn) => ({
-                    ...turn,
-                    retrievalSteps: snapshot,
-                  }),
-                );
-                return;
-              }
-
-              if (event.event === "delta") {
-                enqueueDelta(event.data.text);
-                return;
-              }
-
-              if (event.event === "completed") {
-                const isSecurityRevoked =
-                  Boolean(event.data.revokedBySecurityGuard) ||
-                  event.data.noAnswerReason === "source_revoked_in_flight" ||
-                  event.data.noAnswerReason ===
-                    "membership_revoked_in_flight" ||
-                  event.data.noAnswerReason ===
-                    "source_authorization_unavailable";
-                if (isSecurityRevoked) {
-                  discardPendingDelta();
-                } else {
-                  flushPendingDelta();
-                }
-                const finalId = event.data.messageId || activeAssistantTurnId;
-                const finishedAt = Date.now();
-                const resolvedSteps =
-                  event.data.retrievalSteps.length > 0
-                    ? event.data.retrievalSteps
-                    : settleRunningSteps(
-                        collectedSteps,
-                        isSecurityRevoked ? "failed" : "completed",
-                      );
-                setActivityTimingsByMessageId((prev) => ({
-                  ...prev,
-                  [finalId]: {
-                    activityStartedAt: Date.parse(nowIso),
-                    activityFinishedAt: finishedAt,
-                  },
-                }));
-                setAnswerStatusByMessageId((prev) => ({
-                  ...prev,
-                  [finalId]: isSecurityRevoked
-                    ? "no_answer"
-                    : event.data.answerStatus,
-                }));
-                setAnswerMetaByMessageId((prev) => ({
-                  ...prev,
-                  [finalId]: {
-                    answerDisposition: isSecurityRevoked
-                      ? "pure_abstention"
-                      : event.data.answerDisposition,
-                    noAnswerReason:
-                      event.data.noAnswerReason ??
-                      (isSecurityRevoked
-                        ? "source_revoked_in_flight"
-                        : undefined),
-                    abstentionExplanation: isSecurityRevoked
-                      ? undefined
-                      : event.data.abstentionExplanation,
-                    ...(isSecurityRevoked
-                      ? { revokedBySecurityGuard: true }
-                      : {}),
-                    ...(latestTelemetry
-                      ? { streamTelemetry: latestTelemetry }
-                      : {}),
-                  },
-                }));
-                if (resolvedSteps.length > 0) {
-                  setRetrievalStepsByMessageId((prev) => ({
-                    ...prev,
-                    [finalId]: resolvedSteps,
-                  }));
-                }
-                if (
-                  event.data.noAnswerReason === "membership_revoked_in_flight"
-                ) {
-                  setPermissionBanner(t("permissionDeniedBody"));
-                }
-                updateLocalTurn(
-                  targetThreadId,
-                  activeAssistantTurnId,
-                  (turn) => ({
-                    ...turn,
-                    id: finalId,
-                    content: isSecurityRevoked
-                      ? ""
-                      : event.data.content || turn.content,
-                    status: "ok",
-                    isStreaming: false,
-                    liveProgressPhase: undefined,
-                    activityFinishedAt: finishedAt,
-                    answerStatus: isSecurityRevoked
-                      ? "no_answer"
-                      : event.data.answerStatus,
-                    answerDisposition: isSecurityRevoked
-                      ? "pure_abstention"
-                      : event.data.answerDisposition,
-                    noAnswerReason:
-                      event.data.noAnswerReason ??
-                      (isSecurityRevoked
-                        ? "source_revoked_in_flight"
-                        : undefined),
-                    abstentionExplanation: isSecurityRevoked
-                      ? undefined
-                      : event.data.abstentionExplanation,
-                    ...(isSecurityRevoked
-                      ? { revokedBySecurityGuard: true }
-                      : {}),
-                    ...(latestTelemetry
-                      ? { streamTelemetry: latestTelemetry }
-                      : {}),
-                    ...(event.data.replyToMessageId
-                      ? { replyToMessageId: event.data.replyToMessageId }
-                      : {}),
-                    citations: isSecurityRevoked ? [] : event.data.citations,
-                    sessionCitations: isSecurityRevoked
-                      ? []
-                      : event.data.sessionCitations,
-                    retrievalSteps:
-                      resolvedSteps.length > 0
-                        ? resolvedSteps
-                        : settleRunningSteps(
-                            turn.retrievalSteps,
-                            isSecurityRevoked ? "failed" : "completed",
-                          ),
-                  }),
-                );
-                if (!isSecurityRevoked) {
-                  window.dispatchEvent(
-                    new CustomEvent("continuum:ai-chat-completed", {
-                      detail: {
-                        projectId: requestProjectId,
-                        threadId: targetThreadId,
-                        messageId: finalId,
-                      },
-                    }),
-                  );
-                }
-                activeAssistantTurnId = finalId;
-                return;
-              }
-
-              if (event.event === "failed") {
-                const isSecurityRevokedFailure =
-                  Boolean(event.data.revokedBySecurityGuard) ||
-                  event.data.code === "SOURCE_REVOKED_IN_FLIGHT" ||
-                  event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT";
-                if (isSecurityRevokedFailure) {
-                  discardPendingDelta();
-                } else {
-                  flushPendingDelta();
-                }
-                const failedId = event.data.messageId || activeAssistantTurnId;
-                if (event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT") {
-                  setPermissionBanner(t("permissionDeniedBody"));
-                }
-                updateLocalTurn(
-                  targetThreadId,
-                  activeAssistantTurnId,
-                  (turn) => ({
-                    ...turn,
-                    id: failedId,
-                    ...(isSecurityRevokedFailure
-                      ? {
-                          content: "",
-                          citations: [],
-                          sessionCitations: [],
-                          answerStatus: "no_answer" as const,
-                          answerDisposition: "pure_abstention" as const,
-                          noAnswerReason:
-                            event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT"
-                              ? "membership_revoked_in_flight"
-                              : "source_revoked_in_flight",
-                          abstentionExplanation: undefined,
-                          revokedBySecurityGuard: true,
-                        }
-                      : {}),
-                    status: "failed",
-                    isStreaming: false,
-                    liveProgressPhase: undefined,
-                    activityFinishedAt: Date.now(),
-                    ...(latestTelemetry
-                      ? { streamTelemetry: latestTelemetry }
-                      : {}),
-                    retrievalSteps: settleRunningSteps(
-                      turn.retrievalSteps,
-                      "failed",
-                    ),
-                    errorCode: event.data.code,
-                    errorMessage:
-                      event.data.message || t("streamFailedDefault"),
-                  }),
-                );
-                activeAssistantTurnId = failedId;
-              }
-            },
+          const created = await createThreadMutation.mutateAsync({
+            title: deriveThreadTitle(trimmed),
           });
-          flushPendingDelta();
-
-          const messagesKey = aiChatKeys.messages(
-            organizationId,
-            requestProjectId,
-            targetThreadId,
-          );
-          await Promise.all([
-            queryClient.invalidateQueries({
-              queryKey: aiChatKeys.threads(organizationId, requestProjectId),
-            }),
-            queryClient.invalidateQueries({
-              queryKey: messagesKey,
-            }),
-          ]);
-
-          if (typeof queryClient.getQueryData === "function") {
-            const refreshed = queryClient.getQueryData<{
-              pages?: readonly AiChatMessagePage[];
-            }>(messagesKey);
-            const refreshedIds = new Set<string>();
-            for (const page of refreshed?.pages ?? []) {
-              for (const item of page.items) {
-                refreshedIds.add(item.id);
-              }
-            }
-            if (refreshedIds.size > 0) {
-              setLocalTurnsByThread((prev) => {
-                const existing = prev[targetThreadId];
-                if (!existing || existing.length === 0) return prev;
-                const filtered = existing.filter(
-                  (turn) =>
-                    turn.isStreaming ||
-                    turn.status !== "ok" ||
-                    !refreshedIds.has(turn.id),
-                );
-                if (filtered.length === existing.length) return prev;
-                return { ...prev, [targetThreadId]: filtered };
-              });
-            }
+          if (pendingCreateEpochRef.current !== createEpoch) {
+            return;
           }
+          targetThreadId = created.id;
+          setActiveThreadId(created.id);
         } catch (error) {
-          flushPendingDelta();
-          if (isAbortError(error) || controller.signal.aborted) {
-            updateLocalTurn(targetThreadId, activeAssistantTurnId, (turn) => ({
-              ...turn,
-              status: "cancelled",
-              isStreaming: false,
-              liveProgressPhase: undefined,
-              activityFinishedAt: Date.now(),
-              ...(latestTelemetry ? { streamTelemetry: latestTelemetry } : {}),
-            }));
-          } else if (isProjectOrAuthAccessError(error)) {
+          if (
+            pendingCreateEpochRef.current !== createEpoch ||
+            isAbortError(error)
+          ) {
+            return;
+          }
+          composerControllerRef.current?.setValue(rawQuery);
+          if (isProjectOrAuthAccessError(error)) {
             if (error.status === 401) {
               revalidateCurrentUserSession(queryClient);
             }
@@ -1630,61 +1021,42 @@ function AiChatWorkspaceContent() {
                 ? t("sessionExpiredBody")
                 : t("permissionDeniedBody"),
             );
-            updateLocalTurn(targetThreadId, activeAssistantTurnId, (turn) => ({
-              ...turn,
-              status: "failed",
-              isStreaming: false,
-              activityFinishedAt: Date.now(),
-              retrievalSteps: settleRunningSteps(turn.retrievalSteps, "failed"),
-              errorCode: error.code,
-              errorMessage:
-                error instanceof ApiError
-                  ? error.message
-                  : t("permissionDeniedBody"),
-            }));
           } else {
-            if (error instanceof ApiError && error.status >= 500) {
-              void reconcileAfterInterruptedStream(
-                requestProjectId,
-                targetThreadId,
-                activeUserTurnId,
-                activeAssistantTurnId,
-              );
-            }
-            updateLocalTurn(targetThreadId, activeAssistantTurnId, (turn) => ({
-              ...turn,
-              status: "failed",
-              isStreaming: false,
-              activityFinishedAt: Date.now(),
-              retrievalSteps: settleRunningSteps(turn.retrievalSteps, "failed"),
-              errorCode: error instanceof ApiError ? error.code : undefined,
-              errorMessage:
-                error instanceof Error
-                  ? error.message
-                  : t("streamFailedDefault"),
-            }));
+            setValidationError(
+              error instanceof Error
+                ? error.message
+                : t("streamFailedDefault"),
+            );
+          }
+          return;
+        } finally {
+          if (pendingCreateEpochRef.current === createEpoch) {
+            setIsCreatingInitialThread(false);
           }
         }
-      } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-          setIsStreaming(false);
-        }
       }
+
+      await startAiChatAskStream({
+        organizationId,
+        projectId: requestProjectId,
+        threadId: targetThreadId,
+        query: trimmed,
+        existingServerMessageIds: new Set(serverMessages.map((msg) => msg.id)),
+        queryClient,
+        defaultErrorMessage: t("streamFailedDefault"),
+        permissionDeniedMessage: t("permissionDeniedBody"),
+      });
     },
     [
       activeThreadId,
-      cancelScheduledDeltaRaf,
       createThreadMutation,
       isStreaming,
       organizationId,
       queryClient,
-      reconcileAfterInterruptedStream,
       selectedProject,
       serverMessages,
       setActiveThreadId,
       t,
-      updateLocalTurn,
     ],
   );
 
@@ -1702,473 +1074,30 @@ function AiChatWorkspaceContent() {
         return;
       }
 
-      const requestProjectId = selectedProject.id;
-      const targetThreadId = activeThreadId;
-      const controller = new AbortController();
-      cancelScheduledDeltaRaf();
-      abortControllerRef.current = controller;
-      setIsStreaming(true);
       setValidationError(null);
       setPermissionBanner(null);
 
-      const nowIso = new Date().toISOString();
-      const tempRegenId = `local-assistant-regen-${Date.now()}`;
-      const optimisticRegenTurn: DisplayAiChatMessage = {
-        id: tempRegenId,
-        role: "assistant",
-        content: "",
-        status: "ok",
-        citations: [],
-        sessionCitations: [],
-        retrievalSteps: [],
-        createdAt: nowIso,
-        ...((targetMessage.replyToMessageId ?? questionMessage?.id)
-          ? {
-              replyToMessageId:
-                targetMessage.replyToMessageId ?? questionMessage?.id,
-            }
-          : {}),
-        regeneratedFromMessageId: targetMessage.id,
-        isStreaming: true,
-        activityStartedAt: Date.parse(nowIso),
-      };
-
-      const currentServerIds = new Set(serverMessages.map((msg) => msg.id));
-      setLocalTurnsByThread((prev) => {
-        const retained = (prev[targetThreadId] ?? []).filter(
-          (turn) =>
-            turn.isStreaming ||
-            turn.status !== "ok" ||
-            !currentServerIds.has(turn.id),
-        );
-        return {
-          ...prev,
-          [targetThreadId]: [...retained, optimisticRegenTurn],
-        };
+      await startAiChatRegenerateStream({
+        organizationId,
+        projectId: selectedProject.id,
+        threadId: activeThreadId,
+        targetMessage,
+        questionMessage,
+        existingServerMessageIds: new Set(serverMessages.map((msg) => msg.id)),
+        queryClient,
+        defaultErrorMessage: t("streamFailedDefault"),
+        permissionDeniedMessage: t("permissionDeniedBody"),
+        regenerateConflictMessage: t("regenerateConflictError"),
       });
-
-      let activeRegenTurnId = tempRegenId;
-      let collectedSteps: AiChatRetrievalStep[] = [];
-      let pendingDeltaText = "";
-      let localDeltaRafId: number | null = null;
-      let latestTelemetry: AiChatClientStreamTelemetry | undefined;
-
-      const discardPendingDelta = () => {
-        if (localDeltaRafId !== null && typeof window !== "undefined") {
-          window.cancelAnimationFrame(localDeltaRafId);
-          if (deltaRafIdRef.current === localDeltaRafId) {
-            deltaRafIdRef.current = null;
-          }
-          localDeltaRafId = null;
-        }
-        pendingDeltaText = "";
-      };
-
-      const flushPendingDelta = () => {
-        if (localDeltaRafId !== null && typeof window !== "undefined") {
-          window.cancelAnimationFrame(localDeltaRafId);
-          if (deltaRafIdRef.current === localDeltaRafId) {
-            deltaRafIdRef.current = null;
-          }
-          localDeltaRafId = null;
-        }
-        if (!pendingDeltaText) return;
-        const chunk = pendingDeltaText;
-        pendingDeltaText = "";
-        updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-          ...turn,
-          content: `${turn.content}${chunk}`,
-        }));
-      };
-
-      const enqueueDelta = (text: string) => {
-        if (!text) return;
-        pendingDeltaText += text;
-        if (localDeltaRafId !== null) return;
-        if (
-          typeof window === "undefined" ||
-          typeof window.requestAnimationFrame !== "function"
-        ) {
-          flushPendingDelta();
-          return;
-        }
-        localDeltaRafId = window.requestAnimationFrame(() => {
-          if (deltaRafIdRef.current === localDeltaRafId) {
-            deltaRafIdRef.current = null;
-          }
-          localDeltaRafId = null;
-          if (
-            controller.signal.aborted ||
-            abortControllerRef.current !== controller
-          ) {
-            pendingDeltaText = "";
-            return;
-          }
-          flushPendingDelta();
-        });
-        deltaRafIdRef.current = localDeltaRafId;
-      };
-
-      try {
-        await streamAiChatRegenerate({
-          projectId: requestProjectId,
-          threadId: targetThreadId,
-          messageId: targetMessage.id,
-          signal: controller.signal,
-          onTelemetry: (telemetry) => {
-            latestTelemetry = telemetry;
-          },
-          onEvent: (event) => {
-            if (event.event === "started") {
-              if (event.data.userMessageId) {
-                updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                  ...turn,
-                  replyToMessageId: event.data.userMessageId,
-                }));
-              }
-              return;
-            }
-
-            if (event.event === "progress") {
-              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                ...turn,
-                liveProgressPhase: event.data.phase,
-                liveProgressElapsedMs: event.data.elapsedMs,
-              }));
-              return;
-            }
-
-            if (event.event === "step") {
-              collectedSteps = upsertRetrievalStep(collectedSteps, event.data);
-              const snapshot = collectedSteps;
-              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                ...turn,
-                retrievalSteps: snapshot,
-              }));
-              return;
-            }
-
-            if (event.event === "thought") {
-              collectedSteps = appendStepThought(
-                collectedSteps,
-                event.data.stepId,
-                event.data.text,
-              );
-              const snapshot = collectedSteps;
-              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                ...turn,
-                retrievalSteps: snapshot,
-              }));
-              return;
-            }
-
-            if (event.event === "delta") {
-              enqueueDelta(event.data.text);
-              return;
-            }
-
-            if (event.event === "completed") {
-              const isSecurityRevoked =
-                Boolean(event.data.revokedBySecurityGuard) ||
-                event.data.noAnswerReason === "source_revoked_in_flight" ||
-                event.data.noAnswerReason === "membership_revoked_in_flight" ||
-                event.data.noAnswerReason ===
-                  "source_authorization_unavailable";
-              if (isSecurityRevoked) {
-                discardPendingDelta();
-              } else {
-                flushPendingDelta();
-              }
-              const finalId = event.data.messageId || activeRegenTurnId;
-              const finishedAt = Date.now();
-              const resolvedSteps =
-                event.data.retrievalSteps.length > 0
-                  ? event.data.retrievalSteps
-                  : settleRunningSteps(
-                      collectedSteps,
-                      isSecurityRevoked ? "failed" : "completed",
-                    );
-              setActivityTimingsByMessageId((prev) => ({
-                ...prev,
-                [finalId]: {
-                  activityStartedAt: Date.parse(nowIso),
-                  activityFinishedAt: finishedAt,
-                },
-              }));
-              setAnswerStatusByMessageId((prev) => ({
-                ...prev,
-                [finalId]: isSecurityRevoked
-                  ? "no_answer"
-                  : event.data.answerStatus,
-              }));
-              setAnswerMetaByMessageId((prev) => ({
-                ...prev,
-                [finalId]: {
-                  answerDisposition: isSecurityRevoked
-                    ? "pure_abstention"
-                    : event.data.answerDisposition,
-                  noAnswerReason:
-                    event.data.noAnswerReason ??
-                    (isSecurityRevoked
-                      ? "source_revoked_in_flight"
-                      : undefined),
-                  abstentionExplanation: isSecurityRevoked
-                    ? undefined
-                    : event.data.abstentionExplanation,
-                  ...(isSecurityRevoked
-                    ? { revokedBySecurityGuard: true }
-                    : {}),
-                  ...(latestTelemetry
-                    ? { streamTelemetry: latestTelemetry }
-                    : {}),
-                },
-              }));
-              if (resolvedSteps.length > 0) {
-                setRetrievalStepsByMessageId((prev) => ({
-                  ...prev,
-                  [finalId]: resolvedSteps,
-                }));
-              }
-              if (
-                event.data.noAnswerReason === "membership_revoked_in_flight"
-              ) {
-                setPermissionBanner(t("permissionDeniedBody"));
-              }
-              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                ...turn,
-                id: finalId,
-                content: isSecurityRevoked
-                  ? ""
-                  : event.data.content || turn.content,
-                status: "ok",
-                isStreaming: false,
-                liveProgressPhase: undefined,
-                activityFinishedAt: finishedAt,
-                answerStatus: isSecurityRevoked
-                  ? "no_answer"
-                  : event.data.answerStatus,
-                answerDisposition: isSecurityRevoked
-                  ? "pure_abstention"
-                  : event.data.answerDisposition,
-                noAnswerReason:
-                  event.data.noAnswerReason ??
-                  (isSecurityRevoked ? "source_revoked_in_flight" : undefined),
-                abstentionExplanation: isSecurityRevoked
-                  ? undefined
-                  : event.data.abstentionExplanation,
-                ...(isSecurityRevoked ? { revokedBySecurityGuard: true } : {}),
-                ...(latestTelemetry
-                  ? { streamTelemetry: latestTelemetry }
-                  : {}),
-                citations: isSecurityRevoked ? [] : event.data.citations,
-                sessionCitations: isSecurityRevoked
-                  ? []
-                  : event.data.sessionCitations,
-                retrievalSteps:
-                  resolvedSteps.length > 0
-                    ? resolvedSteps
-                    : settleRunningSteps(
-                        turn.retrievalSteps,
-                        isSecurityRevoked ? "failed" : "completed",
-                      ),
-                ...(event.data.replyToMessageId
-                  ? { replyToMessageId: event.data.replyToMessageId }
-                  : {}),
-                ...(event.data.regeneratedFromMessageId
-                  ? {
-                      regeneratedFromMessageId:
-                        event.data.regeneratedFromMessageId,
-                    }
-                  : {}),
-              }));
-              activeRegenTurnId = finalId;
-              return;
-            }
-
-            if (event.event === "failed") {
-              const isSecurityRevokedFailure =
-                Boolean(event.data.revokedBySecurityGuard) ||
-                event.data.code === "SOURCE_REVOKED_IN_FLIGHT" ||
-                event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT";
-              if (isSecurityRevokedFailure) {
-                discardPendingDelta();
-              } else {
-                flushPendingDelta();
-              }
-              const failedId = event.data.messageId || activeRegenTurnId;
-              if (event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT") {
-                setPermissionBanner(t("permissionDeniedBody"));
-              }
-              updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-                ...turn,
-                id: failedId,
-                ...(isSecurityRevokedFailure
-                  ? {
-                      content: "",
-                      citations: [],
-                      sessionCitations: [],
-                      answerStatus: "no_answer" as const,
-                      answerDisposition: "pure_abstention" as const,
-                      noAnswerReason:
-                        event.data.code === "MEMBERSHIP_REVOKED_IN_FLIGHT"
-                          ? "membership_revoked_in_flight"
-                          : "source_revoked_in_flight",
-                      abstentionExplanation: undefined,
-                      revokedBySecurityGuard: true,
-                    }
-                  : {}),
-                status: "failed",
-                isStreaming: false,
-                liveProgressPhase: undefined,
-                activityFinishedAt: Date.now(),
-                ...(latestTelemetry
-                  ? { streamTelemetry: latestTelemetry }
-                  : {}),
-                retrievalSteps: settleRunningSteps(
-                  turn.retrievalSteps,
-                  "failed",
-                ),
-                errorCode: event.data.code,
-                errorMessage: event.data.message || t("streamFailedDefault"),
-                ...(event.data.replyToMessageId
-                  ? { replyToMessageId: event.data.replyToMessageId }
-                  : {}),
-                ...(event.data.regeneratedFromMessageId
-                  ? {
-                      regeneratedFromMessageId:
-                        event.data.regeneratedFromMessageId,
-                    }
-                  : {}),
-              }));
-              activeRegenTurnId = failedId;
-            }
-          },
-        });
-        flushPendingDelta();
-
-        const messagesKey = aiChatKeys.messages(
-          organizationId,
-          requestProjectId,
-          targetThreadId,
-        );
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: aiChatKeys.threads(organizationId, requestProjectId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: messagesKey,
-          }),
-        ]);
-
-        if (typeof queryClient.getQueryData === "function") {
-          const refreshed = queryClient.getQueryData<{
-            pages?: readonly AiChatMessagePage[];
-          }>(messagesKey);
-          const refreshedIds = new Set<string>();
-          for (const page of refreshed?.pages ?? []) {
-            for (const item of page.items) {
-              refreshedIds.add(item.id);
-            }
-          }
-          if (refreshedIds.size > 0) {
-            setLocalTurnsByThread((prev) => {
-              const existing = prev[targetThreadId];
-              if (!existing || existing.length === 0) return prev;
-              const filtered = existing.filter(
-                (turn) =>
-                  turn.isStreaming ||
-                  turn.status !== "ok" ||
-                  !refreshedIds.has(turn.id),
-              );
-              if (filtered.length === existing.length) return prev;
-              return { ...prev, [targetThreadId]: filtered };
-            });
-          }
-        }
-      } catch (error) {
-        flushPendingDelta();
-        if (error instanceof ApiError && error.status === 409) {
-          setLocalTurnsByThread((prev) => ({
-            ...prev,
-            [targetThreadId]: (prev[targetThreadId] ?? []).filter(
-              (turn) => turn.id !== activeRegenTurnId,
-            ),
-          }));
-          setValidationError(t("regenerateConflictError"));
-        } else if (isAbortError(error) || controller.signal.aborted) {
-          updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-            ...turn,
-            status: "cancelled",
-            isStreaming: false,
-            liveProgressPhase: undefined,
-            activityFinishedAt: Date.now(),
-            ...(latestTelemetry ? { streamTelemetry: latestTelemetry } : {}),
-          }));
-        } else if (isProjectOrAuthAccessError(error)) {
-          if (error.status === 401) {
-            revalidateCurrentUserSession(queryClient);
-          }
-          setPermissionBanner(
-            error.status === 401
-              ? t("sessionExpiredBody")
-              : t("permissionDeniedBody"),
-          );
-          updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-            ...turn,
-            status: "failed",
-            isStreaming: false,
-            activityFinishedAt: Date.now(),
-            retrievalSteps: settleRunningSteps(turn.retrievalSteps, "failed"),
-            errorCode: error.code,
-            errorMessage:
-              error instanceof ApiError
-                ? error.message
-                : t("permissionDeniedBody"),
-          }));
-        } else {
-          const replyToMessageId =
-            targetMessage.replyToMessageId ?? questionMessage?.id;
-          if (
-            error instanceof ApiError &&
-            error.status >= 500 &&
-            replyToMessageId
-          ) {
-            void reconcileAfterInterruptedStream(
-              requestProjectId,
-              targetThreadId,
-              replyToMessageId,
-              activeRegenTurnId,
-            );
-          }
-          updateLocalTurn(targetThreadId, activeRegenTurnId, (turn) => ({
-            ...turn,
-            status: "failed",
-            isStreaming: false,
-            activityFinishedAt: Date.now(),
-            retrievalSteps: settleRunningSteps(turn.retrievalSteps, "failed"),
-            errorCode: error instanceof ApiError ? error.code : undefined,
-            errorMessage:
-              error instanceof Error ? error.message : t("streamFailedDefault"),
-          }));
-        }
-      } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-          setIsStreaming(false);
-        }
-      }
     },
     [
       activeThreadId,
-      cancelScheduledDeltaRaf,
       isStreaming,
       organizationId,
       queryClient,
-      reconcileAfterInterruptedStream,
       selectedProject,
       serverMessages,
       t,
-      updateLocalTurn,
     ],
   );
 
@@ -2287,7 +1216,10 @@ function AiChatWorkspaceContent() {
 
   const handleClearValidationError = useCallback(() => {
     setValidationError(null);
-  }, []);
+    if (activeThreadId) {
+      clearThreadValidationError(activeThreadId);
+    }
+  }, [activeThreadId]);
 
   const handleSubmitQuery = useCallback(
     (query: string) => {
@@ -2506,13 +1438,24 @@ function AiChatWorkspaceContent() {
     );
   }
 
+  const activeThreadPermissionError = activeThreadId
+    ? permissionErrorByThread[activeThreadId]
+    : undefined;
+  const activeValidationError =
+    validationError ??
+    (activeThreadId ? (validationErrorByThread[activeThreadId] ?? null) : null);
+
   const accessBannerMessage =
     permissionBanner ??
-    (queryAccessError
-      ? queryAccessError.status === 401
+    (activeThreadPermissionError
+      ? activeThreadPermissionError === "session_expired"
         ? t("sessionExpiredBody")
         : t("permissionDeniedBody")
-      : null);
+      : queryAccessError
+        ? queryAccessError.status === 401
+          ? t("sessionExpiredBody")
+          : t("permissionDeniedBody")
+        : null);
 
   const isHeroStage = activeThreadId === null && displayedMessages.length === 0;
 
@@ -2533,6 +1476,7 @@ function AiChatWorkspaceContent() {
         projectName={selectedProject.name}
         threads={effectiveThreads}
         pinnedThreadIds={pinnedThreadIds}
+        streamingThreadIds={streamingThreadIds}
         activeThreadId={activeThreadId}
         isLoading={threadsQuery.isLoading}
         isError={threadsQuery.isError && !queryAccessError}
@@ -2918,6 +1862,9 @@ function AiChatWorkspaceContent() {
                 type="button"
                 onClick={() => {
                   setPermissionBanner(null);
+                  if (activeThreadId) {
+                    clearThreadPermissionError(activeThreadId);
+                  }
                   void threadsQuery.refetch();
                   if (activeThreadId) {
                     void messagesQuery.refetch();
@@ -3013,7 +1960,7 @@ function AiChatWorkspaceContent() {
           projects={selectableProjects}
           isStreaming={isStreaming}
           disabled={Boolean(queryAccessError)}
-          validationError={validationError}
+          validationError={activeValidationError}
           isProjectMenuOpen={isComposerProjectMenuOpen}
           onProjectMenuOpenChange={handleComposerProjectMenuOpenChange}
           onSelectProject={handleSelectProject}

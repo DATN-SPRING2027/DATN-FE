@@ -466,6 +466,42 @@ describe("BFF AI Chat SSE streaming", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("buffers POST /api/backend/ai-chat/.../ask JSON payloads as Uint8Array without duplex so early 401 responses relay cleanly", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      Response.json(
+        { code: "UNAUTHORIZED", message: "Access token expired." },
+        { status: 401 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const payload = JSON.stringify({ query: "So sánh Direct KMS và Envelope Encryption?" });
+    const path = ["ai-chat", "projects", "proj-1", "threads", "t-1", "ask"];
+    const req = new NextRequest(
+      `http://localhost:3000/api/backend/${path.join("/")}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(payload)),
+        },
+        body: payload,
+      },
+    );
+
+    const response = await POST(req, { params: Promise.resolve({ path }) });
+    const forwardedInit = fetchMock.mock.calls[0]?.[1] as RequestInit & {
+      duplex?: string;
+    };
+    const forwardedHeaders = new Headers(forwardedInit?.headers);
+
+    expect(forwardedInit.body).toBeInstanceOf(Uint8Array);
+    expect(forwardedInit.duplex).toBeUndefined();
+    expect(forwardedHeaders.has("content-length")).toBe(false);
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it.each([
     ["handover/assist", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "assist"]],
     ["handover/questions", ["handover", "projects", "69e923c77859fd1c702d4c21", "handovers", "69e923c77859fd1c702d4d01", "questions"]],

@@ -19,9 +19,11 @@ import Button from "@/components/ui/button/Button";
 import JavisCitationPeek from "./javis-ui/JavisCitationPeek";
 import JavisDraftCard from "./javis-ui/JavisDraftCard";
 import JavisRichTurnCard from "./javis-ui/JavisRichTurnCard";
-import type {
-  JavisCompactCitation,
-  JavisVoiceController,
+import {
+  JAVIS_VOICE_PRESETS,
+  type JavisCompactCitation,
+  type JavisPresenceMode,
+  type JavisVoiceController,
 } from "./useJavisVoice";
 
 export type MeetingPanel = "participants" | "chat" | "javis";
@@ -131,6 +133,9 @@ export default function MeetingSidePanel({
   const voiceStateLabel = () => {
     switch (javisVoice?.voiceState) {
       case "LISTENING":
+        if (javisVoice.voiceDetail === "waiting_incomplete") {
+          return t("javisStatusWaitingIncomplete");
+        }
         return t("javisStatusListening");
       case "THINKING":
         if (javisVoice.voiceDetail === "transcribing") {
@@ -319,6 +324,16 @@ export default function MeetingSidePanel({
                 maxLength={2000}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 disabled={!connected || sending}
                 placeholder={t("messagePlaceholder")}
                 className="min-h-16 min-w-0 flex-1 resize-none rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm leading-6 text-gray-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-brand-500/20"
@@ -422,10 +437,10 @@ export default function MeetingSidePanel({
             </div>
           ) : (
             <>
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-5 py-3 dark:border-gray-800">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5 dark:border-gray-800">
                 <span
                   role="status"
-                  className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-200"
+                  className="inline-flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-200"
                 >
                   {javisVoice?.voiceState === "THINKING" ? (
                     <span
@@ -445,12 +460,12 @@ export default function MeetingSidePanel({
                   )}
                   <span className="truncate">{voiceStateLabel()}</span>
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {javisVoice?.voiceState === "SPEAKING" && !privateMode && (
                     <button
                       type="button"
                       onClick={() => void javisVoice.stopJavis()}
-                      className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                      className="shrink-0 rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
                     >
                       {t("javisStopSpeaking")}
                     </button>
@@ -462,11 +477,119 @@ export default function MeetingSidePanel({
                       disabled={javisPending || !connected}
                       isLoading={javisPending}
                       onClick={onJavis}
+                      className="shrink-0 whitespace-nowrap"
                     >
                       {t("removeJavis")}
                     </Button>
                   )}
                 </div>
+              </div>
+
+              <div className="shrink-0 space-y-2 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5 text-xs dark:border-gray-800 dark:bg-gray-900/60">
+                <p className="text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+                  {t("javisConsentNotice")}
+                </p>
+                {!privateMode && javisVoice && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex min-w-0 flex-col gap-1">
+                        <span className="truncate text-[10px] font-medium text-gray-500 dark:text-gray-400">
+                          {t("javisPresenceMode")}
+                        </span>
+                        <select
+                          aria-label={t("javisPresenceMode")}
+                          disabled={!canManage}
+                          value={javisVoice.presenceMode}
+                          onChange={(e) =>
+                            void javisVoice.setJavisConfig({
+                              presenceMode: e.target.value as JavisPresenceMode,
+                            })
+                          }
+                          className="w-full min-w-0 truncate rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 disabled:opacity-70 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                        >
+                          <option value="ACTIVE_COHOST">
+                            {t("javisModeActiveCohost")}
+                          </option>
+                          <option value="ON_DEMAND_MENTION">
+                            {t("javisModeOnDemand")}
+                          </option>
+                          <option value="SILENT_SCRIBE">
+                            {t("javisModeSilentScribe")}
+                          </option>
+                          <option value="PUSH_TO_TALK">
+                            {t("javisModePushToTalk")}
+                          </option>
+                        </select>
+                      </label>
+                      <label className="flex min-w-0 flex-col gap-1">
+                        <span className="truncate text-[10px] font-medium text-gray-500 dark:text-gray-400">
+                          {t("javisVoicePreset")}
+                        </span>
+                        <select
+                          aria-label={t("javisVoicePreset")}
+                          value={javisVoice.ttsVoice}
+                          onChange={(e) =>
+                            void javisVoice.setJavisConfig({
+                              voice: e.target.value,
+                            })
+                          }
+                          className="w-full min-w-0 truncate rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                        >
+                          {JAVIS_VOICE_PRESETS.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                              {preset.label} ({preset.accent})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={javisVoice.localMuted}
+                        onClick={() => javisVoice.toggleLocalMute()}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          javisVoice.localMuted
+                            ? "border-warning-300 bg-warning-50 text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/15 dark:text-warning-300"
+                            : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                        }`}
+                      >
+                        {t(
+                          javisVoice.localMuted
+                            ? "javisUnmuteLocal"
+                            : "javisMuteLocal",
+                        )}
+                      </button>
+                      {javisVoice.presenceMode === "PUSH_TO_TALK" && (
+                        <button
+                          type="button"
+                          aria-pressed={javisVoice.pttActive}
+                          onClick={() =>
+                            void javisVoice.setPushToTalk(!javisVoice.pttActive)
+                          }
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            javisVoice.pttActive
+                              ? "bg-brand-600 text-white"
+                              : "border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200"
+                          }`}
+                        >
+                          {javisVoice.pttActive
+                            ? t("javisPttActive")
+                            : t("javisPttHold")}
+                        </button>
+                      )}
+                    </div>
+                    {javisVoice.liveCaption && (
+                      <div
+                        role="region"
+                        aria-label={t("javisLiveCaptionLabel")}
+                        className="rounded-lg border border-brand-200/80 bg-brand-50/70 px-2.5 py-1.5 text-[11px] leading-4 text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100"
+                      >
+                        {javisVoice.liveCaption}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div

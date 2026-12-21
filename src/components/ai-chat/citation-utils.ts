@@ -1,13 +1,15 @@
 export type CitationItemToken =
   | Readonly<{ type: "document"; number: number; label: string }>
-  | Readonly<{ type: "session"; ref: string; label: string }>;
+  | Readonly<{ type: "session"; ref: string; label: string }>
+  | Readonly<{ type: "runtime"; ref: string; label: string }>;
 
 export type CitationSegmentToken =
   | Readonly<{ kind: "text"; text: string }>
   | Readonly<{ kind: "citations"; items: readonly CitationItemToken[] }>;
 
-const BRACKET_GROUP_REGEX = /\[([0-9S,\s;、]+)\](?!\()/gi;
-const SINGLE_CITATION_TOKEN_REGEX = /^(?:([1-9]\d{0,2})|([sS][1-9]\d{0,2}))$/;
+const BRACKET_GROUP_REGEX = /\[([0-9SR,\s;、]+)\](?!\()/gi;
+const SINGLE_CITATION_TOKEN_REGEX =
+  /^(?:([1-9]\d{0,2})|([sS][1-9]\d{0,2})|([rR][1-9]\d{0,2}))$/;
 
 function parseBracketGroup(inner: string): CitationItemToken[] | null {
   const parts = inner
@@ -33,6 +35,13 @@ function parseBracketGroup(inner: string): CitationItemToken[] | null {
       const normalized = match[2].toUpperCase();
       items.push({
         type: "session",
+        ref: normalized,
+        label: normalized,
+      });
+    } else if (match[3]) {
+      const normalized = match[3].toUpperCase();
+      items.push({
+        type: "runtime",
         ref: normalized,
         label: normalized,
       });

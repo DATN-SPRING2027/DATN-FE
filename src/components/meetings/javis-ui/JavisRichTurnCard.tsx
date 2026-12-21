@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertCircleIcon,
@@ -18,6 +18,194 @@ import type {
 } from "../useJavisVoice";
 
 const CITATION_GROUP_RE = /(\[(?:[RS]?\d+(?:\s*,\s*[RS]?\d+)*)\])/g;
+const INLINE_STYLE_RE = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
+const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/;
+
+function renderInlineMarkdownWithCitations(
+  text: string,
+  citationMap: Readonly<Record<string, JavisCompactCitation>>,
+  onInspectCitation: (citation: JavisCompactCitation) => void,
+) {
+  const styledParts = text.split(INLINE_STYLE_RE);
+  return styledParts.map((segment, sIdx) => {
+    if (segment.startsWith("**") && segment.endsWith("**") && segment.length > 4) {
+      return (
+        <strong key={`b-${sIdx}`} className="font-semibold text-gray-900 dark:text-white">
+          {renderProseWithCitations(segment.slice(2, -2), citationMap, onInspectCitation)}
+        </strong>
+      );
+    }
+    if (segment.startsWith("`") && segment.endsWith("`") && segment.length > 2) {
+      return (
+        <code
+          key={`c-${sIdx}`}
+          className="rounded bg-gray-200/75 px-1 py-0.5 font-mono text-[12px] text-gray-900 dark:bg-gray-700/80 dark:text-gray-100"
+        >
+          {segment.slice(1, -1)}
+        </code>
+      );
+    }
+    return (
+      <Fragment key={`t-${sIdx}`}>
+        {renderProseWithCitations(segment, citationMap, onInspectCitation)}
+      </Fragment>
+    );
+  });
+}
+
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return trimmed.split("|").map((cell) => cell.trim());
+}
+
+function renderMarkdownWithCitations(
+  markdown: string,
+  citationMap: Readonly<Record<string, JavisCompactCitation>>,
+  onInspectCitation: (citation: JavisCompactCitation) => void,
+) {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Markdown table block (header + |---| + rows)
+    if (
+      trimmed.includes("|") &&
+      i + 1 < lines.length &&
+      TABLE_SEP_RE.test(lines[i + 1] ?? "")
+    ) {
+      const headers = splitTableRow(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && (lines[i] ?? "").trim().includes("|")) {
+        rows.push(splitTableRow(lines[i] ?? ""));
+        i += 1;
+      }
+      blocks.push(
+        <div
+          key={`tbl-${i}`}
+          className="max-w-full overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700/80 dark:bg-gray-900"
+        >
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/70">
+                {headers.map((h, hIdx) => (
+                  <th
+                    key={hIdx}
+                    className="px-2.5 py-1.5 font-semibold text-gray-700 dark:text-gray-200"
+                  >
+                    {renderInlineMarkdownWithCitations(h, citationMap, onInspectCitation)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {row.map((cell, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className="px-2.5 py-1.5 align-top leading-5 text-gray-700 dark:text-gray-200"
+                    >
+                      {renderInlineMarkdownWithCitations(cell, citationMap, onInspectCitation)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
+    // Headings (#, ##, ###, ####)
+    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      blocks.push(
+        <p
+          key={`h-${i}`}
+          className="pt-1 text-sm font-semibold leading-5 text-gray-900 dark:text-white"
+        >
+          {renderInlineMarkdownWithCitations(
+            headingMatch[2],
+            citationMap,
+            onInspectCitation,
+          )}
+        </p>,
+      );
+      i += 1;
+      continue;
+    }
+
+    // Unordered or ordered list block
+    if (/^(?:[-*•]|\d+[.)])\s+/.test(trimmed)) {
+      const ordered = /^\d+[.)]\s+/.test(trimmed);
+      const items: string[] = [];
+      while (
+        i < lines.length &&
+        (ordered
+          ? /^\d+[.)]\s+/.test((lines[i] ?? "").trim())
+          : /^[-*•]\s+/.test((lines[i] ?? "").trim()))
+      ) {
+        items.push((lines[i] ?? "").trim().replace(/^(?:[-*•]|\d+[.)])\s+/, ""));
+        i += 1;
+      }
+      const ListTag = ordered ? "ol" : "ul";
+      blocks.push(
+        <ListTag
+          key={`list-${i}`}
+          className={`space-y-1 ps-4 text-sm leading-6 text-gray-800 dark:text-gray-100 ${ordered ? "list-decimal" : "list-disc"}`}
+        >
+          {items.map((item, idx) => (
+            <li key={idx} className="break-words">
+              {renderInlineMarkdownWithCitations(item, citationMap, onInspectCitation)}
+            </li>
+          ))}
+        </ListTag>,
+      );
+      continue;
+    }
+
+    // Regular paragraph (group contiguous non-structural lines)
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const cur = (lines[i] ?? "").trim();
+      if (
+        !cur ||
+        /^(#{1,4})\s+/.test(cur) ||
+        /^(?:[-*•]|\d+[.)])\s+/.test(cur) ||
+        (cur.includes("|") &&
+          i + 1 < lines.length &&
+          TABLE_SEP_RE.test(lines[i + 1] ?? ""))
+      ) {
+        break;
+      }
+      paraLines.push(cur);
+      i += 1;
+    }
+    blocks.push(
+      <p
+        key={`p-${i}`}
+        className="text-sm leading-6 break-words text-gray-800 dark:text-gray-100"
+      >
+        {renderInlineMarkdownWithCitations(
+          paraLines.join("\n"),
+          citationMap,
+          onInspectCitation,
+        )}
+      </p>,
+    );
+  }
+  return blocks;
+}
 
 function statusPillTone(status: string): string {
   const upper = status.toUpperCase();
@@ -181,13 +369,13 @@ export default function JavisRichTurnCard({
             </button>
           </div>
 
-          <p className="text-sm leading-6 break-words whitespace-pre-wrap text-gray-800 dark:text-gray-100">
-            {renderProseWithCitations(
+          <div className="min-w-0 space-y-2">
+            {renderMarkdownWithCitations(
               turn.output,
               turn.citationMap,
               onInspectCitation,
             )}
-          </p>
+          </div>
 
           {turn.uiBlocks.map((block, bIdx) => {
             if (block.kind === "kpi_strip" && block.metrics.length > 0) {

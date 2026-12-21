@@ -691,4 +691,114 @@ describe("Phase U2 & U3 JARVIS Rich Agent UI, Editable Drafts & Zero Cross-Impac
     ).toBeVisible();
     expect(container.querySelector(".animate-spin")).not.toBeNull();
   });
+
+  it("Meet AI v2: renders live synchronized captions, waiting_incomplete state, consent notice, presence/voice controls, and sends javis.cmd.set_config", async () => {
+    const { room, local, emitJson } = createRoomFixture(`user:${HOST_ID}`);
+    const { result } = renderHook(() => useJavisVoice(room));
+
+    // 1. Emit waiting_incomplete -> HUD displays waiting-for-completion label
+    emitJson({
+      v: 1,
+      type: "javis.state",
+      state: "LISTENING",
+      detail: "waiting_incomplete",
+      tsMs: 1000,
+    });
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <JavisFloatingHud
+          visible
+          localIdentity={`user:${HOST_ID}`}
+          javisVoice={result.current}
+          onOpenPanel={() => {}}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/Waiting for you to finish/i)).toBeVisible();
+
+    // 2. Emit SPEAKING + javis.caption -> HUD shows live synchronized caption strip
+    emitJson({
+      v: 1,
+      type: "javis.state",
+      state: "SPEAKING",
+      tsMs: 2000,
+    });
+    emitJson({
+      v: 1,
+      type: "javis.caption",
+      turnId: "t-cap-1",
+      sentence: "Project has 4 open tasks with 2 high-priority blockers.",
+      index: 0,
+      ttsDegraded: false,
+      tsMs: 2050,
+    });
+    rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <JavisFloatingHud
+          visible
+          localIdentity={`user:${HOST_ID}`}
+          javisVoice={result.current}
+          onOpenPanel={() => {}}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(
+      screen.getByText("Project has 4 open tasks with 2 high-priority blockers."),
+    ).toBeVisible();
+
+    // 3. Side panel shows audio privacy consent notice and sends javis.cmd.set_config on mode/voice change
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MeetingSidePanel
+          panel="javis"
+          projectId={PROJECT_ID}
+          participants={[] as Participant[]}
+          messages={[]}
+          localIdentity={`user:${HOST_ID}`}
+          hostIdentity={`user:${HOST_ID}`}
+          connected
+          onClose={() => {}}
+          onSend={async () => true}
+          canManage
+          javisPresent
+          javisBrainConnected
+          javisPending={false}
+          javisError={false}
+          onJavis={() => {}}
+          javisVoice={result.current}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/raw audio is never recorded/i)).toBeVisible();
+
+    const modeSelect = screen.getByLabelText(/Presence mode/i);
+    await act(async () => {
+      fireEvent.change(modeSelect, { target: { value: "ON_DEMAND_MENTION" } });
+    });
+    const voiceSelect = screen.getByLabelText(/Voice/i);
+    await act(async () => {
+      fireEvent.change(voiceSelect, { target: { value: "ngoc_huyen" } });
+    });
+
+    const sentPackets = local.publishData.mock.calls.map(([bytes, opts]) => ({
+      topic: opts?.topic,
+      body: JSON.parse(new TextDecoder().decode(bytes as Uint8Array)),
+    }));
+    expect(sentPackets).toContainEqual({
+      topic: JAVIS_COMMAND_TOPIC,
+      body: {
+        v: 1,
+        type: "javis.cmd.set_config",
+        presenceMode: "ON_DEMAND_MENTION",
+      },
+    });
+    expect(sentPackets).toContainEqual({
+      topic: JAVIS_COMMAND_TOPIC,
+      body: {
+        v: 1,
+        type: "javis.cmd.set_config",
+        voice: "ngoc_huyen",
+      },
+    });
+  });
 });
