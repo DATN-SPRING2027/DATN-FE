@@ -41,7 +41,11 @@ function buildFallbackConversation(id: string): ChatConversation {
   };
 }
 
-export default function FloatingChatDock() {
+export default function FloatingChatDock({
+  hideIdleLauncher = false,
+}: {
+  hideIdleLauncher?: boolean;
+} = {}) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const lastActorIdRef = useRef<string | null>(null);
   const sidebar = useOptionalSidebar();
@@ -313,24 +317,29 @@ export default function FloatingChatDock() {
       )}
 
       {/* Bottom-right Floating Chat Button & Minimized Chat Heads */}
-      <FloatingChatHeadsRail
-        actorId={actorId}
-        isLauncherOpen={isLauncherOpen}
-        hasOpenWindow={visibleOpenWindowIds.length > 0}
-        isHelpOpen={isHelpOpen}
-        totalUnread={totalUnread}
-        minimizedConversations={minimizedConversations}
-        triggerRef={triggerRef}
-        onToggleLauncher={() => toggleLauncher(organizationId)}
-        onRestoreHead={handleSelectConversation}
-        onCloseHead={(conversationId) => {
-          if (openWindowIds.includes(conversationId)) {
-            closeWindow(organizationId, conversationId);
-          } else {
-            closeHead(organizationId, conversationId);
-          }
-        }}
-      />
+      {(!hideIdleLauncher ||
+        isLauncherOpen ||
+        visibleOpenWindowIds.length > 0 ||
+        minimizedConversations.length > 0) && (
+        <FloatingChatHeadsRail
+          actorId={actorId}
+          isLauncherOpen={isLauncherOpen}
+          hasOpenWindow={visibleOpenWindowIds.length > 0}
+          isHelpOpen={isHelpOpen}
+          totalUnread={totalUnread}
+          minimizedConversations={minimizedConversations}
+          triggerRef={triggerRef}
+          onToggleLauncher={() => toggleLauncher(organizationId)}
+          onRestoreHead={handleSelectConversation}
+          onCloseHead={(conversationId) => {
+            if (openWindowIds.includes(conversationId)) {
+              closeWindow(organizationId, conversationId);
+            } else {
+              closeHead(organizationId, conversationId);
+            }
+          }}
+        />
+      )}
     </>
   );
 }

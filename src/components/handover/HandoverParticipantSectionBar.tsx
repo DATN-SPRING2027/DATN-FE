@@ -26,19 +26,22 @@ export interface HandoverSectionCounts {
 export function HandoverParticipantSectionBar({
   role,
   published,
+  showCopilot = false,
   activeSection,
   counts,
   onSelectSection,
 }: {
   role: "DEPARTING" | "SUCCESSOR";
   published: boolean;
+  showCopilot?: boolean;
   activeSection: HandoverParticipantSection;
   counts: HandoverSectionCounts;
   onSelectSection: (section: HandoverParticipantSection) => void;
 }) {
   const t = useTranslations("handover.participant");
+  const tCopilot = useTranslations("handoverCopilot");
   const isSuccessor = role === "SUCCESSOR";
-  const sections = getAllowedHandoverSections(role, published);
+  const sections = getAllowedHandoverSections(role, published, showCopilot);
 
   return (
     <nav
@@ -55,25 +58,27 @@ export function HandoverParticipantSectionBar({
           const label =
             section === "overview"
               ? t("sectionTabs.overview")
-              : section === "tasks"
-                ? t(
-                    isSuccessor
-                      ? "sectionTabs.tasksSuccessor"
-                      : "sectionTabs.tasksDeparting",
-                  )
-                : section === "notes"
-                  ? t("sectionTabs.notes")
-                  : section === "sources"
-                    ? t(
-                        isSuccessor
-                          ? "sectionTabs.sourcesSuccessor"
-                          : "sectionTabs.sourcesDeparting",
-                      )
-                    : t(
-                        isSuccessor
-                          ? "sectionTabs.qaSuccessor"
-                          : "sectionTabs.qaDeparting",
-                      );
+              : section === "copilot"
+                ? tCopilot("workspaceTab.label")
+                : section === "tasks"
+                  ? t(
+                      isSuccessor
+                        ? "sectionTabs.tasksSuccessor"
+                        : "sectionTabs.tasksDeparting",
+                    )
+                  : section === "notes"
+                    ? t("sectionTabs.notes")
+                    : section === "sources"
+                      ? t(
+                          isSuccessor
+                            ? "sectionTabs.sourcesSuccessor"
+                            : "sectionTabs.sourcesDeparting",
+                        )
+                      : t(
+                          isSuccessor
+                            ? "sectionTabs.qaSuccessor"
+                            : "sectionTabs.qaDeparting",
+                        );
 
           let badgeText: string | null = null;
           let badgeTone: "neutral" | "warning" = "neutral";
@@ -141,15 +146,18 @@ export function HandoverParticipantSectionBar({
 export function HandoverQuickAccessHub({
   role,
   published,
+  showCopilot = false,
   counts,
   onSelectSection,
 }: {
   role: "DEPARTING" | "SUCCESSOR";
   published: boolean;
+  showCopilot?: boolean;
   counts: HandoverSectionCounts;
   onSelectSection: (section: HandoverParticipantSection) => void;
 }) {
   const t = useTranslations("handover.participant");
+  const tCopilot = useTranslations("handoverCopilot");
   const isSuccessor = role === "SUCCESSOR";
 
   type TechStatCard = {
@@ -162,98 +170,115 @@ export function HandoverQuickAccessHub({
     attention: boolean;
   };
 
-  const cards: TechStatCard[] = isSuccessor
-    ? [
-        {
-          code: "01",
-          section: "tasks",
-          title: t("hubCardTasksTitle"),
-          value: String(counts.tasks),
-          unit: t("overviewUnitTasks"),
-          hint: t("hubCardTasksHint"),
-          attention: false,
-        },
-        {
-          code: "02",
-          section: "notes",
-          title: t("hubCardNotesTitle"),
-          value:
-            counts.totalItems > 0
-              ? `${counts.understoodItems}/${counts.totalItems}`
-              : String(counts.notes),
-          unit:
-            counts.totalItems > 0
-              ? t("overviewUnitUnderstood")
-              : t("overviewUnitNotes"),
-          hint: t("hubCardNotesHint"),
-          attention: counts.pendingChecklist > 0,
-        },
-        {
-          code: "03",
-          section: "sources",
-          title: t("hubCardSourcesTitle"),
-          value: String(counts.sources),
-          unit: t("overviewUnitSources"),
-          hint: t("hubCardSourcesHint"),
-          attention: false,
-        },
-        ...(published
-          ? [
-              {
-                code: "04",
-                section: "qa" as const,
-                title: t("hubCardQaTitle"),
-                value: String(counts.openQuestions),
-                unit: t("overviewUnitOpenQuestions"),
-                hint: t("hubCardQaHint"),
-                attention: counts.openQuestions > 0,
-              },
-            ]
-          : []),
-      ]
-    : [
-        {
-          code: "01",
-          section: "tasks",
-          title: t("hubCardDepartingTasksTitle"),
-          value: `${counts.notesReadyCount}/${counts.totalTasks}`,
-          unit: t("overviewUnitNoted"),
-          hint: t("hubCardDepartingTasksHint"),
-          attention: counts.missingNotes > 0,
-        },
-        {
-          code: "02",
-          section: "sources",
-          title: t("hubCardSourcesTitle"),
-          value: String(counts.sources),
-          unit: t("overviewUnitSources"),
-          hint: t("hubCardDepartingSourcesHint"),
-          attention: false,
-        },
-        ...(published
-          ? [
-              {
-                code: "03",
-                section: "qa" as const,
-                title: t("hubCardDepartingQaTitle"),
-                value: String(counts.openQuestions),
-                unit: t("overviewUnitOpenQuestions"),
-                hint: t("hubCardDepartingQaHint"),
-                attention: counts.openQuestions > 0,
-              },
-            ]
-          : []),
-      ];
+  const copilotCard: TechStatCard | null = showCopilot
+    ? {
+        code: "AI",
+        section: "copilot",
+        title: tCopilot("workspaceTab.label"),
+        value: "AI",
+        unit: tCopilot("badgeAdvisory"),
+        hint: tCopilot("workspaceTab.hubHint"),
+        attention: false,
+      }
+    : null;
+
+  const cards: TechStatCard[] = [
+    ...(copilotCard ? [copilotCard] : []),
+    ...(isSuccessor
+      ? [
+          {
+            code: "01",
+            section: "tasks" as const,
+            title: t("hubCardTasksTitle"),
+            value: String(counts.tasks),
+            unit: t("overviewUnitTasks"),
+            hint: t("hubCardTasksHint"),
+            attention: false,
+          },
+          {
+            code: "02",
+            section: "notes" as const,
+            title: t("hubCardNotesTitle"),
+            value:
+              counts.totalItems > 0
+                ? `${counts.understoodItems}/${counts.totalItems}`
+                : String(counts.notes),
+            unit:
+              counts.totalItems > 0
+                ? t("overviewUnitUnderstood")
+                : t("overviewUnitNotes"),
+            hint: t("hubCardNotesHint"),
+            attention: counts.pendingChecklist > 0,
+          },
+          {
+            code: "03",
+            section: "sources" as const,
+            title: t("hubCardSourcesTitle"),
+            value: String(counts.sources),
+            unit: t("overviewUnitSources"),
+            hint: t("hubCardSourcesHint"),
+            attention: false,
+          },
+          ...(published
+            ? [
+                {
+                  code: "04",
+                  section: "qa" as const,
+                  title: t("hubCardQaTitle"),
+                  value: String(counts.openQuestions),
+                  unit: t("overviewUnitOpenQuestions"),
+                  hint: t("hubCardQaHint"),
+                  attention: counts.openQuestions > 0,
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            code: "01",
+            section: "tasks" as const,
+            title: t("hubCardDepartingTasksTitle"),
+            value: `${counts.notesReadyCount}/${counts.totalTasks}`,
+            unit: t("overviewUnitNoted"),
+            hint: t("hubCardDepartingTasksHint"),
+            attention: counts.missingNotes > 0,
+          },
+          {
+            code: "02",
+            section: "sources" as const,
+            title: t("hubCardSourcesTitle"),
+            value: String(counts.sources),
+            unit: t("overviewUnitSources"),
+            hint: t("hubCardDepartingSourcesHint"),
+            attention: false,
+          },
+          ...(published
+            ? [
+                {
+                  code: "03",
+                  section: "qa" as const,
+                  title: t("hubCardDepartingQaTitle"),
+                  value: String(counts.openQuestions),
+                  unit: t("overviewUnitOpenQuestions"),
+                  hint: t("hubCardDepartingQaHint"),
+                  attention: counts.openQuestions > 0,
+                },
+              ]
+            : []),
+        ]),
+  ];
 
   return (
     <section
       aria-label={t(isSuccessor ? "hubAriaSuccessor" : "hubAriaDeparting")}
       className={`grid min-w-0 gap-3.5 ${
-        cards.length === 4
-          ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-          : cards.length === 3
-            ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
-            : "grid-cols-1 sm:grid-cols-2"
+        cards.length >= 5
+          ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+          : cards.length === 4
+            ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+            : cards.length === 3
+              ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+              : "grid-cols-1 sm:grid-cols-2"
       }`}
     >
       {cards.map((card) => (

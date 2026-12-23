@@ -293,7 +293,7 @@ export default function WorkPageHeader({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onViewChange(key)}
-                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 ${
+                className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 ${
                   active
                     ? "border-brand-500 font-semibold text-brand-600 dark:text-brand-400"
                     : "border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white/90"

@@ -82,6 +82,7 @@ import AiChatEvidenceSheet from "./AiChatEvidenceSheet";
 import AiChatSaveTaskNoteDialog from "./AiChatSaveTaskNoteDialog";
 import { resolveSessionCitationPreview } from "./citation-utils";
 import { useTokenUsageModalStore } from "@/components/token-usage/token-usage.store";
+import KnowledgeSearchChatContextBanner from "@/components/knowledge-search/KnowledgeSearchChatContextBanner";
 
 export const AI_CHAT_ALL_PROJECTS_ID = "all";
 
@@ -1570,7 +1571,7 @@ function AiChatWorkspaceContent() {
                   aria-label={t("engineSelectorAriaLabel")}
                   className="continuum-popover-enter absolute start-0 top-11 z-40 w-72 rounded-2xl border border-gray-200 bg-white p-2.5 shadow-theme-lg dark:border-white/10 dark:bg-gpt-popover"
                 >
-                  <div className="px-2 py-1 text-xs font-semibold tracking-wider text-gray-400 uppercase dark:text-gray-500">
+                  <div className="px-2 py-1 text-xs font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
                     {t("engineMenuHeading")}
                   </div>
 
@@ -1833,6 +1834,13 @@ function AiChatWorkspaceContent() {
             </div>
           </div>
         )}
+
+        <KnowledgeSearchChatContextBanner
+          projectId={projectId}
+          onApplyPrompt={(promptText) =>
+            composerControllerRef.current?.setValue(promptText.slice(0, 2000))
+          }
+        />
 
         {/* Permission Denied / Session Revoked Banner */}
         {accessBannerMessage && (

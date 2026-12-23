@@ -67,6 +67,11 @@ import {
   detectPreSendSensitiveData,
   formatMaskedSensitiveText,
 } from "./WorkNoteSecurityNotice";
+import {
+  computeWorkNoteHashSync,
+  useCaptureAiAvailability,
+} from "@/lib/queries/work-notes/capture-assistant.api";
+import WorkNoteAssistantPanel from "./capture-assistant/WorkNoteAssistantPanel";
 
 type AssistantTab = "chat" | "assessment" | "suggestions" | "context";
 
@@ -110,6 +115,7 @@ export default function WorkNoteComposer({
 }) {
   const t = useTranslations("workNotes.agent");
   const tAssessment = useTranslations("workNotes.assessment");
+  const tCapture = useTranslations("captureAssistant");
   const editor = useWorkNoteComposer(
     projectId,
     taskId,
@@ -201,6 +207,17 @@ export default function WorkNoteComposer({
     !source &&
     (!d || d.workflow === "TASK_NOTE") &&
     process.env.NEXT_PUBLIC_WORKNOTE_ASSESSMENT_ENABLED === "true";
+  const { data: captureAiAvailability } = useCaptureAiAvailability(
+    projectId,
+    !source && Boolean(projectId) && Boolean(taskId),
+  );
+  const workNoteAssistantEnabled = Boolean(
+    !source &&
+      (!d || d.workflow === "TASK_NOTE") &&
+      taskId &&
+      captureAiAvailability?.WORK_NOTE_ASSISTANT,
+  );
+  const [captureAssistantOpen, setCaptureAssistantOpen] = useState(false);
   // Collapsed by default; automatically opens if resumed draft already has a waiting proposal, question, or assessment.
   const hasPendingAiOutput = Boolean(
     activeSuggestion ||
@@ -1006,7 +1023,7 @@ export default function WorkNoteComposer({
               }`}
             >
               {/* LEFT COLUMN: Editor + Pinned Footer (6) */}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div className="flex shrink-0 min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
                 {isInline && (
                   <>
                     {headerElement}
@@ -1628,7 +1645,7 @@ export default function WorkNoteComposer({
                       "--ai-panel-w": `${aiPanelWidthPx}px`,
                     } as CSSProperties
                   }
-                  className="flex min-h-[460px] w-full flex-col border-t border-gray-200/90 bg-white lg:min-h-0 lg:w-[clamp(280px,var(--ai-panel-w),calc(100%-300px))] lg:shrink-0 lg:border-t-0 dark:border-gray-800 dark:bg-gray-900"
+                  className="flex min-h-[460px] w-full shrink-0 flex-col border-t border-gray-200/90 bg-white lg:min-h-0 lg:w-[clamp(280px,var(--ai-panel-w),calc(100%-300px))] lg:border-t-0 dark:border-gray-800 dark:bg-gray-900"
                 >
                   {/* Panel Header + Collapse Button [⌃] */}
                   <div className="flex shrink-0 items-start gap-2.5 px-4 pt-4 pb-3">
@@ -1674,6 +1691,61 @@ export default function WorkNoteComposer({
                       <ChevronUp className="size-4" aria-hidden="true" />
                     </button>
                   </div>
+
+                  {workNoteAssistantEnabled && fields && (
+                    <div className="shrink-0 px-4 pb-2.5">
+                      {captureAssistantOpen ? (
+                        <div className="max-h-[520px] overflow-y-auto">
+                          <WorkNoteAssistantPanel
+                            projectId={projectId}
+                            taskId={taskId}
+                            noteId={noteId}
+                            draftId={d?.id}
+                            editorSchema="v2_markdown"
+                            draftRevision={d?.revision ?? 1}
+                            currentDraft={{
+                              title: fields.title,
+                              contentMarkdown: fields.contentMarkdown,
+                            }}
+                            onApplyMergedDraft={(merged, _nextRev, meta) => {
+                              if (meta) {
+                                const liveHash = computeWorkNoteHashSync(
+                                  {
+                                    title: fields.title,
+                                    contentMarkdown: fields.contentMarkdown,
+                                  },
+                                  "v2_markdown",
+                                );
+                                if (
+                                  liveHash !== meta.expectedContentHash ||
+                                  (d?.revision ?? 1) !== meta.expectedDraftRevision
+                                ) {
+                                  return;
+                                }
+                              }
+                              editor.change({
+                                title: merged.title,
+                                contentMarkdown: merged.contentMarkdown,
+                              });
+                              setAppliedHighlight(null);
+                              clearSelectionUi();
+                            }}
+                            onClose={() => setCaptureAssistantOpen(false)}
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="work-note-assistant-open-btn"
+                          onClick={() => setCaptureAssistantOpen(true)}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100/80 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                        >
+                          <Sparkles className="size-3.5" aria-hidden="true" />
+                          <span>{tCapture("workNote.title")}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {/* Region (8): Segmented Switcher (Trò chuyện | Kiểm tra | Gợi ý | Ngữ cảnh) */}
                   <div className="mx-4 mb-3 flex shrink-0 items-stretch gap-0.5 rounded-xl bg-gray-100/90 px-1 pt-1 dark:bg-gray-800">

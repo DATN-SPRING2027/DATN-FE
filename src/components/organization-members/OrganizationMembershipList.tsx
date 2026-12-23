@@ -198,7 +198,7 @@ export default function OrganizationMembershipList({
                   </TableCell>
                   <TableCell className="col-span-1 flex items-center gap-2 px-0 py-1 text-sm text-gray-600 dark:text-gray-300 lg:table-cell lg:px-5 lg:py-3.5">
                     <span className="text-xs font-medium text-gray-500 lg:sr-only">{t("createdColumn")}</span>
-                    <time dateTime={membership.createdAt} className="font-normal text-xs sm:text-sm text-gray-600 tabular-nums dark:text-gray-300">
+                    <time dateTime={membership.createdAt} className="whitespace-nowrap font-normal text-xs sm:text-sm text-gray-600 tabular-nums dark:text-gray-300">
                       {formatDate(membership.createdAt, locale)}
                     </time>
                   </TableCell>
@@ -259,7 +259,7 @@ export default function OrganizationMembershipList({
                         />
                       )}
                       {!isSelf && !canChangeRole && actions.length === 0 && (
-                        <span className="text-xs text-gray-400 dark:text-gray-500" title={unavailableText}>
+                        <span className="text-xs text-gray-500 dark:text-gray-400" title={unavailableText}>
                           {unavailableText}
                         </span>
                       )}
@@ -305,7 +305,7 @@ export default function OrganizationMembershipList({
           </nav>
         )}
       </div>
-      {query && <p className="-mt-2 text-xs text-gray-400 dark:text-gray-500">{t("searchLoadedPageHint")}</p>}
+      {query && <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">{t("searchLoadedPageHint")}</p>}
     </div>
   );
 }

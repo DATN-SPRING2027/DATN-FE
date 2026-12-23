@@ -39,6 +39,8 @@ import {
   type TaskNoteInput,
 } from "@/lib/queries/work-notes/useWorkNotes";
 import WorkNoteAiChatSources from "./WorkNoteAiChatSources";
+import { useCaptureAiAvailability } from "@/lib/queries/work-notes/capture-assistant.api";
+import WorkNoteAssistantPanel from "./capture-assistant/WorkNoteAssistantPanel";
 import {
   ApprovalStatusBadge,
   CompactPipelineProgressCell,
@@ -302,6 +304,12 @@ function TaskNotesContent({
     notes.some(
       (note) => note.id === editingId && note.contentSchemaVersion === 2,
     );
+  const { data: captureAiAvailability } = useCaptureAiAvailability(
+    projectId,
+    showComposer && !agentEditorEnabled,
+  );
+  const [assistantDraftRev, setAssistantDraftRev] = useState(1);
+  const [showInlineAssistant, setShowInlineAssistant] = useState(true);
   const isDraftDirty = hasDraftContent(input);
   const isNewNoteActive =
     (showComposer && !editingId) ||
@@ -610,6 +618,33 @@ function TaskNotesContent({
           </div>
 
           <div className="space-y-3.5 p-4">
+            {captureAiAvailability?.WORK_NOTE_ASSISTANT && showInlineAssistant && (
+              <WorkNoteAssistantPanel
+                projectId={projectId}
+                taskId={taskId}
+                noteId={editingId ?? undefined}
+                editorSchema="v1_fields"
+                draftRevision={assistantDraftRev}
+                currentDraft={{
+                  title: input.title,
+                  accomplishments: input.accomplishments,
+                  approach: input.approach,
+                  reason: input.reason,
+                }}
+                onApplyMergedDraft={(merged, nextRev) => {
+                  setInput({
+                    title: merged.title,
+                    accomplishments: merged.v1Fields.accomplishments,
+                    approach: merged.v1Fields.approach,
+                    reason: merged.v1Fields.reason,
+                  });
+                  setAssistantDraftRev(nextRev);
+                  if (validationError) setValidationError("");
+                }}
+                onClose={() => setShowInlineAssistant(false)}
+              />
+            )}
+
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">
               <span>{t("noteTitle")}</span>
               <input
@@ -620,6 +655,7 @@ function TaskNotesContent({
                 value={input.title}
                 onChange={(event) => {
                   if (validationError) setValidationError("");
+                  setAssistantDraftRev((r) => r + 1);
                   setInput((current) => ({
                     ...current,
                     title: event.target.value,
@@ -639,6 +675,7 @@ function TaskNotesContent({
                 value={input.accomplishments}
                 onChange={(event) => {
                   if (validationError) setValidationError("");
+                  setAssistantDraftRev((r) => r + 1);
                   setInput((current) => ({
                     ...current,
                     accomplishments: event.target.value,
@@ -659,6 +696,7 @@ function TaskNotesContent({
                   value={input.approach}
                   onChange={(event) => {
                     if (validationError) setValidationError("");
+                    setAssistantDraftRev((r) => r + 1);
                     setInput((current) => ({
                       ...current,
                       approach: event.target.value,
@@ -678,6 +716,7 @@ function TaskNotesContent({
                   value={input.reason}
                   onChange={(event) => {
                     if (validationError) setValidationError("");
+                    setAssistantDraftRev((r) => r + 1);
                     setInput((current) => ({
                       ...current,
                       reason: event.target.value,

@@ -88,14 +88,14 @@ export default function OrganizationInvitationList({
                 </TableCell>
                 <TableCell className="col-span-1 flex items-center justify-end gap-2 px-0 py-1 text-end text-sm text-gray-600 dark:text-gray-300 lg:table-cell lg:px-5 lg:py-3.5 lg:text-start">
                   <span className="text-xs font-medium text-gray-500 lg:sr-only">{t("expiresColumn")}</span>
-                  <time dateTime={invitation.expiresAt}>{formatDate(invitation.expiresAt, locale)}</time>
+                  <time dateTime={invitation.expiresAt} className="whitespace-nowrap tabular-nums">{formatDate(invitation.expiresAt, locale)}</time>
                 </TableCell>
                 <TableCell className="col-span-2 flex items-center justify-end border-t border-gray-100 pt-3 text-end align-middle dark:border-gray-800 lg:table-cell lg:border-0 lg:px-5 lg:py-3.5 lg:pt-0">
                   <div className="flex items-center justify-end">
                     {actionItems.length > 0 ? (
                       <OrganizationActionMenu label={actionLabel} items={actionItems} />
                     ) : (
-                      <span className="text-xs text-gray-400 dark:text-gray-500">{t("actionsUnavailable")}</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">{t("actionsUnavailable")}</span>
                     )}
                   </div>
                 </TableCell>

@@ -132,14 +132,14 @@ export default function WorkNotesPageHeader({
 
       <nav
         aria-label={t("sectionsLabel")}
-        className="flex max-w-full gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800"
+        className="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto border-b border-gray-200 sm:gap-1 dark:border-gray-800"
       >
         {links.map((link) => (
           <Link
             key={link.id}
             href={link.href}
             aria-current={active === link.id ? "page" : undefined}
-            className={`shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
+            className={`shrink-0 border-b-2 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-3 sm:text-[13px] ${
               active === link.id
                 ? "border-brand-500 text-brand-700 dark:text-brand-300"
                 : "border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"

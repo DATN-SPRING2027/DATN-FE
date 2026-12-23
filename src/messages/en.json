@@ -1250,7 +1250,8 @@
       "projectHandover": "Handover",
       "projectMeetings": "Meet",
       "projectDocuments": "Documents",
-      "projectWorkReports": "Work Reports"
+      "projectWorkReports": "Work Reports",
+      "knowledgeGap": "Knowledge Gap"
     },
     "handoverSections": {
       "toggleAria": "Toggle handover section menu",
@@ -1262,7 +1263,8 @@
       "sourcesSuccessor": "Documents & Sources",
       "sourcesDeparting": "Sources & Snapshot",
       "qaSuccessor": "AI & Clarifications",
-      "qaDeparting": "AI & Questions"
+      "qaDeparting": "AI & Questions",
+      "copilot": "Handover Copilot"
     },
     "organizationLabel": "Organization",
     "organizationSwitcherLabel": "Choose organization",
@@ -1503,7 +1505,9 @@
     "closeSearch": "Close search",
     "searchDialogLabel": "Global search",
     "brandHomeLabel": "Go to dashboard",
-    "brandPlatformLabel": "Go to platform console"
+    "brandPlatformLabel": "Go to platform console",
+    "aiCompanion": "AI Companion",
+    "quickChat": "Quick chat"
   },
   "userDropdown": {
     "accountMenu": "Account menu",
@@ -3713,7 +3717,7 @@
       "reviewCommentPlaceholder": "Add review feedback (required for changes requested or rejection)…",
       "reviewCommentRequired": "A review comment is required when requesting changes or rejecting.",
       "reviewerFeedbackLabel": "Reviewer feedback",
-      "submitGovernanceHint": "Saved task notes enter Pending Review for an independent Leader or Manager review before approval and SAG indexing.",
+      "submitGovernanceHint": "Saved task notes enter Pending Review for an independent Leader or Manager review. Approved task notes remain working notes and are not indexed into official AI knowledge search.",
       "groupByTask": "Group by task",
       "groupByTimeline": "Timeline",
       "unassignedGroup": "General project notes",
@@ -4919,7 +4923,7 @@
       "autoApproveBadgeOn": "APPROVED → SAG",
       "autoApproveBadgeOff": "PENDING_REVIEW",
       "shortContentNudge": "Short note ({count}/30) · Auto-held as Pending Review",
-      "reviewWorkflowHint": "Saving submits this note as Pending Review for independent review (Leader or Manager) before approval and SAG indexing."
+      "reviewWorkflowHint": "Saving submits this note as Pending Review for independent review (Leader or Manager). Approved task notes remain working notes and are not indexed into official AI knowledge search."
     },
     "assessment": {
       "title": "Task information check",
@@ -5796,7 +5800,7 @@
     "leaderlessAlertTitle": "{count, plural, one {# active project has 0 effective Leaders} other {# active projects have 0 effective Leaders}}",
     "leaderlessAlertDescription": "Every active project requires at least one effective Project Leader. Appoint or recover a Leader to restore project governance.",
     "reviewAllProjects": "Review Projects",
-    "leaderlessCardMeta": "0 Effective Leaders • {members} active members",
+    "leaderlessCardMeta": "0 Effective Leaders • {members, plural, one {# active member} other {# active members}}",
     "appointLeaderNow": "Recover Leader",
     "allProjectsHaveLeaders": "All active projects have at least one effective Project Leader.",
     "zeroLeaderlessBadge": "0 Leaderless Projects",
@@ -7963,7 +7967,8 @@
     "uiImages": "Images",
     "uiModals": "Modals",
     "uiVideos": "Videos",
-    "meetings": "Meet"
+    "meetings": "Meet",
+    "projectKnowledgeGaps": "Knowledge Gap"
   },
   "TokenUsage": {
     "modalTitle": "Usage",
@@ -8990,6 +8995,944 @@
       "SAG_TIMEOUT": "Knowledge processing timed out before completion.",
       "SAG_STORAGE_ERROR": "The source artifact could not be read from storage.",
       "SAG_UNKNOWN_ERROR": "Knowledge processing failed with an unexpected error."
+    }
+  },
+  "aiShared": {
+    "states": {
+      "loading": "Loading AI response…",
+      "searching": "Searching authorized project knowledge…",
+      "empty": "No authorized knowledge matched this request.",
+      "insufficientEvidence": "There is not enough verified project knowledge to answer this reliably.",
+      "revoked": "This response was withheld because one or more referenced sources were revoked or are no longer authorized.",
+      "staleContext": "The underlying record changed while preparing this response. Refresh to view the latest context.",
+      "unauthorized": "You do not have permission to access AI assistance for this context.",
+      "featureDisabled": "This AI feature is not enabled for this workspace.",
+      "providerUnavailable": "The AI model provider is temporarily unavailable. Deterministic information remains available.",
+      "engineUnavailable": "The knowledge engine is temporarily unavailable. Please try again.",
+      "authzUnavailable": "Unable to verify knowledge source authorization. Please try again.",
+      "actionNotPermitted": "AI cannot perform this action automatically. Use the authorized product workflow instead.",
+      "cancelled": "Request cancelled.",
+      "error": "Something went wrong while contacting the AI service."
+    },
+    "provenance": {
+      "operationalFact": "Current operational data",
+      "verifiedKnowledge": "Verified project knowledge",
+      "userProvided": "User-provided input",
+      "unreviewedContent": "Unreviewed content"
+    },
+    "limitations": {
+      "noAuthorizedEvidence": "No authorized project knowledge was found for this scope.",
+      "evidenceTruncated": "Only the top authorized evidence items were included.",
+      "operationalDataOnly": "Based only on current operational records; no verified documents were cited.",
+      "modelUnavailableDeterministicOnly": "AI generation is unavailable; showing deterministic facts only.",
+      "unreviewedContentExcluded": "Draft and unreviewed notes are excluded from verified knowledge.",
+      "historicalVersionScope": "Results reflect an explicit historical point in time.",
+      "informationNotRecorded": "This information is not recorded in the authorized project context."
+    },
+    "citations": {
+      "heading": "Verified sources ({count})",
+      "version": "Version {version}",
+      "openSource": "Open source",
+      "openSection": "Open section",
+      "openInAiChat": "Open in AI Chat",
+      "openRelatedTask": "Open related task",
+      "noCitations": "No verified document citations"
+    },
+    "actions": {
+      "retry": "Try again",
+      "refresh": "Refresh context",
+      "cancel": "Cancel",
+      "clear": "Clear",
+      "openWorkflow": "Open authorized workflow"
+    },
+    "advisory": {
+      "humanAuthorityNotice": "AI output is advisory only and never approves, publishes, transfers, or modifies official records without your explicit action."
+    }
+  },
+  "knowledgeSearch": {
+    "title": "Knowledge Search",
+    "subtitle": "Search approved project documents and reports.",
+    "tabs": {
+      "workspaceAria": "Knowledge workspace views",
+      "search": "Knowledge Search",
+      "universe": "Knowledge Universe"
+    },
+    "projectSelectorLabel": "Project",
+    "projectSelectorAria": "Select project for knowledge search",
+    "noProjectsTitle": "No active projects available",
+    "noProjectsDescription": "Join an active project to search verified project knowledge.",
+    "openProjects": "View projects",
+    "searchPlaceholder": "Search approved documents and reports…",
+    "searchInputAria": "Search project knowledge",
+    "searchButton": "Search",
+    "searchingButton": "Searching…",
+    "clearSearch": "Clear search",
+    "cancelSearch": "Cancel",
+    "shortcutHint": "Press / to focus, Enter to search",
+    "validationQueryRequired": "Enter a keyword or question to search.",
+    "validationQueryTooLong": "Query must be 4,000 characters or fewer.",
+    "validationVersionInvalid": "Version must be a positive whole number.",
+    "filters": {
+      "toggle": "Filters",
+      "activeCount": "{count} active",
+      "sourceTypeLabel": "Source type",
+      "sourceTypes": {
+        "all": "All verified sources",
+        "PROJECT_DOCUMENT": "Project document",
+        "WORK_REPORT": "Work report",
+        "SAG_DOCUMENT": "Indexed knowledge"
+      },
+      "taskLabel": "Linked task",
+      "taskAll": "All tasks",
+      "versionLabel": "Exact version",
+      "versionPlaceholder": "Any version (e.g. 2)",
+      "clearFilters": "Clear filters",
+      "eligibilityNote": "Searches only approved, eligible project knowledge. Drafts, revoked sources, and unreviewed task notes are excluded."
+    },
+    "results": {
+      "summary": "Showing {from}–{to} of {total} verified results",
+      "summarySingle": "Showing 1 of 1 verified result",
+      "boundedHint": "Top {max} approved matches",
+      "focusedHint": "Showing approved project knowledge",
+      "rankLabel": "#{rank}",
+      "versionBadge": "v{version}",
+      "versionIdLabel": "Version ID: {id}",
+      "pageSingle": "Page {page}",
+      "pageRange": "Pages {from}–{to}",
+      "taskLinkedBadge": "Linked to task",
+      "inspectSection": "Inspect section",
+      "openingSource": "Checking access…",
+      "sourceRevokedError": "This source is no longer available or your access has been revoked.",
+      "sourceAuthzError": "Unable to verify source access right now. Please try again.",
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "pageOf": "Page {page} of {totalPages}"
+      }
+    },
+    "idle": {
+      "title": "Search verified project knowledge",
+      "description": "Enter exact technical terms, natural-language paraphrases, or Vietnamese queries to locate ranked evidence passages with exact versions.",
+      "tipExact": "Exact identifiers & policies",
+      "tipSemantic": "Natural-language paraphrases",
+      "tipVietnamese": "Vietnamese & English queries"
+    },
+    "empty": {
+      "title": "No matching verified evidence",
+      "description": "No authorized, eligible knowledge in this project matched your query and active filters. Search scope is never broadened automatically.",
+      "modifyFilters": "Modify filters"
+    },
+    "errors": {
+      "providerUnavailable": "Search provider is temporarily unavailable. Please try again in a moment.",
+      "indexUnavailable": "The project knowledge index is temporarily unavailable. Please retry shortly."
+    },
+    "disabled": {
+      "title": "Knowledge Search is currently disabled",
+      "description": "Your workspace administrator has not enabled Knowledge Search for this environment. You can still browse indexed knowledge in Knowledge Universe.",
+      "switchToUniverse": "Open Knowledge Universe"
+    },
+    "unauthorized": {
+      "title": "Project knowledge unavailable",
+      "description": "You do not have active member access to search knowledge in this project."
+    },
+    "sectionPreview": {
+      "title": "Verified evidence excerpt",
+      "close": "Close",
+      "locator": "Location",
+      "version": "Exact version"
+    },
+    "chatContext": {
+      "loading": "Verifying referenced knowledge source…",
+      "badge": "Knowledge Search reference",
+      "meta": "{title} · v{version}",
+      "metaNoVersion": "{title}",
+      "insertPrompt": "Ask about this source",
+      "promptTemplate": "Summarize the key points from \"{title}\" (version {version}) with verified citations.",
+      "promptTemplateNoVersion": "Summarize the key points from \"{title}\" with verified citations.",
+      "unavailable": "The referenced knowledge source is no longer available or your access has been revoked.",
+      "dismiss": "Dismiss reference"
+    }
+  },
+  "taskAssistant": {
+    "title": "Task Assistant",
+    "subtitle": "Contextual Task Q&A (read-only)",
+    "askAiButton": "Ask AI",
+    "openPanelAria": "Open Task Assistant for {key}",
+    "closePanelAria": "Close Task Assistant",
+    "refreshContextAria": "Refresh live Task context",
+    "header": {
+      "currentTaskLabel": "Current task",
+      "statusLabel": "Status",
+      "priorityLabel": "Priority",
+      "assigneeLabel": "Assignee",
+      "unassigned": "Unassigned",
+      "dueDateLabel": "Due date",
+      "noDueDate": "Not set",
+      "revisionLabel": "Revision {revision}",
+      "handoverLinked": "{count, plural, one {# linked handover} other {# linked handovers}}",
+      "linkedSourcesCount": "{count, plural, one {# linked approved source} other {# linked approved sources}}",
+      "unreviewedNotesNotice": "{count, plural, one {# unreviewed Task Note excluded from verified decisions} other {# unreviewed Task Notes excluded from verified decisions}}"
+    },
+    "suggested": {
+      "heading": "Suggested questions",
+      "objective": "What is the objective of this Task?",
+      "next_steps": "What needs to be completed?",
+      "related_docs": "Which documents are related?",
+      "technical_decisions": "What technical decisions are documented?",
+      "blockers": "What blockers currently exist?",
+      "dependencies": "What dependencies must be understood?",
+      "approved_version": "Which approved version should be followed?",
+      "missing_info": "What information is missing?",
+      "new_assignee_start": "Where should a new assignee begin?",
+      "historical_decision": "What relevant historical decision exists?"
+    },
+    "provenance": {
+      "operationalFactsTitle": "Current operational facts (Task record — no document citation)",
+      "verifiedKnowledgeTitle": "Verified project knowledge (cited sources)",
+      "userProvidedTitle": "User-provided information",
+      "unreviewedExcludedTitle": "Unreviewed notes excluded",
+      "missingInfoTitle": "Unavailable information",
+      "actionRefusedTitle": "Read-only assistant notice",
+      "operationalBadge": "Operational fact · Live Task",
+      "verifiedBadge": "Verified knowledge · Cited",
+      "userProvidedBadge": "User-provided",
+      "unreviewedBadge": "Unreviewed · Not official"
+    },
+    "composer": {
+      "label": "Ask about this Task",
+      "placeholder": "Ask about status, blockers, documented decisions, or where to start…",
+      "sendButton": "Ask",
+      "sendingButton": "Answering…",
+      "cancelButton": "Stop",
+      "readOnlyHint": "Read-only — cannot edit tasks or approve records."
+    },
+    "states": {
+      "emptyTitle": "Ask about this Task",
+      "emptyDescription": "Get live operational facts from this Task separated clearly from cited, approved Project knowledge.",
+      "loadingContext": "Loading live Task context…",
+      "answering": "Checking live Task state and authorized Project knowledge…",
+      "contextRefreshed": "Task context updated to the latest state before answering.",
+      "staleBanner": "This Task changed since earlier answers below. Ask again for the latest state.",
+      "staleTurnTag": "Previous revision",
+      "revokedTitle": "Answer withheld by security guard",
+      "revokedDescription": "A supporting knowledge source was revoked or became unauthorized while preparing this answer.",
+      "actionRefusedHint": "Use the authorized Task Detail or Handover controls to make changes.",
+      "unauthorizedTitle": "Task Assistant unavailable",
+      "unauthorizedDescription": "You do not have active Project membership or permission to use Task Assistant for this Task.",
+      "unavailableTitle": "Task Assistant temporarily unavailable",
+      "unavailableDescription": "Could not reach the assistant service. Try again in a moment.",
+      "cancelledNotice": "Request cancelled because the Task or conversation changed."
+    },
+    "sources": {
+      "citationsHeading": "Verified citations ({count})",
+      "linkedHeading": "Linked approved sources ({count})",
+      "versionBadge": "v{version}",
+      "taskLinkedBadge": "Linked to task",
+      "pageRange": "p. {from}–{to}",
+      "pageSingle": "p. {from}",
+      "openSource": "Open source",
+      "openHandover": "Open handover",
+      "noCitationsOperational": "Live task data — no document citation attached."
+    },
+    "actions": {
+      "clearConversation": "Clear",
+      "retry": "Try again",
+      "refreshContext": "Refresh",
+      "openWorkflow": "Open Task workflow"
+    }
+  },
+  "knowledgeGap": {
+    "pageTitle": "Knowledge Gap",
+    "title": "Knowledge Gap",
+    "subtitle": "Detect project knowledge continuity risks from deterministic business rules and remediate through authorized workflows.",
+    "breadcrumb": "Knowledge Gap",
+    "tabs": {
+      "findings": "Detected Findings ({count})",
+      "records": "Tracked Gap Records ({count})",
+      "rules": "Rule Policy ({count})"
+    },
+    "controls": {
+      "runDetection": "Run Detection",
+      "runningDetection": "Detecting…",
+      "refresh": "Refresh",
+      "createGapRecord": "Report Knowledge Gap",
+      "lastEvaluated": "Last evaluated: {time}",
+      "neverRun": "No detection run yet",
+      "scopedNotice": "Showing findings for entities you are authorized to access. Project-wide statistics are available to Project Leaders."
+    },
+    "summary": {
+      "totalActive": "Active Findings",
+      "confirmedViolations": "Confirmed Violations",
+      "potentialImprovements": "Potential Improvements",
+      "insufficientOrUnavailable": "Pending / Unavailable",
+      "criticalAndHigh": "Critical & High"
+    },
+    "evaluationStatus": {
+      "VERIFIED": "Verified",
+      "PARTIAL_UNAVAILABLE": "Partial — some knowledge services unavailable",
+      "UNAVAILABLE": "Evaluation unavailable — unknown is not healthy",
+      "NEVER_RUN": "Not yet evaluated"
+    },
+    "filters": {
+      "ruleLabel": "Category / Rule",
+      "severityLabel": "Severity",
+      "statusClassLabel": "Classification",
+      "stateLabel": "State",
+      "allRules": "All rules",
+      "allSeverities": "All severities",
+      "allStatusClasses": "All classifications",
+      "allStates": "Active & Reopened",
+      "includeCleared": "All (including cleared)",
+      "showClearedToggle": "Show cleared",
+      "reset": "Reset filters"
+    },
+    "rules": {
+      "GAP-01": "GAP-01 · Missing required Work Note",
+      "GAP-02": "GAP-02 · Missing implementation knowledge",
+      "GAP-03": "GAP-03 · Missing validation evidence",
+      "GAP-04": "GAP-04 · Outdated or revoked evidence",
+      "GAP-05": "GAP-05 · Knowledge availability issue",
+      "GAP-06": "GAP-06 · Handover readiness blocker",
+      "GAP-07": "GAP-07 · Unresolved knowledge conflict",
+      "GAP-08": "GAP-08 · Missing explicit relationship",
+      "GAP-09": "GAP-09 · Outstanding clarification",
+      "GAP-10": "GAP-10 · Critical knowledge concentration"
+    },
+    "ruleSupport": {
+      "SUPPORTED": "Supported",
+      "NOT_APPLICABLE": "Not applicable",
+      "NOT_IMPLEMENTED": "Not implemented"
+    },
+    "severity": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "statusClass": {
+      "CONFIRMED_VIOLATION": "Confirmed violation",
+      "POTENTIAL_IMPROVEMENT": "Potential improvement",
+      "INSUFFICIENT_INFORMATION": "Insufficient information",
+      "EVALUATION_UNAVAILABLE": "Evaluation unavailable"
+    },
+    "lifecycle": {
+      "ACTIVE": "Detected",
+      "REOPENED": "Reopened",
+      "CLEARED": "Cleared",
+      "OPEN": "Open",
+      "IN_PROGRESS": "In progress",
+      "RESOLVED": "Resolved"
+    },
+    "entityTypes": {
+      "TASK": "Task",
+      "PROJECT_DOCUMENT": "Project Document",
+      "WORK_REPORT": "Work Report",
+      "WORK_NOTE": "Work Note",
+      "HANDOVER": "Handover",
+      "HANDOVER_ITEM": "Handover Item",
+      "HANDOVER_FOLLOW_UP": "Follow-up",
+      "CONFLICT": "Conflict",
+      "PROJECT": "Project"
+    },
+    "card": {
+      "ruleVersion": "Rule {ruleId} v{version}",
+      "detectedAt": "Detected {time}",
+      "reopenedCount": "Recurred {count}x",
+      "factsHeading": "Triggering facts",
+      "evidenceHeading": "Evidence references",
+      "remediationHeading": "Recommended remediation",
+      "linkedRecord": "Tracked Gap: {status}",
+      "inspectDetails": "Inspect & Remediate",
+      "moreActions": "More actions"
+    },
+    "drawer": {
+      "title": "Knowledge Gap Finding Details",
+      "close": "Close",
+      "recheck": "Recheck Current Facts",
+      "rechecking": "Rechecking…",
+      "recheckCleared": "Verified: triggering condition is no longer present. Finding cleared.",
+      "recheckStillPresent": "Rechecked: triggering condition is still active.",
+      "recheckUnavailable": "Evaluation unavailable: authoritative data service could not be reached. Finding state preserved.",
+      "aiExplanationHeading": "Continuity Explanation",
+      "requestAiExplanation": "Generate AI Summary",
+      "generatingAiExplanation": "Generating summary…",
+      "aiExplanationAdvisory": "Optional AI summary only paraphrases deterministic facts and never alters the rule verdict.",
+      "aiExplanationUnavailable": "AI explanation is currently unavailable; deterministic facts and remediation remain active.",
+      "deterministicSummaryLabel": "Deterministic finding",
+      "continuityImpactLabel": "Continuity impact",
+      "nextStepLabel": "Recommended next step",
+      "authorizedActionsHeading": "Authorized Actions",
+      "versionConflict": "This finding changed concurrently. Refreshed to latest state — review before confirming again."
+    },
+    "actions": {
+      "openTask": "Open Task",
+      "openCaptureEditor": "Open Capture Editor",
+      "openIndexingDetail": "Inspect Failed Indexing",
+      "openDocumentReview": "Open Document Review",
+      "openWorkReport": "Open Work Report",
+      "openHandover": "Open Handover",
+      "openHandoverFollowUps": "Open Handover Follow-ups",
+      "openConflictResolution": "Open Conflict Inbox",
+      "retryIndexing": "Retry Indexing",
+      "createGapRecord": "Create Gap Record",
+      "createRemediationTask": "Create Remediation Task",
+      "remediationSuccess": "Remediation action completed.",
+      "retryTriggered": "Indexing retry requested.",
+      "taskCreated": "Remediation task {key} created.",
+      "gapRecordCreated": "Knowledge Gap record submitted."
+    },
+    "records": {
+      "emptyTitle": "No formal Knowledge Gap records yet",
+      "emptyDescription": "Formal DATN-413 Knowledge Gap records are created only when an authorized user explicitly submits one from a finding or report.",
+      "reasonLabel": "Reason",
+      "reasons": {
+        "INSUFFICIENT_EVIDENCE": "Insufficient evidence",
+        "REQUIRED_KNOWLEDGE_MISSING": "Required knowledge missing",
+        "REQUIRED_KNOWLEDGE_OVERDUE": "Required knowledge overdue"
+      },
+      "referencesHeading": "Linked references",
+      "referenceUnavailable": "Unavailable (revoked or not authorized)",
+      "startProgress": "Start Progress",
+      "resolve": "Resolve Gap",
+      "resolvedBy": "Resolved at {time}",
+      "resolutionNoteLabel": "Resolution note"
+    },
+    "createModal": {
+      "title": "Submit Formal Knowledge Gap Record",
+      "taskTitle": "Create Remediation Task",
+      "description": "Confirm submission. Official records are created only upon your explicit action.",
+      "fieldTitle": "Summary title",
+      "fieldTitlePlaceholder": "Describe the missing or blocked knowledge",
+      "fieldDescription": "Context and impact",
+      "fieldDescriptionPlaceholder": "Explain what knowledge is needed and why it affects continuity",
+      "fieldReason": "Reason",
+      "fieldSeverity": "Severity",
+      "cancel": "Cancel",
+      "confirmSubmit": "Confirm & Submit",
+      "submitting": "Submitting…",
+      "validationError": "Please enter a title and description (at least 3 characters)."
+    },
+    "resolveModal": {
+      "title": "Resolve Knowledge Gap Record",
+      "description": "Resolution is permanent (DATN-413 R0.8). Provide a resolution note and linked evidence reference, or explain why no reference exists.",
+      "fieldNote": "Resolution note",
+      "fieldNotePlaceholder": "Summarize how the knowledge gap was resolved and what was verified",
+      "fieldRefKind": "Evidence reference type (optional)",
+      "fieldRefId": "Evidence reference ID (optional 24-hex)",
+      "refNone": "No reference (explain in note, min 15 chars)",
+      "cancel": "Cancel",
+      "confirm": "Confirm Resolution",
+      "resolving": "Resolving…",
+      "validationError": "Provide a resolution note (>= 15 characters when no reference is attached)."
+    },
+    "handoverPanel": {
+      "title": "Handover Knowledge Gaps (G09)",
+      "subtitle": "Single source of truth for deterministic continuity risks affecting this Handover.",
+      "openFullWorkspace": "Open Knowledge Gap Workspace",
+      "empty": "No active Knowledge Gap findings detected for this Handover.",
+      "unavailable": "Handover gap evaluation is currently unavailable — unknown status is not treated as healthy."
+    },
+    "states": {
+      "loading": "Loading Knowledge Gap findings…",
+      "emptyTitle": "No matching Knowledge Gap findings",
+      "emptyDescription": "No active findings match the selected filters for your authorized scope.",
+      "emptyNeverRun": "Run deterministic detection to evaluate tasks, documents, knowledge availability, handovers, and conflicts.",
+      "disabledTitle": "Knowledge Gap detection is not enabled",
+      "disabledDescription": "This feature is currently disabled for this workspace.",
+      "unauthorizedTitle": "Access restricted",
+      "unauthorizedDescription": "Active project membership is required to view Knowledge Gap findings for this project.",
+      "errorTitle": "Could not load Knowledge Gap findings",
+      "retry": "Retry"
+    },
+    "explanations": {
+      "GAP_01_HIGH_PRIORITY_HANDOVER_TASK_NO_NOTE": "High-priority task {taskKey} ({priority}) is included in an open Handover but has 0 confirmed Work Notes.",
+      "GAP_01_HANDOVER_TASK_NO_NOTE": "Task {taskKey} ({priority}) is included in an open Handover but has 0 confirmed Work Notes.",
+      "GAP_02_REQUIRED_ITEM_GAP_REMAINS": "This required Handover item is explicitly marked GAP_REMAINS and lacks sufficient implementation knowledge.",
+      "GAP_03_VALIDATION_CHANGES_REQUESTED": "Required validation evidence for this Handover item has changes requested from review.",
+      "GAP_03_VALIDATION_PENDING": "This Handover item requires validation evidence, which is still pending review.",
+      "GAP_04_PINNED_SOURCE_REVOKED": "A pinned {sourceKind} source (v{pinnedVersion}) referenced by this Handover has been revoked or is no longer eligible/readable.",
+      "GAP_04_PINNED_SOURCE_SUPERSEDED": "Pinned {sourceKind} v{pinnedVersion} has been superseded by newer approved version v{currentVersion} (version drift).",
+      "GAP_04_SOURCE_KNOWLEDGE_REVOKED": "{sourceKind} v{approvedVersion} has been revoked from AI knowledge availability.",
+      "GAP_05_PENDING_REVIEW": "{sourceKind} v{version} is currently awaiting human review and is not yet eligible for AI retrieval. This is not confirmed missing knowledge.",
+      "GAP_05_INDEX_FAILED": "Approved {sourceKind} v{approvedVersion} failed knowledge indexing ({sanitizedErrorCode}). This is an indexing availability failure, not confirmed missing knowledge.",
+      "GAP_05_INDEX_QUEUED": "Approved {sourceKind} v{approvedVersion} is queued for knowledge indexing ({progress}%). Availability is not yet confirmed indexed.",
+      "GAP_05_INDEX_INDEXING": "Approved {sourceKind} v{approvedVersion} is currently indexing ({progress}%). Availability is not yet confirmed indexed.",
+      "GAP_05_INDEX_PAUSED": "Approved {sourceKind} v{approvedVersion} has paused knowledge indexing ({progress}%). Availability is not yet confirmed indexed.",
+      "GAP_05_INDEX_UNVERIFIED": "Knowledge availability for approved {sourceKind} v{approvedVersion} is UNVERIFIED. Unknown indexing status is never treated as healthy.",
+      "GAP_05_TASK_NOTE_PENDING_REVIEW": "A submitted Task Note is awaiting review. Pending review content is not treated as missing knowledge.",
+      "GAP_05_EVALUATION_UNAVAILABLE": "Knowledge availability could not be evaluated because the Capture/Knowledge service was unavailable. Unknown status is never reported as healthy.",
+      "GAP_06_HANDOVER_READINESS_BLOCKER": "Authoritative Handover readiness check reported blocker {blockerCode} on this open Handover.",
+      "GAP_06_EVALUATION_UNAVAILABLE": "Handover readiness data could not be evaluated because the Handover service was unavailable. This state is unknown, not healthy.",
+      "GAP_07_UNRESOLVED_CONFLICT": "Unresolved knowledge conflict ({conflictSubtype}, status {status}) reported by the Conflict Resolution service.",
+      "GAP_07_EVALUATION_UNAVAILABLE": "Unresolved knowledge conflicts could not be checked because the Knowledge Engine conflict service was unavailable. This state is unknown, not healthy.",
+      "GAP_09_ITEM_NEEDS_CLARIFICATION": "The successor marked this Handover item as NEEDS_CLARIFICATION and clarification remains outstanding.",
+      "GAP_09_FOLLOW_UP_OVERDUE": "Handover clarification follow-up is still OPEN past its due date ({dueAt}).",
+      "GAP_09_FOLLOW_UP_OPEN": "Handover clarification follow-up is OPEN and due by {dueAt}."
+    },
+    "remediations": {
+      "ADD_TASK_WORK_NOTE": "Open the Capture Work Notes editor for this task to document implementation decisions, edge cases, and current state.",
+      "COMPLETE_HANDOVER_ITEM_KNOWLEDGE": "Open the Handover workspace to supply the missing implementation documentation and publish an updated revision.",
+      "SUBMIT_OR_REVIEW_VALIDATION_EVIDENCE": "Open the Handover workspace to submit or review the required verification evidence.",
+      "RESOLVE_HANDOVER_CLARIFICATION": "Open the Handover follow-ups panel to address the successor clarification request.",
+      "REPLACE_REVOKED_HANDOVER_SOURCE": "Open the Handover workspace to replace the revoked source with an approved current source and publish an updated revision.",
+      "UPDATE_SUPERSEDED_HANDOVER_SOURCE": "Review the newer approved version and publish an updated Handover revision referencing the current version.",
+      "RESOLVE_HANDOVER_BLOCKER": "Open the Handover workspace to resolve the reported readiness blocker through the standard Handover workflow.",
+      "RESOLVE_HANDOVER_FOLLOW_UP": "Open the Handover follow-ups panel so the assigned owner can provide the clarification and mark it resolved.",
+      "RETRY_EVALUATION_WHEN_SERVICE_AVAILABLE": "Verify upstream service health and re-run Knowledge Gap detection once available.",
+      "REVIEW_PENDING_SOURCE": "Open the document review workflow for an authorized reviewer to approve or request changes.",
+      "INSPECT_OR_RETRY_FAILED_INDEXING": "Open failed indexing details to inspect the sanitized error and retry indexing if authorized.",
+      "MONITOR_OR_RESUME_INDEXING": "Open the document knowledge status to monitor or resume indexing until confirmed indexed.",
+      "VERIFY_KNOWLEDGE_AVAILABILITY": "Open the document knowledge status to verify or retry synchronization with the knowledge engine.",
+      "REVIEW_OR_REPLACE_REVOKED_SOURCE": "Review whether a replacement approved document is required or restore access through the authorized review workflow.",
+      "REVIEW_PENDING_TASK_NOTE": "Open the Capture Work Notes workspace to review the submitted note.",
+      "RESOLVE_KNOWLEDGE_CONFLICT": "Open the Knowledge Conflicts inbox so an authorized reviewer can choose the authoritative source or scope both claims."
+    },
+    "ruleRationales": {
+      "GAP-01": "Tasks included in an open Handover with 0 confirmed Work Notes (authoritative Handover preflight policy; standalone completed tasks outside Handover do not mandate a Work Note).",
+      "GAP-02": "Required Handover revision items explicitly marked GAP_REMAINS during content review.",
+      "GAP-03": "Handover revision items with evidenceRequired=true whose evidence review is PENDING or CHANGES_REQUESTED.",
+      "GAP-04": "Pinned Handover sources that are revoked, ineligible, or superseded by a newer approved version, and approved sources revoked from AI knowledge availability (age alone is never flagged).",
+      "GAP-05": "Wave 2 Knowledge Availability pipeline states (FAILED indexing, QUEUED/INDEXING/PAUSED, UNVERIFIED, or PENDING_REVIEW documents/reports/notes; indexing failure is never labeled missing knowledge).",
+      "GAP-06": "Authoritative Handover completion readiness blockers and preflight hard blockers reported verbatim by HandoverWorkflowService.",
+      "GAP-07": "Unresolved knowledge conflicts reported by the SAG Conflict Resolution service (PENDING_REVIEW, NEEDS_REVALIDATION, REVOKED_WINNER).",
+      "GAP-08": "Not applicable: no project policy currently mandates explicit knowledge_relations links on tasks or documents.",
+      "GAP-09": "Open Handover clarification follow-ups (overdue vs active by dueAt) and Handover items marked NEEDS_CLARIFICATION.",
+      "GAP-10": "Not implemented: no reliable ownership/coverage workflow exists yet; speculative employee risk/productivity scoring and attrition inference are strictly prohibited."
+    }
+  },
+  "captureAssistant": {
+    "common": {
+      "badge": "Capture Assistant",
+      "humanReviewNotice": "Draft preview — nothing saves until you apply.",
+      "modeDeterministic": "Structured rules",
+      "modeLlmHybrid": "AI hybrid",
+      "compareTitle": "Compare original vs proposed",
+      "originalLabel": "Original draft",
+      "proposedLabel": "Proposed draft",
+      "selectSectionsLabel": "Select sections to apply",
+      "applyTitleCheckbox": "Also apply suggested title: {title}",
+      "applySelected": "Apply selected changes",
+      "applySelectedReplace": "Replace selected sections",
+      "applySelectedAppend": "Append selected sections",
+      "discard": "Discard",
+      "regenerate": "Regenerate",
+      "cancel": "Cancel",
+      "close": "Close",
+      "staleWarning": "Your draft changed after this proposal was generated. Keep your edits or click Regenerate.",
+      "selectAtLeastOne": "Select at least one section or reference to apply.",
+      "appliedBanner": "Selected changes were applied to your editor draft. Review them and click Save explicitly.",
+      "discardedBanner": "AI proposal discarded. Your original draft was not modified.",
+      "cancelledBanner": "AI request cancelled. Your draft is unchanged.",
+      "requestFailed": "Could not generate an AI proposal right now. Your draft is safe and unchanged.",
+      "timeoutError": "AI provider timed out. Your draft is safe and unchanged.",
+      "forbiddenError": "Only the draft author can run or apply AI assistance on this item.",
+      "featureUnavailable": "Capture Assistant is currently disabled for this workspace.",
+      "loading": "Preparing grounded proposal…",
+      "applying": "Applying selected changes…",
+      "provenance": {
+        "OPERATIONAL_FACT": "Operational Task data",
+        "VERIFIED_KNOWLEDGE": "Verified Project knowledge",
+        "USER_PROVIDED": "User-provided input",
+        "UNREVIEWED_CONTENT": "Unreviewed content"
+      },
+      "sectionChanged": "Updated",
+      "sectionNotProvided": "Not provided",
+      "noChanges": "No changes detected in this section."
+    },
+    "workNote": {
+      "title": "Work Note Assistant",
+      "subtitle": "Structure your factual notes, improve clarity, spot missing continuity details, and review authorized Project references.",
+      "trigger": "Work Note Assistant",
+      "actions": {
+        "structure": "Structure my note",
+        "clarify": "Improve clarity",
+        "detectMissing": "Detect missing info",
+        "suggestReferences": "Suggest references"
+      },
+      "emptyDraftHint": "Write at least a brief factual note first (for example: \"Fixed refresh token issue.\").",
+      "missingInfoHeading": "Missing continuity information ({count})",
+      "noMissingInfo": "No critical continuity gaps detected in this draft.",
+      "questionsHeading": "Suggested clarification questions ({count})",
+      "referencesHeading": "Authorized Project references ({count})",
+      "referencesNotice": "References are never attached automatically. Check the verified sources you want to include in your References section.",
+      "noReferences": "No authorized eligible Project documents matched this note.",
+      "referenceVersion": "v{version}",
+      "severity": {
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low"
+      },
+      "nonFabricationBadge": "Strict non-fabrication: user facts stay user-provided"
+    },
+    "workReport": {
+      "title": "Periodic Work Report Assistant",
+      "subtitle": "Synthesize a grounded report draft strictly from your authorized Tasks, activity, notes, and approved knowledge within this reporting window.",
+      "trigger": "AI Report Assistant",
+      "actions": {
+        "generate": "Generate draft",
+        "improve": "Improve draft",
+        "regenerate": "Regenerate"
+      },
+      "periodWindowLabel": "Reporting window: {start} → {end} ({timezone}, start inclusive / end exclusive)",
+      "insufficientActivityBanner": "No recorded task activity, worklogs, or task notes were found for this period. Missing hours and metrics are not fabricated.",
+      "operationalDisclaimer": "Operational Task records are shown separately from approved Project knowledge and are never labeled as reviewed knowledge.",
+      "summary": {
+        "completed": "{count} completed",
+        "inProgress": "{count} in progress",
+        "planned": "{count} planned",
+        "blocked": "{count} blocked/overdue",
+        "unrecorded": "{count} assigned w/o activity",
+        "hours": "{hours} logged",
+        "notes": "{count} notes",
+        "verifiedDocs": "{count} verified docs"
+      },
+      "categories": {
+        "COMPLETED": "Completed",
+        "IN_PROGRESS": "In progress",
+        "PLANNED": "Planned",
+        "BLOCKED": "Blocked",
+        "UNKNOWN": "Unknown / Unrecorded",
+        "USER_NOTES": "Author notes",
+        "VERIFIED_KNOWLEDGE": "Verified knowledge"
+      },
+      "previousReportsHeading": "Authorized previous reports ({count})",
+      "verifiedCitationsHeading": "Verified Project knowledge citations ({count})"
+    }
+  },
+  "handoverCopilot": {
+    "title": "Handover Copilot",
+    "subtitle": "Revision-bound onboarding guide, reading plan, knowledge gaps, and grounded Q&A for this handover.",
+    "badgeAdvisory": "Advisory assistance",
+    "badgeOperational": "Live operational state",
+    "badgeHistoricalRevision": "Published revision snapshot",
+    "badgeReadOnly": "Read-only assistant",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "loadingTitle": "Loading Handover Copilot",
+    "loadingBody": "Resolving live handover state, authorized sources, and knowledge gaps…",
+    "unpublishedTitle": "Publish a revision to unlock Handover Copilot",
+    "unpublishedBody": "Handover Copilot binds reading plans, clarifications, and grounded answers to an immutable published revision. Publish a revision first using the existing Handover workflow.",
+    "cancelledTitle": "Handover cancelled",
+    "cancelledBody": "This handover has been cancelled. Copilot generation and AI Q&A are disabled; historical records remain read-only.",
+    "completedBanner": "This handover is completed. You can still inspect the reading plan, update your personal reading progress, and ask read-only grounded questions; generating plans, submitting follow-ups, and modifying historical revisions or receipts are disabled.",
+    "deniedTitle": "Handover Copilot unavailable",
+    "deniedBody": "You do not have active permission to access Copilot for this handover.",
+    "loadErrorTitle": "Could not load Handover Copilot",
+    "loadErrorFallback": "Failed to load Handover Copilot data. Please try again.",
+    "staleBannerTitle": "Reading plan is outdated",
+    "staleBannerBody": "The handover revision, successor assignment, or referenced evidence changed since this plan was generated. Regenerate to align with the current authorized scope.",
+    "staleBannerBodyReadOnly": "The handover revision, successor assignment, or referenced evidence changed after this plan was generated. Inaccessible or revoked sources are withheld automatically.",
+    "staleReason": {
+      "REVISION_CHANGED": "A newer handover revision was published",
+      "ASSIGNMENT_CHANGED": "Successor assignment epoch changed",
+      "EVIDENCE_OUTDATED": "One or more referenced sources have newer versions",
+      "EVIDENCE_REVOKED_OR_DENIED": "One or more previously referenced sources are no longer accessible",
+      "HANDOVER_TERMINAL": "Handover is in a terminal state"
+    },
+    "roleBadge": {
+      "SUCCESSOR": "Successor view",
+      "COORDINATOR": "Coordinator view",
+      "DEPARTING": "Departing contributor view"
+    },
+    "overview": {
+      "heading": "Handover Overview",
+      "revisionLabel": "Revision #{number}",
+      "assignmentLabel": "Assignment v{version}",
+      "targetDateLabel": "Target date",
+      "overdueBadge": "Overdue",
+      "departingLabel": "Departing",
+      "successorLabel": "Successor",
+      "coordinatorLabel": "Coordinator",
+      "unassigned": "Unassigned",
+      "acceptanceLabel": "Package acceptance",
+      "acceptedYes": "Accepted (Rev #{number})",
+      "acceptedNo": "Not yet accepted",
+      "transferLabel": "Task transfer",
+      "transferSummary": "{transferred}/{selected} transferred",
+      "completionLabel": "Completion readiness",
+      "canCompleteYes": "Ready to complete",
+      "canCompleteNo": "{count} required pending",
+      "authoritativeNotice": "Copilot never accepts, transfers, or completes handovers. Use the official workflow controls below.",
+      "jumpAccept": "Go to official acceptance",
+      "jumpTasks": "View tasks & transfers",
+      "jumpChecklist": "Open understanding checklist",
+      "jumpFollowUps": "Manage follow-ups",
+      "tasksHeading": "Related Tasks ({count})",
+      "tasksEmpty": "No authorized tasks in this handover scope.",
+      "taskHasNote": "Has note",
+      "taskMissingNote": "No note",
+      "keyDecisionsHeading": "Published Revision Items & Decisions ({count})",
+      "keyDecisionsEmpty": "No accessible published items in this revision.",
+      "itemRequired": "Required",
+      "itemOptional": "Optional",
+      "itemGapRemains": "Gap remains",
+      "itemSourceChanged": "Source updated",
+      "blockersHeading": "Known Blockers ({count})",
+      "blockersEmpty": "No active blockers detected.",
+      "handoverStatuses": {
+        "OPEN": "Open",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled"
+      },
+      "lifecycleStages": {
+        "PRE_PUBLICATION": "Pre-publication",
+        "AWAITING_ACCEPTANCE": "Awaiting successor acceptance",
+        "ACCEPTED_PENDING_TRANSFER": "Accepted · Pending task transfer",
+        "TRANSFER_ATTENTION_REQUIRED": "Task transfer needs attention",
+        "IN_PROGRESS_FOLLOW_UPS": "In progress · Open follow-ups",
+        "READY_TO_COMPLETE": "Ready to complete",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled"
+      },
+      "transferStates": {
+        "PENDING": "Pending transfer",
+        "COMMITTED": "Transferred",
+        "TRANSFERRED": "Transferred",
+        "ALREADY_ASSIGNED": "Already assigned to successor",
+        "CONFLICT": "Assignee conflict",
+        "UNKNOWN": "Transfer state unknown",
+        "DRIFTED": "Assignee drifted",
+        "SKIPPED": "Skipped",
+        "DEPARTING": "With departing owner"
+      },
+      "blockerCodes": {
+        "HANDOVER_NOT_OPEN": "Handover is not open",
+        "SUCCESSOR_NOT_ASSIGNED": "Successor is not assigned",
+        "NO_PUBLISHED_REVISION": "No published revision yet",
+        "PACKAGE_NOT_ACCEPTED_BY_CURRENT_SUCCESSOR": "Package not yet accepted by current successor",
+        "ACCEPTANCE_REQUIRED": "Successor acceptance required",
+        "REQUIRED_ITEM_DEPENDENCY_UNAVAILABLE": "Required item dependency is unavailable",
+        "REQUIRED_ITEM_SOURCE_OUTDATED": "Required item source has a newer version",
+        "REQUIRED_ITEM_GAP_REMAINS": "Required item still has unresolved gaps",
+        "REQUIRED_ITEM_NOT_UNDERSTOOD": "Required item not yet marked understood",
+        "REQUIRED_ITEM_EVIDENCE_UNAPPROVED": "Required item validation evidence is unapproved",
+        "OPTIONAL_ITEM_UNRESOLVED_WITHOUT_EXCEPTION": "Optional item unresolved without exception",
+        "TASK_TRANSFER_PENDING": "Task transfer is still pending",
+        "TASK_TRANSFER_DISPATCHED": "Task transfer is in progress",
+        "TASK_TRANSFER_UNKNOWN": "Task transfer state needs reconciliation",
+        "TASK_TRANSFER_PARTIAL": "Task transfer is only partially complete",
+        "TASK_TRANSFER_CONFLICT": "Task transfer has an assignee conflict",
+        "SELECTED_TASK_TRANSFER_NOT_CONFIRMED": "Selected task transfer not yet confirmed",
+        "SELECTED_TASK_NOT_FOUND": "Selected task no longer exists",
+        "SELECTED_TASK_ASSIGNEE_DRIFTED": "Selected task assignee changed outside handover",
+        "TASK_BLOCKED": "Blocked task",
+        "OPEN_FOLLOW_UP": "Open follow-up",
+        "READINESS_BLOCKER": "Handover readiness blocker"
+      }
+    },
+    "readingPlan": {
+      "heading": "Recommended Reading Plan",
+      "subtitle": "Ordered from eligible, currently authorized official evidence with exact versions. No speculative time estimates.",
+      "generateCta": "Generate reading plan",
+      "regenerateCta": "Regenerate plan",
+      "generating": "Generating plan…",
+      "emptyTitle": "No reading plan generated for this revision and assignment yet",
+      "emptyBody": "Generate a reading plan bound to the current published revision and authorized official sources.",
+      "emptyNoPermission": "No active reading plan has been generated for this revision yet.",
+      "emptyNoSources": "No eligible authorized official sources are available for reading recommendations.",
+      "degradedNotice": "Project search enrichment was unavailable; this plan was built deterministically from authorized revision evidence.",
+      "progressNotice": "Personal reading progress is private to you and strictly separate from official item acknowledgement and handover acceptance.",
+      "progressSummary": "{read}/{total} marked read (personal only)",
+      "boundMeta": "Bound to Rev #{revision} · Assignment v{assignment} · Plan v{planVersion}",
+      "openSource": "Open source v{version}",
+      "pinnedBadge": "Pinned in revision",
+      "projectRelatedBadge": "Project knowledge",
+      "outdatedBadge": "Newer version available (v{current})",
+      "categories": {
+        "PROJECT_TASK_OVERVIEW": "1. Project & Task Overview",
+        "ARCHITECTURE": "2. Architecture",
+        "API_CONTRACTS": "3. API & Integration Contracts",
+        "IMPLEMENTATION_DECISIONS": "4. Implementation Decisions",
+        "OPERATIONAL_PROCEDURES": "5. Operational Procedures",
+        "RISKS_LIMITATIONS": "6. Known Risks & Limitations",
+        "UNRESOLVED_QUESTIONS": "7. Unresolved Questions"
+      },
+      "priorities": {
+        "CRITICAL": "Critical",
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low"
+      },
+      "reasons": {
+        "REQUIRED_REVISION_EVIDENCE": "Required evidence for published handover item",
+        "HIGH_PRIORITY_TASK_CONTEXT": "Supports high-priority task being transferred",
+        "ARCHITECTURE_FOUNDATION": "Core architecture context for continuing work",
+        "API_CONTRACT_REFERENCE": "API or integration contract reference",
+        "IMPLEMENTATION_DECISION": "Key implementation decision record",
+        "OPERATIONAL_RUNBOOK": "Operational runbook or deployment procedure",
+        "RISK_OR_GAP_CONTEXT": "Highlights known risks, caveats, or limitations",
+        "FOLLOW_UP_CONTEXT": "Backing evidence for an unresolved gap or clarification",
+        "RELATED_PROJECT_KNOWLEDGE": "Authorized project knowledge related to handover scope"
+      },
+      "availability": {
+        "AVAILABLE_CURRENT": "Current",
+        "AVAILABLE_OUTDATED": "Outdated",
+        "PENDING_INDEX": "Indexing pending",
+        "INDEX_FAILED": "Index failed"
+      },
+      "readingStates": {
+        "UNREAD": "Unread",
+        "OPENED": "Opened",
+        "READ": "Read"
+      },
+      "errorFallback": "Could not update reading plan. Please retry."
+    },
+    "coordinatorReview": {
+      "heading": "Optional Coordinator Review",
+      "advisoryBadge": "Optional · Non-blocking",
+      "advisoryHint": "Reviewing this reading plan is optional and advisory. It does not publish a revision, accept the handover, or block the successor.",
+      "statusLabel": "Review status",
+      "statuses": {
+        "NOT_REVIEWED": "Not reviewed",
+        "APPROVED": "Approved guidance",
+        "CHANGES_REQUESTED": "Changes requested",
+        "REJECTED": "Rejected"
+      },
+      "outcomeLabel": "Review outcome",
+      "noteLabel": "Review note",
+      "notePlaceholder": "Add concise guidance or requested adjustments for this reading plan…",
+      "noteRequired": "Please enter a review note.",
+      "submitCta": "Save advisory review",
+      "submitting": "Saving…",
+      "reviewedBy": "Reviewed by {name}",
+      "historyHeading": "Review history ({count})",
+      "errorFallback": "Could not save coordinator review."
+    },
+    "gaps": {
+      "heading": "Knowledge Gaps (G09)",
+      "subtitle": "Single source of truth from Knowledge Gap Detection. Advisory only — completion remains governed by authoritative Handover readiness.",
+      "openWorkspace": "Open Knowledge Gaps",
+      "statusVerified": "Evaluated",
+      "statusPartial": "Partially unavailable",
+      "statusUnavailable": "Evaluation unavailable",
+      "statusNeverRun": "Not evaluated yet",
+      "unavailableBody": "Knowledge Gap evaluation is currently unavailable or disabled. Unavailable status does not mean the handover is healthy.",
+      "emptyHealthy": "No active knowledge gaps detected for your authorized scope in this handover.",
+      "statusClass": {
+        "CONFIRMED_VIOLATION": "Confirmed gap",
+        "POTENTIAL_IMPROVEMENT": "Potential improvement",
+        "INSUFFICIENT_INFORMATION": "Pending / insufficient info",
+        "EVALUATION_UNAVAILABLE": "Evaluation unavailable"
+      }
+    },
+    "clarifications": {
+      "heading": "Clarifications & Follow-Ups",
+      "subtitle": "Existing open follow-ups are clearly separated from AI clarification suggestions. Suggestions are never auto-submitted.",
+      "existingHeading": "Existing Follow-Ups ({count})",
+      "existingEmpty": "No open or resolved follow-ups for this handover.",
+      "statusOpen": "Open",
+      "statusResolved": "Resolved",
+      "assignedToMe": "Assigned to you",
+      "ownerLabel": "Owner: {name}",
+      "suggestionsHeading": "Suggested Clarification Questions ({count})",
+      "suggestionsEmpty": "No new clarification suggestions right now.",
+      "submitCta": "Submit as follow-up",
+      "advisoryBadge": "Advisory suggestion",
+      "advisoryReason": {
+        "NOT_BOUND_TO_REVISION_ITEM": "Not linked to a specific revision item — ask your coordinator directly.",
+        "FOLLOW_UP_ALREADY_EXISTS": "This revision item already has a follow-up.",
+        "SUCCESSOR_ONLY_ACTION": "Only the current successor can submit item clarification follow-ups.",
+        "HANDOVER_NOT_OPEN": "Follow-ups can only be submitted while the handover is OPEN."
+      },
+      "modalTitle": "Submit clarification via Handover follow-up workflow",
+      "modalDescription": "Submitting creates an official NEEDS_CLARIFICATION acknowledgement and a single KNOWLEDGE_GAP follow-up for this revision item.",
+      "modalItemLabel": "Revision item",
+      "modalQuestionLabel": "Clarification question",
+      "modalQuestionRequired": "Please enter your clarification question.",
+      "modalConfirm": "Submit follow-up",
+      "modalCancel": "Cancel",
+      "submitting": "Submitting…",
+      "submitSuccess": "Clarification submitted via the official follow-up workflow.",
+      "submitErrorFallback": "Could not submit clarification follow-up.",
+      "evidenceReviewStatuses": {
+        "PENDING": "Pending review",
+        "CHANGES_REQUESTED": "Changes requested",
+        "APPROVED": "Approved",
+        "NOT_REQUIRED": "Not required"
+      },
+      "templates": {
+        "GAP_01_MISSING_TASK_NOTE": {
+          "question": "What implementation context, edge cases, and next steps should be captured for {target} where a task note is missing?",
+          "rationale": "Triggered by Knowledge Gap GAP-01: task note missing in handover scope."
+        },
+        "GAP_02_MISSING_IMPLEMENTATION": {
+          "question": "What remaining implementation knowledge is needed to close the recorded gap on \"{target}\"?",
+          "rationale": "Triggered by Knowledge Gap GAP-02: missing implementation context."
+        },
+        "GAP_03_MISSING_VALIDATION": {
+          "question": "What validation steps or acceptance evidence are required to verify \"{target}\"?",
+          "rationale": "Triggered by Knowledge Gap GAP-03: validation evidence missing or unapproved."
+        },
+        "GAP_04_OUTDATED_SOURCE": {
+          "question": "Which updated source version replaces the outdated or unavailable reference in \"{target}\", and what changed?",
+          "rationale": "Triggered by Knowledge Gap GAP-04: pinned source is outdated or unavailable."
+        },
+        "GAP_06_READINESS_BLOCKER": {
+          "question": "What action or clarification is needed to clear readiness blocker ({blockerLabel}) on \"{target}\"?",
+          "rationale": "Triggered by Knowledge Gap GAP-06: Handover readiness blocker ({blockerLabel})."
+        },
+        "GAP_07_CONFLICTING_EVIDENCE": {
+          "question": "How should the unresolved knowledge conflict affecting \"{target}\" be resolved before continuing work?",
+          "rationale": "Triggered by Knowledge Gap GAP-07: unresolved conflict across knowledge sources."
+        },
+        "GAP_09_OPEN_FOLLOW_UP": {
+          "question": "What answer or supporting evidence is needed to resolve the open follow-up for \"{target}\"?",
+          "rationale": "Triggered by Knowledge Gap GAP-09: open handover clarification follow-up."
+        },
+        "GAP_GENERIC": {
+          "question": "What clarification is needed to address {ruleId} on \"{target}\"?",
+          "rationale": "Triggered by Knowledge Gap rule {ruleId}."
+        },
+        "ITEM_GAP_REMAINS": {
+          "question": "Regarding handover item \"{target}\": what specific missing details or decisions remain unresolved?",
+          "rationale": "Revision item \"{target}\" is marked as having remaining knowledge gaps."
+        },
+        "ITEM_SOURCE_DRIFT": {
+          "question": "A pinned source referenced by \"{target}\" has a newer version. Do the documented steps or decisions in this item still apply?",
+          "rationale": "Pinned source version for \"{target}\" drifted from the current version."
+        },
+        "ITEM_EVIDENCE_REQUIRED": {
+          "question": "For \"{target}\", what exact verification checks and links are expected to satisfy the required validation evidence?",
+          "rationale": "Item \"{target}\" requires validation evidence (current review: {reviewStatusLabel})."
+        },
+        "TASK_BLOCKED": {
+          "question": "Task {taskKey} (\"{taskTitle}\") is currently blocked. What dependency or decision is needed to unblock it?",
+          "rationale": "Live operational task status is Blocked for {taskKey}."
+        },
+        "TASK_MISSING_NOTE": {
+          "question": "Task {taskKey} (\"{taskTitle}\") has no task note recorded yet. What key technical caveats or current progress should the successor know?",
+          "rationale": "No task note is recorded yet for handover task {taskKey}."
+        }
+      }
+    },
+    "ask": {
+      "heading": "Ask Handover Copilot",
+      "subtitle": "Grounded strictly in current published revision official sources. Private to your session — never shared across participants or successors.",
+      "departingPrivacyNote": "This session is private to you. Successor conversations and reading progress are never visible here.",
+      "inputLabel": "Ask about tasks, decisions, risks, or procedures",
+      "inputPlaceholder": "Ask a grounded question about this handover…",
+      "sendCta": "Ask Copilot",
+      "sending": "Answering…",
+      "clearCta": "Clear session",
+      "emptyHint": "Ask a question about the tasks, architecture, contracts, or blockers in this handover revision.",
+      "starter1": "What are the highest-priority tasks and known blockers in this handover?",
+      "starter2": "Which official documents explain the architecture and integration contracts?",
+      "starter3": "What knowledge gaps or open clarifications remain before acceptance?",
+      "actionNotPermittedTitle": "Action requires human workflow",
+      "actionNotPermittedCta": "Go to authoritative workflow",
+      "revokedTitle": "Answer withheld by security guard",
+      "revokedBody": "One or more cited sources are no longer authorized or were revoked.",
+      "insufficientTitle": "Insufficient grounded evidence",
+      "citationsHeading": "Verified citations",
+      "packageGroundedBadge": "Grounded in handover package context",
+      "errorFallback": "Could not answer right now. Please try again."
+    },
+    "workspaceTab": {
+      "label": "Handover Copilot",
+      "hubHint": "Reading plan, knowledge gaps & grounded Q&A",
+      "modeABannerTitle": "AI Handover Copilot is available",
+      "modeABannerBody": "Inspect the revision-bound overview, ordered reading plan, G09 knowledge gaps, and optional coordinator review.",
+      "modeABannerCta": "Open Handover Copilot"
     }
   }
 }
