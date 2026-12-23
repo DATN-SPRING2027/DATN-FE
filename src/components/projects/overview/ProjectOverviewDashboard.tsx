@@ -16,7 +16,9 @@ import {
   useProjectTaskNotesQuery,
 } from "@/lib/queries/work-notes/useWorkNotes";
 import ProjectAiInsightsCard, {
-  type InsightRowState,
+  type AtRiskInsightState,
+  type HandoverInsightState,
+  type KnowledgeGapInsightState,
 } from "./ProjectAiInsightsCard";
 import ProjectMyTasksCard from "./ProjectMyTasksCard";
 import ProjectOverviewKpiStrip from "./ProjectOverviewKpiStrip";
@@ -86,13 +88,18 @@ export default function ProjectOverviewDashboard({
     ],
   );
 
-  const atRiskTasksInsight: InsightRowState = taskSummaryQuery.isLoading
+  const atRiskTasksInsight: AtRiskInsightState = taskSummaryQuery.isLoading
     ? { status: "loading" }
     : taskSummaryQuery.isError || !taskMetrics
       ? { status: "unavailable" }
-      : { status: "ready", count: taskMetrics.atRisk };
+      : {
+          status: "ready",
+          count: taskMetrics.atRisk,
+          overdue: taskMetrics.overdue,
+          upcoming: taskMetrics.dueNext7Days,
+        };
 
-  const knowledgeGapsInsight: InsightRowState =
+  const knowledgeGapsInsight: KnowledgeGapInsightState =
     gapAvailability.isLoading || (gapFeatureEnabled && gapFindings.isLoading)
       ? { status: "loading" }
       : !gapFeatureEnabled ||
@@ -107,7 +114,7 @@ export default function ProjectOverviewDashboard({
               gapFindings.data.visibleSummary.reopened,
           };
 
-  const openHandoversInsight: InsightRowState = openHandoversQuery.isLoading
+  const openHandoversInsight: HandoverInsightState = openHandoversQuery.isLoading
     ? { status: "loading" }
     : openHandoversQuery.isError || !openHandoversQuery.data
       ? { status: "unavailable" }
@@ -117,6 +124,11 @@ export default function ProjectOverviewDashboard({
             openHandoversQuery.data.summary?.open ??
             openHandoversQuery.data.data.filter(
               (handover) => handover.status === "OPEN",
+            ).length,
+          overdueCount:
+            openHandoversQuery.data.summary?.overdue ??
+            openHandoversQuery.data.data.filter(
+              (handover) => handover.status === "OPEN" && handover.overdue,
             ).length,
         };
 
@@ -146,6 +158,7 @@ export default function ProjectOverviewDashboard({
         <div className="flex min-w-0 flex-col @4xl:col-span-5">
           <ProjectAiInsightsCard
             projectId={projectId}
+            asOf={taskSummaryQuery.data?.asOf}
             atRiskTasks={atRiskTasksInsight}
             knowledgeGaps={knowledgeGapsInsight}
             openHandovers={openHandoversInsight}

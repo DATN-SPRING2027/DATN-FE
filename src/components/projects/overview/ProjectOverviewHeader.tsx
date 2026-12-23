@@ -45,6 +45,8 @@ export default function ProjectOverviewHeader({
 
   const isPrivate = project.visibility === "PRIVATE";
   const isActive = project.status === "ACTIVE";
+  const showCodeBadge =
+    project.code.trim().toLowerCase() !== project.name.trim().toLowerCase();
   const visibleAvatars = members.slice(0, MAX_VISIBLE_AVATARS);
   const totalForOverflow = activeMemberTotal ?? members.length;
   const overflowCount = Math.max(0, totalForOverflow - visibleAvatars.length);
@@ -55,19 +57,21 @@ export default function ProjectOverviewHeader({
       <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
         <span
           aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-base font-bold tracking-tight text-brand-600 ring-1 ring-brand-500/15 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-400/20"
+          className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-base font-semibold tracking-tight text-brand-600 ring-1 ring-brand-500/15 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-400/20"
         >
           {project.code.slice(0, 2).toUpperCase()}
         </span>
 
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="max-w-full min-w-0 text-xl font-bold tracking-tight [overflow-wrap:anywhere] text-gray-900 sm:text-2xl dark:text-white/95">
+            <h1 className="max-w-full min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-gray-900 sm:text-2xl dark:text-white/95">
               {project.name}
             </h1>
-            <span className="inline-flex shrink-0 items-center rounded-md border border-gray-200/80 bg-gray-100 px-2 py-0.5 font-mono text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-              {project.code}
-            </span>
+            {showCodeBadge && (
+              <span className="inline-flex shrink-0 items-center rounded-md border border-gray-200/80 bg-gray-100 px-2 py-0.5 font-mono text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                {project.code}
+              </span>
+            )}
             <span
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${
                 isActive
@@ -87,7 +91,7 @@ export default function ProjectOverviewHeader({
 
           <div
             hidden={!showOverviewMeta}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-gray-600 dark:text-gray-400"
           >
             <span className="inline-flex items-center gap-1 font-medium">
               {isPrivate ? (
@@ -161,7 +165,7 @@ export default function ProjectOverviewHeader({
           </div>
 
           {project.description?.trim() && (
-            <p className="line-clamp-1 max-w-2xl text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+            <p className="line-clamp-1 max-w-2xl text-[13px] leading-relaxed text-gray-500 dark:text-gray-400">
               {project.description}
             </p>
           )}
@@ -173,7 +177,7 @@ export default function ProjectOverviewHeader({
           <Button
             variant="outline"
             size="sm"
-            className="h-9 shrink-0 rounded-xl bg-white! px-3.5! py-2! text-xs font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-gray-900!"
+            className="h-9 shrink-0 rounded-lg bg-white! px-3.5! py-2! text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-gray-900!"
             ariaLabel={memberLabels("openAdd")}
             startIcon={
               <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -186,7 +190,7 @@ export default function ProjectOverviewHeader({
 
         <Link
           href={workHref}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand-500 px-4 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-brand-500 dark:hover:bg-brand-400"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-3.5 text-xs font-medium whitespace-nowrap text-white transition-colors hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-brand-500 dark:hover:bg-brand-400"
         >
           <span>{t("overviewDashboard.openWorkBoard")}</span>
           <ArrowUpRightIcon

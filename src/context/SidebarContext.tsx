@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 
-export const SIDEBAR_DEFAULT_WIDTH = 240;
+export const SIDEBAR_DEFAULT_WIDTH = 256;
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 420;
 export const SIDEBAR_COLLAPSED_WIDTH = 64;

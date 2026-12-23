@@ -90,7 +90,7 @@ export default function ProjectOverviewKpiStrip({
         <Link
           key={card.key}
           href={workHref}
-          className="group min-w-0 rounded-2xl border border-gray-200/90 bg-white px-5 py-4 transition-colors hover:border-brand-300/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-500/40"
+          className="group min-w-0 rounded-xl border border-gray-200/90 bg-white px-4 py-3.5 transition-colors hover:border-brand-300/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-5 sm:py-4 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-500/40"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -99,7 +99,7 @@ export default function ProjectOverviewKpiStrip({
             {card.icon}
           </div>
 
-          <div className="mt-3 min-h-[36px]">
+          <div className="mt-2.5 min-h-[36px]">
             {isLoading ? (
               <div
                 aria-busy="true"
@@ -107,7 +107,7 @@ export default function ProjectOverviewKpiStrip({
               />
             ) : card.value !== null && !isError ? (
               <p
-                className={`text-3xl font-bold tracking-tight tabular-nums ${card.valueClass}`}
+                className={`text-[30px] leading-9 font-semibold tracking-tight tabular-nums ${card.valueClass}`}
               >
                 {card.value}
               </p>

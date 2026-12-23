@@ -139,18 +139,18 @@ export default function SidebarProjectSwitcher({
         title={!isExpandedView ? label : undefined}
         onClick={() => setIsOpen((open) => !open)}
         className={cn(
-          "group flex min-h-8.5 w-full cursor-pointer items-center gap-2 rounded-md border border-gray-200/75 bg-white px-2 py-1 text-start transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-gray-300 hover:bg-gray-50/90 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.985] dark:border-gray-800 dark:bg-gray-900/70 dark:hover:border-gray-700 dark:hover:bg-white/[0.04]",
+          "group flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-gray-200/80 bg-white px-2.5 py-1.5 text-start transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-gray-300 hover:bg-gray-50/90 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.985] dark:border-gray-800 dark:bg-gray-900/70 dark:hover:border-gray-700 dark:hover:bg-white/[0.04]",
           isOpen &&
             "border-brand-300/80 bg-brand-50/35 ring-2 ring-brand-500/15 dark:border-brand-500/40 dark:bg-brand-500/[0.08] dark:ring-brand-400/15",
           !isExpandedView && "justify-center px-1.5",
         )}
       >
         {activeProject ? (
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-brand-200/80 bg-brand-50/80 font-mono text-[10px] font-bold text-brand-700 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-brand-200/80 bg-brand-50/80 font-mono text-[10px] font-semibold text-brand-700 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
             {getProjectBadgeCode(activeProject)}
           </span>
         ) : (
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-gray-200 bg-gray-50 text-gray-500 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-50 text-gray-500 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
             <FolderIcon
               viewBox="-2 -3 24 24"
               aria-hidden="true"

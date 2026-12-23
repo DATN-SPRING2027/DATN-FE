@@ -66,7 +66,7 @@ export default function ProjectRecentActivityCard({
     <section
       aria-labelledby="project-recent-activity-heading"
       data-testid="project-recent-activity-card"
-      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-gray-200/90 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+      className="flex h-full min-w-0 flex-1 flex-col rounded-xl border border-gray-200/90 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
     >
       <h2
         id="project-recent-activity-heading"
@@ -88,13 +88,13 @@ export default function ProjectRecentActivityCard({
           ))}
         </div>
       ) : isError ? (
-        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
             {t("overviewDashboard.activityUnavailable")}
           </p>
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
           <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
             {t("overviewDashboard.activityEmptyTitle")}
           </p>
@@ -113,7 +113,7 @@ export default function ProjectRecentActivityCard({
               <li key={item.id} className="py-1 first:pt-0 last:pb-0">
                 <Link
                   href={item.href}
-                  className="group -mx-2 flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-gray-50/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-white/[0.03]"
+                  className="group -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-white/[0.03]"
                 >
                   <UserAvatar
                     name={actorLabel}

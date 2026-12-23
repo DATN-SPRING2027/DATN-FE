@@ -262,7 +262,7 @@ export default function NotificationDropdown() {
     <div className="relative">
       <button
         type="button"
-        className="dropdown-toggle relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
+        className="dropdown-toggle relative flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
         onClick={toggleDropdown}
         aria-label={t("title")}
         aria-expanded={isOpen}
@@ -271,12 +271,12 @@ export default function NotificationDropdown() {
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -end-1 -top-1 z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-semibold text-white tabular-nums shadow-theme-xs"
+            className="absolute end-0.5 top-0.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] leading-none font-semibold text-white tabular-nums ring-2 ring-white dark:bg-brand-500 dark:ring-gray-900"
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
-        <PlatformBellIcon className="h-5 w-5" />
+        <PlatformBellIcon className="h-[19px] w-[19px]" />
       </button>
 
       <Dropdown

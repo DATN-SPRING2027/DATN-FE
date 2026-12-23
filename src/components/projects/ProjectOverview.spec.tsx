@@ -496,11 +496,20 @@ it("renders real KPIs, progress metrics, AI insights, My tasks, and Recent activ
   expect(overdueNum).toHaveClass("text-error-600");
 
   expect(screen.getByText("67.2%")).toBeVisible();
+  expect(
+    within(screen.getByTestId("project-progress-donut")).getByText("Completed"),
+  ).toBeVisible();
 
   const insights = screen.getByTestId("project-ai-insights-card");
   expect(within(insights).getByText("11 tasks at risk of delay")).toBeVisible();
+  expect(
+    within(insights).getByText("8 overdue · 3 due within 7 days"),
+  ).toBeVisible();
   expect(within(insights).getByText("13 knowledge gaps")).toBeVisible();
-  expect(within(insights).getByText("1 open handover")).toBeVisible();
+  expect(within(insights).getByText("1 open handover package")).toBeVisible();
+  expect(
+    within(insights).getByText("1 overdue package · awaiting completion"),
+  ).toBeVisible();
 
   const myTasks = screen.getByTestId("project-my-tasks-card");
   const taskLink = within(myTasks).getByRole("link", {
@@ -510,10 +519,157 @@ it("renders real KPIs, progress metrics, AI insights, My tasks, and Recent activ
     "href",
     "/projects/project-1/work?taskId=task-1",
   );
+  expect(within(myTasks).getAllByText("12/19/2026").length).toBeGreaterThanOrEqual(
+    1,
+  );
 
   const activity = screen.getByTestId("project-recent-activity-card");
   expect(within(activity).getByText("Payment Intent API v2 · v2")).toBeVisible();
   expect(within(activity).getAllByText("Nguyen Van An").length).toBeGreaterThanOrEqual(1);
+});
+
+it("hides redundant project code badge when code duplicates project name, uses neutral gray for TODO, and sorts quiet zero-issue insights last", () => {
+  membersQuery.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: true,
+  } as ReturnType<typeof useProjectMembersQuery>);
+  taskSummaryQuery.mockReturnValue({
+    data: {
+      asOf: "2026-12-16T09:30:00.000Z",
+      total: 4,
+      byStatus: [
+        { key: "DONE", count: 1 },
+        { key: "IN_REVIEW", count: 1 },
+        { key: "TODO", count: 2 },
+      ],
+      byPriority: [],
+      byType: [],
+      byAssignee: [],
+      overdue: 2,
+      dueNext7Days: 0,
+      completedLast7Days: 1,
+      createdLast7Days: 1,
+    },
+    isLoading: false,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useProjectTaskSummaryQuery>);
+  tasksQuery.mockReturnValue({
+    data: {
+      items: [
+        {
+          id: "task-todo",
+          projectId: "project-1",
+          key: "GEN-1",
+          title: "Prepare staging checklist",
+          type: "TASK",
+          status: "TODO",
+          priority: "MEDIUM",
+          assigneeId: "user-a",
+          createdBy: "user-1",
+          parentId: null,
+          sprintId: null,
+          labels: [],
+          subtaskCounts: { total: 0, done: 0 },
+          dueDate: "2026-12-20T00:00:00.000Z",
+          startDate: null,
+          createdAt: "2026-12-10T09:00:00.000Z",
+          updatedAt: "2026-12-16T09:00:00.000Z",
+          version: 1,
+        },
+        {
+          id: "task-review",
+          projectId: "project-1",
+          key: "GEN-2",
+          title: "Review webhook contract",
+          type: "TASK",
+          status: "IN_REVIEW",
+          priority: "HIGH",
+          assigneeId: "user-a",
+          createdBy: "user-1",
+          parentId: null,
+          sprintId: null,
+          labels: [],
+          subtaskCounts: { total: 0, done: 0 },
+          dueDate: "2026-12-21T00:00:00.000Z",
+          startDate: null,
+          createdAt: "2026-12-10T09:00:00.000Z",
+          updatedAt: "2026-12-16T09:00:00.000Z",
+          version: 1,
+        },
+      ],
+      nextAfterId: null,
+      nextCursor: null,
+    },
+    isLoading: false,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useProjectTasksQuery>);
+  gapAvailabilityQuery.mockReturnValue({
+    data: { projectId: "project-1", features: { KNOWLEDGE_GAP: true } },
+    isLoading: false,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useKnowledgeGapAvailabilityQuery>);
+  gapFindingsQuery.mockReturnValue({
+    data: {
+      visibleSummary: {
+        total: 0,
+        active: 0,
+        reopened: 0,
+        cleared: 0,
+        byStatusClass: {
+          CONFIRMED_VIOLATION: 0,
+          POTENTIAL_IMPROVEMENT: 0,
+          INSUFFICIENT_INFORMATION: 0,
+          EVALUATION_UNAVAILABLE: 0,
+        },
+        bySeverity: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 },
+        byRuleId: {},
+      },
+    },
+    isLoading: false,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useKnowledgeGapFindingsQuery>);
+  handoversQuery.mockReturnValue({
+    data: {
+      data: [],
+      nextCursor: null,
+      summary: { total: 2, open: 2, overdue: 0, completed: 0, unassignedSuccessor: 0 },
+    },
+    isLoading: false,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useHandoversQuery>);
+
+  const view = renderOverview({ name: "General", code: "GENERAL" });
+  expect(screen.queryByText("GENERAL")).not.toBeInTheDocument();
+
+  const myTasks = screen.getByTestId("project-my-tasks-card");
+  const notStartedBadge = within(myTasks).getByText("Not started");
+  expect(notStartedBadge).toHaveClass("bg-gray-100");
+  expect(notStartedBadge).not.toHaveClass("bg-warning-50");
+  expect(within(myTasks).getByText("In review")).toHaveClass("bg-warning-50");
+
+  const insights = screen.getByTestId("project-ai-insights-card");
+  const insightLinks = within(insights).getAllByRole("link");
+  expect(insightLinks.map((link) => link.getAttribute("href"))).toEqual([
+    "/projects/project-1/work",
+    "/projects/project-1/handover",
+    "/projects/project-1/knowledge-gaps",
+  ]);
+  expect(within(insights).getByText("No knowledge gaps detected")).toBeVisible();
+
+  view.rerender(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ProjectOverview
+        project={{ ...project, name: "Payments Gateway v2", code: "PAYGW" }}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByText("PAYGW")).toBeVisible();
 });
 
 it("handles unavailable knowledge gaps and empty My tasks honestly without inventing counts", () => {

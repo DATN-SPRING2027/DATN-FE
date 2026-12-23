@@ -1155,11 +1155,11 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
     <header className="sticky top-0 z-50 flex min-h-14 w-full shrink-0 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
       <div className="flex grow flex-col items-center justify-between xl:flex-row xl:px-4">
         <div
-          className={`flex w-full items-center justify-between gap-2 border-b border-gray-200 px-3 ${compact ? "py-2 xl:py-2" : "py-2.5 xl:py-2.5"} sm:gap-3 xl:w-auto xl:flex-1 xl:justify-normal xl:border-b-0 xl:px-0 dark:border-gray-800`}
+          className={`flex w-full items-center justify-between gap-2 border-b border-gray-200 px-3 ${compact ? "py-1.5 xl:py-1.5" : "py-2 xl:py-2"} sm:gap-3 xl:w-auto xl:flex-1 xl:justify-normal xl:border-b-0 xl:px-0 dark:border-gray-800`}
         >
           <button
-            className={`z-50 flex h-8 w-8 items-center justify-center rounded-[5px] border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 xl:border dark:border-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 ${
-              isMobileOpen ? "bg-gray-100 dark:bg-white/3" : ""
+            className={`z-50 flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100 ${
+              isMobileOpen ? "bg-gray-100 dark:bg-white/5" : ""
             }`}
             onClick={handleToggle}
             aria-label={t("toggleSidebar")}
@@ -1194,7 +1194,7 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
               aria-label={tr(t, "openSearch", "Open search")}
               aria-haspopup="dialog"
               aria-expanded={isMobileSearchOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
             >
               <SearchIcon aria-hidden="true" className="h-[18px] w-[18px]" />
             </button>
@@ -1253,9 +1253,9 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
                   handleSearchInputKeyDown(event, "desktop")
                 }
                 placeholder={t("searchPlaceholder")}
-                className="dark:bg-dark-900 h-9 w-full rounded-md border border-gray-200 bg-transparent py-1.5 ps-10 pe-8 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden xl:w-96 dark:border-gray-800 dark:bg-white/3 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+                className="dark:bg-dark-900 h-9 w-full rounded-lg border border-gray-200/90 bg-gray-50/70 py-1.5 ps-10 pe-16 text-sm text-gray-800 transition-colors placeholder:text-gray-500 hover:border-gray-300 focus:border-brand-300 focus:bg-white focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden xl:w-96 dark:border-gray-800 dark:bg-white/[0.03] dark:text-white/90 dark:placeholder:text-gray-400 dark:hover:border-gray-700 dark:focus:border-brand-700 dark:focus:bg-gray-900"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <button
                   type="button"
                   aria-label={tr(t, "clearSearch", "Clear search")}
@@ -1268,6 +1268,13 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
                 >
                   ×
                 </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none inset-e-2.5 absolute top-1/2 hidden -translate-y-1/2 items-center rounded-md border border-gray-200 bg-white px-1.5 py-0.5 font-sans text-[11px] font-medium text-gray-500 sm:inline-flex dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                >
+                  Ctrl K
+                </kbd>
               )}
 
               {isSearchOpen &&
@@ -1281,12 +1288,12 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
 
         <div
           className={cn(
-            "flex w-full items-center justify-between gap-3 px-5 shadow-theme-md xl:flex xl:w-auto xl:flex-1 xl:justify-end xl:px-0 xl:shadow-none",
-            compact ? "py-2" : "py-2.5",
+            "flex w-full items-center justify-between gap-2 px-5 shadow-theme-md xl:flex xl:w-auto xl:flex-1 xl:justify-end xl:px-0 xl:shadow-none",
+            compact ? "py-1.5" : "py-2",
             isApplicationMenuOpen ? "flex" : "hidden",
           )}
         >
-          <div className="flex items-center gap-2 2xsm:gap-2.5">
+          <div className="flex items-center gap-1">
             {showHeaderUtilityDockTriggers && (
               <>
                 <button
@@ -1295,7 +1302,7 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
                   aria-label={tr(t, "aiCompanion", "Open Continuum AI Companion")}
                   title={tr(t, "aiCompanion", "AI Companion")}
                   data-testid="header-ai-companion-trigger"
-                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-brand-600 transition-colors hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-brand-400 dark:hover:border-brand-500/40 dark:hover:bg-gray-800"
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-brand-50/85 text-brand-600 transition-colors hover:bg-brand-100/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
                 >
                   <SparkleIcon aria-hidden="true" className="h-[18px] w-[18px]" />
                 </button>
@@ -1307,10 +1314,10 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
                   title={tr(t, "quickChat", "Quick chat")}
                   data-testid="header-quick-chat-trigger"
                   className={cn(
-                    "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+                    "flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
                     isChatLauncherOpen
-                      ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300"
-                      : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+                      ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                      : "text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
                   )}
                 >
                   <ChatIcon aria-hidden="true" className="h-[18px] w-[18px]" />
@@ -1324,10 +1331,10 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
             {/* 3. Theme Toggle (1-click Light/Dark mode) */}
             <ThemeToggleButton
               ariaLabel={tr(t, "toggleTheme", "Toggle color theme")}
-              className="h-10 w-10 border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300"
+              className="h-9 w-9 rounded-lg border-0 bg-transparent text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:bg-transparent dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
             />
 
-            {/* 4. Help (Question mark in circle -> opens right Help sidebar) */}
+            {/* 4. Help (Question mark -> opens right Help sidebar) */}
             <HeaderHelpDrawer />
 
             {/* 4. Settings (Gear icon dropdown with role-based sections) */}
@@ -1335,6 +1342,11 @@ const AppHeader = ({ compact = false }: { compact?: boolean }) => {
               onFocusSearch={() => openGlobalSearch()}
             />
           </div>
+
+          <span
+            aria-hidden="true"
+            className="mx-1 hidden h-5 w-px bg-gray-200 xl:block dark:bg-gray-800"
+          />
 
           {/* 5. User Avatar Dropdown */}
           <UserDropdown />

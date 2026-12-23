@@ -29,19 +29,19 @@ const STATUS_BADGE_STYLES: Record<
     dot: "bg-brand-500",
   },
   IN_REVIEW: {
-    pill: "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300",
-    dot: "bg-blue-light-500",
+    pill: "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300",
+    dot: "bg-warning-500",
   },
   BLOCKED: {
     pill: "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300",
     dot: "bg-error-500",
   },
   TODO: {
-    pill: "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300",
-    dot: "bg-warning-500",
+    pill: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+    dot: "bg-gray-400 dark:bg-gray-500",
   },
   CANCELLED: {
-    pill: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+    pill: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
     dot: "bg-gray-400",
   },
 };
@@ -80,8 +80,8 @@ export default function ProjectMyTasksCard({
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) return "—";
     return format.dateTime(parsed, {
-      day: "numeric",
-      month: "short",
+      day: "2-digit",
+      month: "2-digit",
       year: "numeric",
       timeZone: "UTC",
     });
@@ -91,7 +91,7 @@ export default function ProjectMyTasksCard({
     <section
       aria-labelledby="project-my-tasks-heading"
       data-testid="project-my-tasks-card"
-      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-gray-200/90 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+      className="flex h-full min-w-0 flex-1 flex-col rounded-xl border border-gray-200/90 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
     >
       <div className="flex items-center justify-between gap-3">
         <h2
@@ -125,13 +125,13 @@ export default function ProjectMyTasksCard({
           ))}
         </div>
       ) : isError ? (
-        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
             {t("taskDataUnavailable")}
           </p>
         </div>
       ) : tasks.length === 0 ? (
-        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
           <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
             {t("overviewDashboard.myTasksEmptyTitle")}
           </p>

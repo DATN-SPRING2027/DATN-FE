@@ -12,7 +12,7 @@ const ReactApexChart = dynamic(() => import("react-apexcharts"), {
   loading: () => (
     <div
       aria-busy="true"
-      className="size-[172px] animate-pulse rounded-full border-[16px] border-gray-100 dark:border-gray-800"
+      className="size-[156px] animate-pulse rounded-full border-[14px] border-gray-100 dark:border-gray-800"
     />
   ),
 });
@@ -76,7 +76,7 @@ export default function ProjectProgressCard({
         key: "notStarted",
         label: t("overviewDashboard.statusNotStarted"),
         count: metrics.notStarted,
-        dotClass: "bg-gray-300 dark:bg-gray-600",
+        dotClass: "bg-gray-400 dark:bg-gray-500",
         chartColor: isDark ? "#475467" : "#d0d5dd",
       },
     ];
@@ -86,8 +86,8 @@ export default function ProjectProgressCard({
         key: "inReview",
         label: t("overviewDashboard.statusInReview"),
         count: metrics.inReview,
-        dotClass: "bg-blue-light-500",
-        chartColor: "#0ba5ec",
+        dotClass: "bg-warning-500",
+        chartColor: "#f79009",
       });
     }
     if (metrics.blocked > 0) {
@@ -104,7 +104,7 @@ export default function ProjectProgressCard({
         key: "cancelled",
         label: t("overviewDashboard.statusCancelled"),
         count: metrics.cancelled,
-        dotClass: "bg-gray-400 dark:bg-gray-500",
+        dotClass: "bg-gray-300 dark:bg-gray-600",
         chartColor: "#98a2b3",
       });
     }
@@ -128,7 +128,7 @@ export default function ProjectProgressCard({
         background: "transparent",
         fontFamily: "inherit",
         toolbar: { show: false },
-        animations: { enabled: true, speed: 350 },
+        animations: { enabled: true, speed: 320 },
       },
       labels: nonZeroSegments.map((segment) => segment.label),
       colors: nonZeroSegments.map((segment) => segment.chartColor),
@@ -172,7 +172,7 @@ export default function ProjectProgressCard({
   return (
     <section
       aria-labelledby="project-progress-heading"
-      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-gray-200/90 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+      className="flex h-full min-w-0 flex-1 flex-col rounded-xl border border-gray-200/90 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
     >
       <h2
         id="project-progress-heading"
@@ -184,32 +184,35 @@ export default function ProjectProgressCard({
       {isLoading ? (
         <div
           aria-busy="true"
-          className="mt-6 flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-around"
+          className="mt-4 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-9"
         >
-          <div className="size-[172px] shrink-0 animate-pulse rounded-full border-[16px] border-gray-100 dark:border-gray-800" />
-          <div className="w-full max-w-[240px] space-y-3.5">
+          <div className="size-[156px] shrink-0 animate-pulse rounded-full border-[14px] border-gray-100 dark:border-gray-800" />
+          <div className="w-full max-w-[260px] space-y-3">
             <div className="h-5 animate-pulse rounded-md bg-gray-100 dark:bg-gray-800" />
             <div className="h-5 animate-pulse rounded-md bg-gray-100 dark:bg-gray-800" />
             <div className="h-5 animate-pulse rounded-md bg-gray-100 dark:bg-gray-800" />
           </div>
         </div>
       ) : isError || !metrics ? (
-        <div className="mt-6 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-gray-800">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center dark:border-gray-800">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
             {t("taskDataUnavailable")}
           </p>
           <Link
             href={`/projects/${encodeURIComponent(projectId)}/work`}
-            className="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400"
+            className="mt-2 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
           >
             {t("overviewDashboard.openWorkBoard")}
           </Link>
         </div>
       ) : metrics.total === 0 ? (
-        <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-4 sm:flex-row sm:justify-around">
-          <div className="relative flex size-[164px] shrink-0 items-center justify-center rounded-full border-[16px] border-gray-100 dark:border-gray-800">
-            <span className="text-2xl font-bold tracking-tight tabular-nums text-gray-500 dark:text-gray-400">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
+          <div className="relative flex size-[148px] shrink-0 flex-col items-center justify-center rounded-full border-[14px] border-gray-100 dark:border-gray-800">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums text-gray-500 dark:text-gray-400">
               {format.number(0, { style: "percent" })}
+            </span>
+            <span className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+              {t("overviewDashboard.donutCenterLabel")}
             </span>
           </div>
           <div className="max-w-[240px] text-center sm:text-start">
@@ -221,14 +224,14 @@ export default function ProjectProgressCard({
             </p>
             <Link
               href={`/projects/${encodeURIComponent(projectId)}/work`}
-              className="mt-3 inline-flex text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400"
+              className="mt-3 inline-flex text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
             >
               {t("overviewDashboard.openWorkBoard")}
             </Link>
           </div>
         </div>
       ) : (
-        <figure className="mt-5 flex flex-1 flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-around">
+        <figure className="mt-3 flex flex-1 flex-col items-center justify-center gap-6 sm:flex-row sm:gap-9">
           <figcaption className="sr-only">
             {t("overviewDashboard.progressChartSummary", {
               percent: formattedPercent,
@@ -239,40 +242,55 @@ export default function ProjectProgressCard({
 
           <div
             data-testid="project-progress-donut"
-            className="relative flex size-[180px] shrink-0 items-center justify-center"
+            className="relative flex size-[156px] shrink-0 items-center justify-center"
           >
             <ReactApexChart
               options={options}
               series={series}
               type="donut"
-              width={180}
-              height={180}
+              width={156}
+              height={156}
             />
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-white/95">
+              <span className="text-[22px] leading-tight font-semibold tracking-tight tabular-nums text-gray-900 dark:text-white/95">
                 {formattedPercent}
+              </span>
+              <span className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {t("overviewDashboard.donutCenterLabel")}
               </span>
             </div>
           </div>
 
-          <dl className="w-full min-w-0 flex-1 space-y-3 sm:max-w-[250px]">
-            {segments.map((segment) => (
-              <div
-                key={segment.key}
-                className="flex items-center justify-between gap-4 text-sm"
-              >
-                <dt className="flex min-w-0 items-center gap-2.5 text-gray-600 dark:text-gray-300">
-                  <span
-                    aria-hidden="true"
-                    className={`size-2.5 shrink-0 rounded-full ${segment.dotClass}`}
-                  />
-                  <span className="truncate">{segment.label}</span>
-                </dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-gray-900 dark:text-white/95">
-                  {format.number(segment.count)}
-                </dd>
-              </div>
-            ))}
+          <dl className="w-full min-w-0 flex-1 space-y-2.5 sm:max-w-[270px]">
+            {segments.map((segment) => {
+              const share =
+                metrics.total > 0 ? segment.count / metrics.total : 0;
+              return (
+                <div
+                  key={segment.key}
+                  className="flex items-center justify-between gap-3 text-sm"
+                >
+                  <dt className="flex min-w-0 items-center gap-2.5 text-gray-600 dark:text-gray-300">
+                    <span
+                      aria-hidden="true"
+                      className={`size-2.5 shrink-0 rounded-full ${segment.dotClass}`}
+                    />
+                    <span className="truncate">{segment.label}</span>
+                  </dt>
+                  <dd className="flex shrink-0 items-baseline gap-2 tabular-nums">
+                    <span className="font-semibold text-gray-900 dark:text-white/95">
+                      {format.number(segment.count)}
+                    </span>
+                    <span className="min-w-[40px] text-end text-xs text-gray-500 dark:text-gray-400">
+                      {format.number(share, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      })}
+                    </span>
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </figure>
       )}

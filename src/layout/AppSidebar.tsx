@@ -89,7 +89,7 @@ const administrationItems: readonly SidebarNavItem[] = [
   { key: "settings", path: "/organization/settings", icon: SettingsIcon, viewBox: "0 0 24 24" },
 ];
 
-const DEFAULT_WIDTH = 240;
+const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 420;
 const COLLAPSED_WIDTH = 64;
@@ -269,6 +269,18 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
   const [openSelector, setOpenSelector] = useState<
     "organization" | "project" | null
   >(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<{
+    project: boolean;
+    organization: boolean;
+    administration: boolean;
+  }>({
+    project: false,
+    organization: false,
+    administration: false,
+  });
+  const toggleGroup = (group: "project" | "organization" | "administration") => {
+    setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  };
 
   // Smooth hover pill + optimistic active indicator state
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
@@ -1040,7 +1052,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
               ? { duration: 0 }
               : { type: "spring", stiffness: 520, damping: 36, mass: 0.45 }
           }
-          className="pointer-events-none absolute inset-0 z-0 rounded-[6px] bg-gray-100/90 dark:bg-white/[0.06]"
+          className="pointer-events-none absolute inset-0 z-0 rounded-lg bg-gray-100/90 dark:bg-white/[0.06]"
         />
       )}
       {isVisualActive && (
@@ -1055,7 +1067,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                 : { type: "spring", stiffness: 420, damping: 32, mass: 0.6 }
             }
             className={cn(
-              "pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[6px] bg-brand-50/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65)] dark:bg-brand-500/[0.15] dark:shadow-[inset_0_1px_0_0_rgba(117,217,255,0.14)]",
+              "pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-lg bg-brand-50/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65)] dark:bg-brand-500/[0.15] dark:shadow-[inset_0_1px_0_0_rgba(117,217,255,0.14)]",
               isPendingActive && "sidebar-item-pending-shimmer",
             )}
           />
@@ -1129,7 +1141,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
               });
             }}
             className={cn(
-              "group menu-item h-8 min-h-8 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
+              "group menu-item h-9 min-h-9 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
               isVisualActive ? "menu-item-active" : "menu-item-inactive",
               !isExpandedView && "justify-center px-1.5",
             )}
@@ -1176,7 +1188,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
             }
             disabled
             className={cn(
-              "group menu-item h-8 min-h-8 cursor-not-allowed text-start text-gray-500 opacity-65 dark:text-gray-400",
+              "group menu-item h-9 min-h-9 cursor-not-allowed text-start text-gray-500 opacity-65 dark:text-gray-400",
               !isExpandedView && "justify-center px-1.5",
             )}
           >
@@ -1204,8 +1216,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       onClick={handleAsideAuxLinkClick}
       style={{ width: `${currentWidthPx}px` }}
       className={cn(
-        "fixed top-14 bottom-0 start-0 z-40 flex h-[calc(100dvh-3.5rem)] flex-col border-e border-gray-200/90 bg-white px-2.5 pt-2.5 text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100",
-        isExpandedView ? "w-60" : "w-16",
+        "fixed top-14 bottom-0 start-0 z-40 flex h-[calc(100dvh-3.5rem)] flex-col border-e border-gray-200/90 bg-white px-3 pt-3 text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100",
+        isExpandedView ? "w-64" : "w-16",
         activeIsResizing
           ? "transition-none select-none"
           : "transition-all duration-200 ease-in-out",
@@ -1216,7 +1228,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       )}
     >
       {/* Context Selectors: Organization Selector -> Project Selector */}
-      <div className="shrink-0 space-y-1.5 pb-2.5">
+      <div className="shrink-0 space-y-2 pb-3">
         <SidebarOrganizationSwitcher
           isExpandedView={isExpandedView}
           organizationId={organizationId}
@@ -1307,13 +1319,29 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
             >
               <h2
                 id="sidebar-project-group"
-                className={cn(
-                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
-                  !isExpandedView && "sr-only",
-                )}
+                className={cn("mb-1", !isExpandedView && "sr-only")}
               >
-                {t("groups.project")}
+                {isExpandedView ? (
+                  <button
+                    type="button"
+                    aria-expanded={!collapsedGroups.project}
+                    onClick={() => toggleGroup("project")}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wider text-gray-500 uppercase transition-colors hover:text-gray-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-gray-400 dark:hover:text-gray-200"
+                  >
+                    <span>{t("groups.project")}</span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3.5 text-gray-400 transition-transform duration-150",
+                        collapsedGroups.project && "-rotate-90 rtl:rotate-90",
+                      )}
+                    />
+                  </button>
+                ) : (
+                  t("groups.project")
+                )}
               </h2>
+              {(!isExpandedView || !collapsedGroups.project) && (
               <motion.ul
                 key={activeProject.id}
                 role="group"
@@ -1473,7 +1501,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                             });
                           }}
                           className={cn(
-                            "group menu-item h-8 min-h-8 flex-1 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
+                            "group menu-item h-9 min-h-9 flex-1 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-offset-gray-900",
                             isVisualActive
                               ? "menu-item-active"
                               : "menu-item-inactive",
@@ -1648,6 +1676,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
                   );
                 })}
               </motion.ul>
+              )}
             </nav>
           )}
 
@@ -1658,16 +1687,33 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
             <section aria-labelledby="sidebar-organization">
               <h2
                 id="sidebar-organization"
-                className={cn(
-                  "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
-                  !isExpandedView && "sr-only",
-                )}
+                className={cn("mb-1", !isExpandedView && "sr-only")}
               >
-                {t("groups.organization")}
+                {isExpandedView ? (
+                  <button
+                    type="button"
+                    aria-expanded={!collapsedGroups.organization}
+                    onClick={() => toggleGroup("organization")}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wider text-gray-500 uppercase transition-colors hover:text-gray-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-gray-400 dark:hover:text-gray-200"
+                  >
+                    <span>{t("groups.organization")}</span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3.5 text-gray-400 transition-transform duration-150",
+                        collapsedGroups.organization && "-rotate-90 rtl:rotate-90",
+                      )}
+                    />
+                  </button>
+                ) : (
+                  t("groups.organization")
+                )}
               </h2>
-              <ul className="flex flex-col gap-0.5">
-                {visiblePrimaryItems.map(renderItem)}
-              </ul>
+              {(!isExpandedView || !collapsedGroups.organization) && (
+                <ul className="flex flex-col gap-0.5">
+                  {visiblePrimaryItems.map(renderItem)}
+                </ul>
+              )}
             </section>
             {visibleAdministrationItems.length > 0 && (
               <section
@@ -1676,16 +1722,34 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
               >
                 <h2
                   id="sidebar-administration"
-                  className={cn(
-                    "mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400",
-                    !isExpandedView && "sr-only",
-                  )}
+                  className={cn("mb-1", !isExpandedView && "sr-only")}
                 >
-                  {t("groups.administration")}
+                  {isExpandedView ? (
+                    <button
+                      type="button"
+                      aria-expanded={!collapsedGroups.administration}
+                      onClick={() => toggleGroup("administration")}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wider text-gray-500 uppercase transition-colors hover:text-gray-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-gray-400 dark:hover:text-gray-200"
+                    >
+                      <span>{t("groups.administration")}</span>
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3.5 text-gray-400 transition-transform duration-150",
+                          collapsedGroups.administration &&
+                            "-rotate-90 rtl:rotate-90",
+                        )}
+                      />
+                    </button>
+                  ) : (
+                    t("groups.administration")
+                  )}
                 </h2>
-                <ul className="flex flex-col gap-0.5">
-                  {visibleAdministrationItems.map(renderItem)}
-                </ul>
+                {(!isExpandedView || !collapsedGroups.administration) && (
+                  <ul className="flex flex-col gap-0.5">
+                    {visibleAdministrationItems.map(renderItem)}
+                  </ul>
+                )}
               </section>
             )}
           </nav>
