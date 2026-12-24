@@ -8,7 +8,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { pickMessages, ROOT_BASE_NAMESPACES } from "@/i18n/messages-scope";
 import { BROWSER_EXTENSION_HYDRATION_GUARD_SCRIPT } from "@/lib/browser-extension-hydration-guard";
-import { Be_Vietnam_Pro } from "next/font/google";
+import { Inter } from "next/font/google";
 import { notFound } from "next/navigation";
 import { BRAND_SHORT } from "@/lib/page-titles";
 import { resolveMetadataLocale } from "@/lib/page-titles.server";
@@ -17,9 +17,9 @@ import "../globals.css";
 const THEME_INIT_SCRIPT =
   '(function(){try{if(localStorage.getItem("theme")==="dark"){document.documentElement.classList.add("dark");}}catch(e){}})();';
 
-const beVietnamPro = Be_Vietnam_Pro({
+const inter = Inter({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
   variable: "--font-sans",
 });
@@ -78,7 +78,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body suppressHydrationWarning className={`${beVietnamPro.className} ${beVietnamPro.variable} font-sans dark:bg-gray-900`}>
+      <body suppressHydrationWarning className={`${inter.className} ${inter.variable} font-sans antialiased dark:bg-gray-900`}>
         <NextIntlClientProvider locale={locale} messages={rootMessages}>
           <AppProviders>
             <ThemeProvider>
