@@ -94,7 +94,10 @@ const MIN_WIDTH = 180;
 const MAX_WIDTH = 420;
 const COLLAPSED_WIDTH = 64;
 const COLLAPSE_SNAP_WIDTH = 140;
-export const SIDEBAR_NAV_WATCHDOG_MS = 3000;
+// Last-resort full reload for a router transition that never settles. It must stay
+// well above a slow but healthy navigation: reloading drops the query cache and
+// makes the wait longer.
+export const SIDEBAR_NAV_WATCHDOG_MS = 12_000;
 
 function isSafeInternalHref(href: string): boolean {
   return href.startsWith("/") && !href.startsWith("//");
@@ -785,9 +788,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
         activePendingItemId === options.itemId &&
         isSafeInternalHref(options.targetHref)
       ) {
+        // Already on its way: a repeated click must not restart or reload it.
         event.preventDefault();
-        setPendingNav(null);
-        onHardNavigate(options.targetHref);
         return;
       }
 
@@ -805,7 +807,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       activeProject,
       isInActiveProjectSectionView,
       isMobileOpen,
-      onHardNavigate,
       pathname,
       toggleMobileSidebar,
     ],
@@ -827,8 +828,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       const auxItemId = `aux:${rawHref}`;
       if (isPendingOnCurrentRoute && pendingNav?.itemId === auxItemId) {
         event.preventDefault();
-        setPendingNav(null);
-        onHardNavigate(rawHref);
         return;
       }
       const now = Date.now();
@@ -840,7 +839,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
           prev && prev.fromPathname === pathname ? prev.stuckSince : now,
       }));
     },
-    [isPendingOnCurrentRoute, onHardNavigate, pathname, pendingNav?.itemId],
+    [isPendingOnCurrentRoute, pathname, pendingNav?.itemId],
   );
 
   const canViewMembers = canReadOrganizationMemberships(visibleUser);
