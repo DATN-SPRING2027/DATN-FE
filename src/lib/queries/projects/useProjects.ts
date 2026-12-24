@@ -5,6 +5,8 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
@@ -136,8 +138,46 @@ export function useInfiniteProjectsQuery(
   });
 }
 
+/**
+ * The Project as last returned by a list of the same Organization, so a detail
+ * page can open while its own request is in flight. It is placeholder data only:
+ * it is never written to the detail cache, and an error response replaces it.
+ */
+function findListedProject(
+  client: QueryClient,
+  organizationId: string,
+  id: string,
+): Project | undefined {
+  let newest: Project | undefined;
+  let newestAt = 0;
+  for (const query of client.getQueryCache().findAll({
+    queryKey: projectKeys.scope(organizationId),
+  })) {
+    const kind = query.queryKey[2];
+    if (kind !== "list" && kind !== "infinite-list") continue;
+    if (query.state.status !== "success") continue;
+    const cached = query.state.data as
+      | ProjectList
+      | InfiniteData<ProjectList>
+      | undefined;
+    const pages = cached && "pages" in cached ? cached.pages : [cached];
+    const match = pages
+      .flatMap((page) => page?.data ?? [])
+      .find(
+        (project) =>
+          project.id === id && project.organizationId === organizationId,
+      );
+    if (match && query.state.dataUpdatedAt >= newestAt) {
+      newest = match;
+      newestAt = query.state.dataUpdatedAt;
+    }
+  }
+  return newest;
+}
+
 export function useProjectQuery(organizationId: string, id: string) {
-  return useQuery({
+  const client = useQueryClient();
+  return useQuery<Project>({
     queryKey: projectKeys.detail(organizationId, id),
     queryFn: ({ signal }) =>
       apiClient<Project>(`/iam/projects/${encodeURIComponent(id)}`, {
@@ -145,6 +185,7 @@ export function useProjectQuery(organizationId: string, id: string) {
         cache: "no-store",
       }),
     enabled: Boolean(organizationId && id),
+    placeholderData: () => findListedProject(client, organizationId, id),
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,

@@ -948,7 +948,7 @@ describe("AppSidebar navigation", () => {
       expect(workNotesLink).not.toHaveAttribute("aria-busy");
       expect(hardNavigate).not.toHaveBeenCalled();
 
-      // Clicking another item while still stuck on /chat preserves stuckSince instead of resetting the full 3s timer
+      // Clicking another item while still stuck on /chat preserves stuckSince instead of resetting the full timer
       act(() => {
         vi.advanceTimersByTime(2000);
       });
@@ -972,7 +972,7 @@ describe("AppSidebar navigation", () => {
     }
   });
 
-  it("escapes a stalled router transition immediately when the user clicks the pending item a second time", () => {
+  it("keeps the in-flight transition when the user clicks the pending item again instead of reloading the page", () => {
     const hardNavigate = vi.fn();
     routeState.pathname = "/chat";
     render(<AppSidebar onHardNavigate={hardNavigate} />);
@@ -988,11 +988,10 @@ describe("AppSidebar navigation", () => {
     expect(membersLink).toHaveAttribute("data-pending", "true");
     expect(hardNavigate).not.toHaveBeenCalled();
 
-    fireEvent.click(membersLink);
-    expect(hardNavigate).toHaveBeenCalledTimes(1);
-    expect(hardNavigate).toHaveBeenCalledWith(
-      "/projects/69e923c77859fd1c702d4c21/members",
-    );
+    // The repeated click is swallowed (fireEvent returns false when prevented).
+    expect(fireEvent.click(membersLink)).toBe(false);
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(membersLink).toHaveAttribute("data-pending", "true");
   });
 
   it("cancels the fallback watchdog cleanly when SPA navigation completes normally", () => {
