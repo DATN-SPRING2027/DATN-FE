@@ -14,6 +14,7 @@ import ProjectOverview, {
   type ProjectTab,
   resolveTabFromPathname,
 } from "./ProjectOverview";
+import { ProjectOverviewPreload } from "./overview/useProjectOverviewData";
 import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
 import { useProjectQuery } from "@/lib/queries/projects/useProjects";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
@@ -172,15 +173,20 @@ export default function ProjectDetail({
       ) : user.isError && !visibleUser ? (
         <ProjectState error={user.error} />
       ) : visibleUser?.organizationId ? (
-        <OrganizationProject
-          key={`${visibleUser.id}:${visibleUser.organizationId}:${projectId}`}
-          organizationId={visibleUser.organizationId}
-          projectId={projectId}
-          showTeams={showTeams}
-          teamMode={teamMode}
-          initialTab={initialTab}
-          canDeleteProject={Boolean(visibleUser.roles?.includes("ADMIN"))}
-        />
+        <>
+          {(initialTab ?? "overview") === "overview" && !showTeams && (
+            <ProjectOverviewPreload projectId={projectId} />
+          )}
+          <OrganizationProject
+            key={`${visibleUser.id}:${visibleUser.organizationId}:${projectId}`}
+            organizationId={visibleUser.organizationId}
+            projectId={projectId}
+            showTeams={showTeams}
+            teamMode={teamMode}
+            initialTab={initialTab}
+            canDeleteProject={Boolean(visibleUser.roles?.includes("ADMIN"))}
+          />
+        </>
       ) : (
         <ProjectState error={new Error("No trusted organization")} />
       )}

@@ -1,20 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { useCurrentUserQuery } from "@/lib/queries/auth/useAuth";
-import { useHandoversQuery } from "@/lib/queries/handovers/useHandovers";
-import {
-  useKnowledgeGapAvailabilityQuery,
-  useKnowledgeGapFindingsQuery,
-} from "@/lib/queries/knowledge-gap/useKnowledgeGaps";
-import {
-  useProjectTasksQuery,
-  useProjectTaskSummaryQuery,
-} from "@/lib/queries/tasks/useTasks";
-import {
-  useDocumentsQuery,
-  useProjectTaskNotesQuery,
-} from "@/lib/queries/work-notes/useWorkNotes";
 import ProjectAiInsightsCard, {
   type AtRiskInsightState,
   type HandoverInsightState,
@@ -30,6 +16,10 @@ import {
   selectMyTasks,
   type OverviewMemberInfo,
 } from "./project-overview.utils";
+import {
+  RECENT_ACTIVITY_LIMIT,
+  useProjectOverviewData,
+} from "./useProjectOverviewData";
 
 export interface ProjectOverviewDashboardProps {
   projectId: string;
@@ -40,24 +30,19 @@ export default function ProjectOverviewDashboard({
   projectId,
   memberMap,
 }: ProjectOverviewDashboardProps) {
-  const currentUserQuery = useCurrentUserQuery();
-  const taskSummaryQuery = useProjectTaskSummaryQuery(projectId);
-  const tasksQuery = useProjectTasksQuery(projectId);
-  const documentsQuery = useDocumentsQuery(projectId, "ALL", 1);
-  const notesQuery = useProjectTaskNotesQuery(projectId, 1, "ALL");
-  const gapAvailability = useKnowledgeGapAvailabilityQuery(projectId, true);
-  const gapFeatureEnabled =
-    gapAvailability.data?.features?.KNOWLEDGE_GAP === true;
-  const gapFindings = useKnowledgeGapFindingsQuery(
-    projectId,
-    undefined,
+  const {
+    currentUserQuery,
+    taskSummaryQuery,
+    myTasksQuery,
+    documentsQuery,
+    notesQuery,
+    tasksQuery,
+    gapAvailability,
     gapFeatureEnabled,
-  );
-  const openHandoversQuery = useHandoversQuery(
-    projectId,
-    { status: "OPEN", limit: 20 },
-    { enabled: true },
-  );
+    gapFindings,
+    openHandoversQuery,
+    primaryDataSettled,
+  } = useProjectOverviewData(projectId);
 
   const taskMetrics = useMemo(
     () => deriveTaskMetrics(taskSummaryQuery.data),
@@ -65,23 +50,24 @@ export default function ProjectOverviewDashboard({
   );
 
   const myTasks = useMemo(
-    () => selectMyTasks(tasksQuery.data?.items, currentUserQuery.data?.id, 5),
-    [tasksQuery.data?.items, currentUserQuery.data?.id],
+    () => selectMyTasks(myTasksQuery.data?.items, currentUserQuery.data?.id, 5),
+    [myTasksQuery.data?.items, currentUserQuery.data?.id],
   );
 
   const recentActivity = useMemo(
     () =>
       buildRecentActivityFeed({
         projectId,
-        tasks: tasksQuery.data?.items,
+        tasks: tasksQuery.data?.items ?? myTasksQuery.data?.items,
         documents: documentsQuery.data?.data,
         notes: notesQuery.data?.data,
         memberMap,
-        limit: 5,
+        limit: RECENT_ACTIVITY_LIMIT,
       }),
     [
       projectId,
       tasksQuery.data?.items,
+      myTasksQuery.data?.items,
       documentsQuery.data?.data,
       notesQuery.data?.data,
       memberMap,
@@ -132,8 +118,10 @@ export default function ProjectOverviewDashboard({
             ).length,
         };
 
+  // Show the first items as soon as any source has them; never flash "empty"
+  // while another source may still add some.
   const activityLoading =
-    tasksQuery.isLoading && documentsQuery.isLoading && notesQuery.isLoading;
+    recentActivity.length === 0 && (!primaryDataSettled || tasksQuery.isLoading);
   const activityError =
     tasksQuery.isError && documentsQuery.isError && notesQuery.isError;
 
@@ -171,8 +159,8 @@ export default function ProjectOverviewDashboard({
           <ProjectMyTasksCard
             projectId={projectId}
             tasks={myTasks}
-            isLoading={tasksQuery.isLoading || currentUserQuery.isLoading}
-            isError={tasksQuery.isError}
+            isLoading={myTasksQuery.isLoading || currentUserQuery.isLoading}
+            isError={myTasksQuery.isError}
           />
         </div>
         <div className="flex min-w-0 flex-col @4xl:col-span-5">

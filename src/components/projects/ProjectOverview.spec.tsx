@@ -696,3 +696,32 @@ it("handles unavailable knowledge gaps and empty My tasks honestly without inven
   const myTasks = screen.getByTestId("project-my-tasks-card");
   expect(within(myTasks).getByText("No tasks assigned to you")).toBeVisible();
 });
+
+it("asks only for what the Overview cards show and defers the full task list", () => {
+  membersQuery.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useProjectMembersQuery>);
+  const view = renderOverview({ activeMemberCount: 6 });
+
+  expect(tasksQuery).toHaveBeenCalledWith("project-1", { assigneeId: "me" });
+  expect(documentsQuery).toHaveBeenCalledWith("project-1", "ALL", 1, 5);
+  expect(notesQuery).toHaveBeenCalledWith("project-1", 1, "ALL", undefined, 20);
+  expect(tasksQuery).toHaveBeenCalledWith("project-1", undefined, {
+    enabled: true,
+  });
+
+  view.unmount();
+  tasksQuery.mockClear();
+  documentsQuery.mockReturnValue({
+    data: undefined,
+    isLoading: true,
+    isPending: true,
+    isError: false,
+  } as unknown as ReturnType<typeof useDocumentsQuery>);
+  renderOverview({ activeMemberCount: 6 });
+  expect(tasksQuery).toHaveBeenCalledWith("project-1", undefined, {
+    enabled: false,
+  });
+});
