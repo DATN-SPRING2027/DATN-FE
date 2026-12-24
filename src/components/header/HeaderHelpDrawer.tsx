@@ -129,13 +129,13 @@ export default function HeaderHelpDrawer() {
         aria-expanded={isOpen}
         onClick={() => updateOpen(!isOpen)}
         className={cn(
-          "relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors",
+          "relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
           isOpen
-            ? "border-2 border-brand-500 bg-brand-50 text-brand-600 dark:border-brand-400 dark:bg-brand-500/15 dark:text-brand-400"
-            : "border-gray-200 text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+            ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
+            : "text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
         )}
       >
-        <HelpCircleIcon aria-hidden="true" className="size-5 shrink-0" />
+        <HelpCircleIcon aria-hidden="true" className="size-[19px] shrink-0" />
       </button>
 
       {isOpen && (

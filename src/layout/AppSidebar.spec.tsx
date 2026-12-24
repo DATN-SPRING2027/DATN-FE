@@ -849,14 +849,14 @@ describe("AppSidebar navigation", () => {
     }
   });
 
-  it("allows dragging the sidebar edge resizer between 180px and 420px and resets to 240px on double-click", () => {
+  it("allows dragging the sidebar edge resizer between 180px and 420px and resets to 256px on double-click", () => {
     render(<AppSidebar />);
     const aside = screen.getByRole("complementary");
     const resizer = screen.getByTestId("sidebar-resizer");
 
-    expect(aside).toHaveStyle({ width: "240px" });
+    expect(aside).toHaveStyle({ width: "256px" });
 
-    fireEvent.mouseDown(resizer, { button: 0, clientX: 240 });
+    fireEvent.mouseDown(resizer, { button: 0, clientX: 256 });
     fireEvent.mouseMove(window, { clientX: 320 });
     fireEvent.mouseUp(window);
     expect(aside).toHaveStyle({ width: "320px" });
@@ -877,7 +877,7 @@ describe("AppSidebar navigation", () => {
     expect(screen.queryByText("Projects")).not.toBeInTheDocument();
 
     fireEvent.doubleClick(resizer);
-    expect(aside).toHaveStyle({ width: "240px" });
+    expect(aside).toHaveStyle({ width: "256px" });
     expect(screen.getByText("Projects")).toBeInTheDocument();
   });
 
@@ -1395,5 +1395,30 @@ describe("AppSidebar navigation", () => {
     expect(resolveSwitchDestination("/organization/members", memberUser)).toBe(
       "/dashboard",
     );
+  });
+
+  it("allows collapsing and re-expanding Project and Organization sidebar groups", () => {
+    routeState.pathname = "/dashboard";
+    render(<AppSidebar />);
+
+    const projectToggle = screen.getByRole("button", { name: "Project" });
+    const orgToggle = screen.getByRole("button", { name: "Organization" });
+
+    expect(projectToggle).toHaveAttribute("aria-expanded", "true");
+    expect(orgToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Projects" })).toBeInTheDocument();
+
+    fireEvent.click(projectToggle);
+    expect(projectToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
+
+    fireEvent.click(orgToggle);
+    expect(orgToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
+
+    fireEvent.click(projectToggle);
+    expect(projectToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument();
   });
 });

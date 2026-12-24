@@ -115,7 +115,7 @@ export default function AdminLayoutShell({
     }
   };
 
-  const rawWidth = Number.isFinite(sidebarWidth) ? Number(sidebarWidth) : 240;
+  const rawWidth = Number.isFinite(sidebarWidth) ? Number(sidebarWidth) : 256;
   const resolvedExpandedWidth = Math.min(
     420,
     Math.max(180, Math.round(rawWidth)),

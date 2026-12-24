@@ -186,13 +186,13 @@ export default function SidebarOrganizationSwitcher({
         title={!isExpandedView ? label : undefined}
         onClick={() => setIsOpen((open) => !open)}
         className={cn(
-          "group flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-gray-200/80 bg-gray-50/60 px-2 py-1 text-start transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-gray-300 hover:bg-gray-100/80 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.985] dark:border-gray-800 dark:bg-gray-800/40 dark:hover:border-gray-700 dark:hover:bg-white/[0.06]",
+          "group flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-gray-200/80 bg-gray-50/70 px-2.5 py-1.5 text-start transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-gray-300 hover:bg-gray-100/80 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.985] dark:border-gray-800 dark:bg-gray-800/40 dark:hover:border-gray-700 dark:hover:bg-white/[0.06]",
           isOpen &&
             "border-brand-300/80 bg-brand-50/35 ring-2 ring-brand-500/15 dark:border-brand-500/40 dark:bg-brand-500/[0.08] dark:ring-brand-400/15",
           !isExpandedView && "justify-center px-1.5",
         )}
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-[5px] bg-brand-600 text-[11px] font-bold text-white shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:bg-brand-500">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-[11px] font-semibold text-white transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 dark:bg-brand-500">
           {getInitials(organizationName || "?") || "?"}
         </span>
         {isExpandedView && (

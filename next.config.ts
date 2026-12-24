@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   // Prevent `next dev` from overwriting the repository's tracked AGENTS.md on boot.
   agentRules: false,
+  // Keep the Next.js dev indicator clear of the bottom-left sidebar account footer.
+  devIndicators: {
+    position: "bottom-right",
+  },
   logging: {
     incomingRequests: {
       ignore: [
