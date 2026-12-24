@@ -696,11 +696,15 @@ export async function fetchOrganizationTaskSummary(
 export function useProjectTasksQuery(
   projectId: string,
   filters?: Record<string, string>,
+  options: { enabled?: boolean } = {},
 ) {
   return useQuery({
     queryKey: taskKeys.projectList(projectId, filters),
     queryFn: ({ signal }) => fetchProjectTasks(projectId, filters, signal),
-    enabled: Boolean(projectId) && /^[0-9a-f]{24}$/i.test(projectId),
+    enabled:
+      options.enabled !== false &&
+      Boolean(projectId) &&
+      /^[0-9a-f]{24}$/i.test(projectId),
     retry: false,
     staleTime: 20_000,
     refetchOnWindowFocus: false,

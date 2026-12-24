@@ -624,6 +624,8 @@ function listQuery(options: ListOptions = {}) {
   return params.toString();
 }
 
+const WORK_NOTES_LIST_PAGE_SIZE = 50;
+
 export const workNoteKeys = {
   project: (projectId: string) => ["work-notes", projectId] as const,
   taskNotes: (projectId: string, taskId: string) =>
@@ -750,8 +752,9 @@ export const workNotesApi = {
     signal?: AbortSignal,
     reviewStatus?: TaskNoteReviewStatus | "ALL",
     taskId?: string,
+    pageSize = WORK_NOTES_LIST_PAGE_SIZE,
   ) {
-    const params = new URLSearchParams(listQuery({ page, pageSize: 50 }));
+    const params = new URLSearchParams(listQuery({ page, pageSize }));
     if (reviewStatus && reviewStatus !== "ALL") {
       params.set("reviewStatus", reviewStatus);
     }
@@ -942,8 +945,9 @@ export const workNotesApi = {
     status: DocumentStatus | "ALL",
     page: number,
     signal?: AbortSignal,
+    pageSize = WORK_NOTES_LIST_PAGE_SIZE,
   ) {
-    const params = new URLSearchParams(listQuery({ page, pageSize: 50 }));
+    const params = new URLSearchParams(listQuery({ page, pageSize }));
     if (status !== "ALL") params.set("status", status);
     return apiClient<WorkNotesPage<ProjectDocumentSummary>>(
       `${projectPath(projectId)}/documents?${params}`,
@@ -1426,6 +1430,7 @@ export function useProjectTaskNotesQuery(
   page: number,
   reviewStatus?: TaskNoteReviewStatus | "ALL",
   taskId?: string,
+  pageSize = WORK_NOTES_LIST_PAGE_SIZE,
 ) {
   const normalizedTaskId =
     taskId && taskId.trim() !== "" && taskId !== "ALL" ? taskId.trim() : undefined;
@@ -1433,9 +1438,13 @@ export function useProjectTaskNotesQuery(
     reviewStatus && reviewStatus !== "ALL"
       ? ([...workNoteKeys.projectNotes(projectId, page), reviewStatus] as const)
       : workNoteKeys.projectNotes(projectId, page);
-  const key = normalizedTaskId
+  const scopedKey = normalizedTaskId
     ? ([...baseKey, { taskId: normalizedTaskId }] as const)
     : baseKey;
+  const key =
+    pageSize === WORK_NOTES_LIST_PAGE_SIZE
+      ? scopedKey
+      : ([...scopedKey, { pageSize }] as const);
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
@@ -1445,6 +1454,7 @@ export function useProjectTaskNotesQuery(
         signal,
         reviewStatus,
         normalizedTaskId,
+        pageSize,
       ),
     enabled: isWorkNoteId(projectId),
     retry: false,
@@ -1587,11 +1597,18 @@ export function useDocumentsQuery(
   projectId: string,
   status: DocumentStatus | "ALL",
   page: number,
+  pageSize = WORK_NOTES_LIST_PAGE_SIZE,
 ) {
   return useQuery({
-    queryKey: workNoteKeys.documents(projectId, status, page),
+    queryKey:
+      pageSize === WORK_NOTES_LIST_PAGE_SIZE
+        ? workNoteKeys.documents(projectId, status, page)
+        : ([
+            ...workNoteKeys.documents(projectId, status, page),
+            { pageSize },
+          ] as const),
     queryFn: ({ signal }) =>
-      workNotesApi.listDocuments(projectId, status, page, signal),
+      workNotesApi.listDocuments(projectId, status, page, signal, pageSize),
     enabled: isWorkNoteId(projectId),
     retry: false,
     staleTime: 10_000,
