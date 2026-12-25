@@ -93,6 +93,18 @@ async function openSettingsPage() {
   fireEvent(window, new PopStateEvent("popstate"));
   await screen.findByRole("region", { name: "Setting" });
 }
+const visibilityTrigger = () =>
+  screen.getByRole("button", { name: "Change who can see this project" });
+async function changeVisibility(target: "PUBLIC" | "PRIVATE") {
+  await waitFor(() => expect(visibilityTrigger()).toBeEnabled());
+  fireEvent.click(visibilityTrigger());
+  fireEvent.click(
+    screen.getByRole("radio", {
+      name: target === "PUBLIC" ? "Public in the organization" : "Private",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+}
 beforeEach(() => {
   api.mockReset();
   push.mockReset();
@@ -326,6 +338,13 @@ it("renders Project settings from its sidebar route without a local tab bar", as
   });
 
   expect(settingsSection).toBeVisible();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Project settings" }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Apollo" })).toHaveAttribute(
+    "href",
+    "/projects/p1/overview",
+  );
   expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
 });
 it.each([401, 403, 404])(
@@ -675,22 +694,11 @@ it.each(["PUBLIC", "PRIVATE"] as const)(
     });
     mount(<ProjectDetail projectId="p1" />);
     await openSettingsPage();
-    const label = target === "PUBLIC" ? "Make public" : "Make private";
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: label })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: label }));
-    fireEvent.click(
-      screen.getByRole("button", {
-        name:
-          target === "PUBLIC"
-            ? "Confirm publication"
-            : "Confirm private visibility",
-      }),
-    );
+    await changeVisibility(target);
+    await waitFor(() => expect(visibilityTrigger()).toBeEnabled());
     expect(
       await within(screen.getByRole("region", { name: "Setting" })).findByText(
-        target === "PUBLIC" ? "Public" : "Private",
+        target === "PUBLIC" ? "Public in the organization" : "Private",
       ),
     ).toBeVisible();
     expect(
@@ -700,13 +708,6 @@ it.each(["PUBLIC", "PRIVATE"] as const)(
           : "Project is now private.",
       ),
     ).toBeVisible();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", {
-          name: target === "PUBLIC" ? "Make private" : "Make public",
-        }),
-      ).toBeEnabled(),
-    );
     const toast = screen
       .getByText(
         target === "PUBLIC"
@@ -732,15 +733,13 @@ it("reconciles stale visibility after conflict without false publication success
   });
   mount(<ProjectDetail projectId="p1" />);
   await openSettingsPage();
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Make public" })).toBeEnabled(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Make public" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm publication" }));
+  await changeVisibility("PUBLIC");
   expect(await screen.findByRole("alert")).toHaveTextContent("changed");
   fireEvent.click(screen.getByRole("button", { name: "Refresh project" }));
   expect(
-    await within(screen.getByRole("region", { name: "Setting" })).findByText("Public"),
+    await within(screen.getByRole("region", { name: "Setting" })).findByText(
+      "Public in the organization",
+    ),
   ).toBeVisible();
   expect(screen.queryByText("Project is now public.")).not.toBeInTheDocument();
 });
@@ -759,18 +758,10 @@ it("hides metadata if making private removes the actor's PUBLIC-only read access
   });
   mount(<ProjectDetail projectId="p1" />);
   await openSettingsPage();
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Make private" })).toBeEnabled(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Make private" }));
-  fireEvent.click(
-    screen.getByRole("button", { name: "Confirm private visibility" }),
-  );
+  await changeVisibility("PRIVATE");
   await screen.findByRole("alert");
   expect(await screen.findByText("Project is now private.")).toBeVisible();
-  expect(
-    screen.queryByRole("heading", { name: "Apollo" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("Apollo")).not.toBeInTheDocument();
 });
 it("does not grant visibility management from ADMIN client roles", async () => {
   api.mockImplementation(async (path) => {
@@ -784,7 +775,7 @@ it("does not grant visibility management from ADMIN client roles", async () => {
     await screen.findByRole("heading", { level: 1, name: "Apollo" }),
   ).toBeVisible();
   expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Make public" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Change who can see this project" })).not.toBeInTheDocument();
   expect(
     api.mock.calls.some(([, options]) => options?.method === "PATCH"),
   ).toBe(false);
@@ -806,11 +797,7 @@ it("keeps a late visibility response scoped to the original Project", async () =
   });
   const { client, rerender } = mount(<ProjectDetail projectId="p1" />);
   await openSettingsPage();
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Make public" })).toBeEnabled(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Make public" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm publication" }));
+  await changeVisibility("PUBLIC");
   await waitFor(() => expect(finish).toBeDefined());
   rerender(
     <QueryClientProvider client={client}>
