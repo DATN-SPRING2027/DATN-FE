@@ -128,9 +128,6 @@ export default function MemberAddForm({
     handleAdd();
   }
 
-  const showCandidateSection =
-    trimmedEmail.length > 0 || visibleCandidates.length > 0 || isFetching;
-
   return (
     <form
       aria-label={t("add")}
@@ -218,113 +215,111 @@ export default function MemberAddForm({
         </p>
       )}
 
-      {showCandidateSection && (
-        <div className="space-y-2">
-          {isFetching && (
-            <div className="flex items-center gap-2 p-3 text-sm text-gray-500 motion-safe:animate-pulse">
-              <span className="size-4 border-2 border-brand-500 border-t-transparent rounded-full motion-safe:animate-spin" />
-              <span>{t("searching")}</span>
+      <div className="space-y-2">
+        {isFetching && (
+          <div className="flex items-center gap-2 p-3 text-sm text-gray-500 motion-safe:animate-pulse">
+            <span className="size-4 border-2 border-brand-500 border-t-transparent rounded-full motion-safe:animate-spin" />
+            <span>
+              {t(trimmedEmail.length > 0 ? "searching" : "loadingCandidates")}
+            </span>
+          </div>
+        )}
+
+        {!isFetching && isError && (
+          <p
+            id="member-search-failure"
+            role="alert"
+            className="rounded-xl border border-error-200 bg-error-50 p-4 text-center text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
+          >
+            {t("searchFailed")}
+          </p>
+        )}
+
+        {!isFetching &&
+          !isError &&
+          visibleCandidates.length === 0 && (
+            <div className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
+              {t(trimmedEmail.length > 0 ? "noCandidates" : "noSuggestions")}
             </div>
           )}
 
-          {!isFetching && isError && trimmedEmail.length > 0 && (
-            <p
-              id="member-search-failure"
-              role="alert"
-              className="rounded-xl border border-error-200 bg-error-50 p-4 text-center text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
-            >
-              {t("searchFailed")}
-            </p>
-          )}
-
-          {!isFetching &&
-            !isError &&
-            trimmedEmail.length > 0 &&
-            visibleCandidates.length === 0 && (
-              <div className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
-                {t("noCandidates")}
-              </div>
-            )}
-
-          {!isFetching && !isError && visibleCandidates.length > 0 && (
-            <div className="max-h-60 space-y-2 overflow-y-auto overscroll-contain pe-1 pb-1">
-              {visibleCandidates.map((candidate) => {
-                const isSelected =
-                  selectedCandidate?.userId === candidate.userId;
-                return (
-                  <div
-                    key={candidate.userId}
-                    onClick={() => handleSelectCandidate(candidate)}
-                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-all ${
-                      candidate.isProjectMember
-                        ? "border-gray-200 bg-gray-50/50 opacity-60 dark:border-gray-800 dark:bg-gray-800/30 cursor-not-allowed"
-                        : isSelected
-                          ? "border-brand-500 bg-brand-50/40 ring-1 ring-brand-500 dark:bg-brand-500/10 cursor-pointer"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 cursor-pointer"
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {candidate.avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={candidate.avatarUrl}
-                          alt={candidate.fullName || candidate.email}
-                          className="size-10 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
-                        >
-                          {(candidate.fullName || candidate.email)
-                            .charAt(0)
-                            .toUpperCase()}
+        {!isFetching && !isError && visibleCandidates.length > 0 && (
+          <div className="max-h-60 space-y-2 overflow-y-auto overscroll-contain pe-1 pb-1">
+            {visibleCandidates.map((candidate) => {
+              const isSelected =
+                selectedCandidate?.userId === candidate.userId;
+              return (
+                <div
+                  key={candidate.userId}
+                  onClick={() => handleSelectCandidate(candidate)}
+                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-all ${
+                    candidate.isProjectMember
+                      ? "border-gray-200 bg-gray-50/50 opacity-60 dark:border-gray-800 dark:bg-gray-800/30 cursor-not-allowed"
+                      : isSelected
+                        ? "border-brand-500 bg-brand-50/40 ring-1 ring-brand-500 dark:bg-brand-500/10 cursor-pointer"
+                        : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 cursor-pointer"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {candidate.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={candidate.avatarUrl}
+                        alt={candidate.fullName || candidate.email}
+                        className="size-10 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
+                      >
+                        {(candidate.fullName || candidate.email)
+                          .charAt(0)
+                          .toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                          {candidate.fullName || candidate.email}
                         </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
-                            {candidate.fullName || candidate.email}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-medium text-success-700 dark:bg-success-500/15 dark:text-success-400">
-                            <span className="size-1.5 rounded-full bg-success-500" />
-                            {t("activeBadge")}
-                          </span>
-                        </div>
-                        {candidate.fullName && (
-                          <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-                            {candidate.email}
-                          </span>
-                        )}
                       </div>
-                    </div>
-
-                    <div className="shrink-0">
-                      {candidate.isProjectMember ? (
-                        <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-                          {t("alreadyInProject")}
+                      {candidate.fullName && (
+                        <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+                          {candidate.email}
                         </span>
-                      ) : (
-                        <Button
-                          size="sm"
-                          type="button"
-                          disabled={disabled || pending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAdd(candidate);
-                          }}
-                        >
-                          {pending && isSelected ? t("adding") : t("add")}
-                        </Button>
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+
+                  <div className="shrink-0">
+                    {candidate.isProjectMember ? (
+                      <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+                        {t("alreadyInProject")}
+                      </span>
+                    ) : (
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={disabled || pending}
+                        ariaLabel={t("addCandidateLabel", {
+                          name: candidate.fullName || candidate.email,
+                        })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAdd(candidate);
+                        }}
+                      >
+                        {pending && isSelected ? t("adding") : t("addCandidate")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <p
         id="member-add-hint"

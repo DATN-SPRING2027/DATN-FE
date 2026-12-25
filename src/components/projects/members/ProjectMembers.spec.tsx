@@ -850,11 +850,9 @@ it("searches candidates by email within the Organization and adds selected candi
   expect(screen.getByText("colleague@datn-dev.example.test")).toBeVisible();
   expect(screen.getAllByText("Active").length).toBeGreaterThan(0);
 
-  const addCandidateButtons = screen.getAllByRole("button", {
-    name: "Add member",
+  const addCandidateButton = screen.getByRole("button", {
+    name: "Add Colleague Name",
   });
-  const addCandidateButton =
-    addCandidateButtons[addCandidateButtons.length - 1];
   expect(addCandidateButton).toBeEnabled();
 
   fireEvent.click(addCandidateButton);
