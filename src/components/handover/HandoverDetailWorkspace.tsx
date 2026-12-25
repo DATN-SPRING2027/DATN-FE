@@ -1222,6 +1222,15 @@ export default function HandoverDetailWorkspace({
             transferScope?.verifiedCount ??
             handover.progress?.verifiedTaskCount ??
             0;
+          // Tasks finished or cancelled before transfer keep their assignee.
+          const closedBeforeTransferCount =
+            detailResource.detail.postAcceptanceWorkspace?.taskItems.filter(
+              (task) => task.transferState === "SKIPPED",
+            ).length ?? 0;
+          const movedTaskCount = Math.max(
+            0,
+            transferCount - closedBeforeTransferCount,
+          );
           const hasBlockingTransfer = (transferScope?.blockingCount ?? 0) > 0;
           const transferComplete = Boolean(
             hasExplicitTaskTransferScope &&
@@ -2128,13 +2137,24 @@ export default function HandoverDetailWorkspace({
                             </span>
                             <div className="min-w-0 space-y-1">
                               <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                                {ts("step3DoneTitle", {
-                                  count: String(transferCount),
-                                  successor: successorName,
-                                })}
+                                {movedTaskCount === 0
+                                  ? ts("step3NoTasksTitle")
+                                  : ts(
+                                      closedBeforeTransferCount > 0
+                                        ? "step3DoneSomeTitle"
+                                        : "step3DoneTitle",
+                                      {
+                                        count: String(movedTaskCount),
+                                        successor: successorName,
+                                      },
+                                    )}
                               </h2>
                               <p className="text-sm text-gray-600 dark:text-gray-400">
-                                {ts("step3DoneDesc")}
+                                {closedBeforeTransferCount > 0
+                                  ? ts("step3DoneClosedDesc", {
+                                      count: String(closedBeforeTransferCount),
+                                    })
+                                  : ts("step3DoneDesc")}
                               </p>
                             </div>
                           </div>

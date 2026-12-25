@@ -32,7 +32,11 @@ export default function SignInForm({
   switchAccount = false,
   hasSessionCookie = false,
 }: {
-  googleStatus?: "organization-required" | "failed" | "cancelled";
+  googleStatus?:
+    | "organization-required"
+    | "failed"
+    | "cancelled"
+    | "unavailable";
   returnTo?: string;
   initialEmail?: string;
   switchAccount?: boolean;
@@ -141,7 +145,9 @@ export default function SignInForm({
         ? t("googleCancelled")
         : googleStatus === "failed"
           ? t("googleFailed")
-          : null;
+          : googleStatus === "unavailable"
+            ? t("googleUnavailable")
+            : null;
 
   return (
     <main className={styles.signin}>
@@ -157,11 +163,13 @@ export default function SignInForm({
         </p>
       </header>
       {googleMessage && (
-        <Alert
-          variant="error"
-          title={t("googleSignInError")}
-          message={googleMessage}
-        />
+        <div className="mb-4">
+          <Alert
+            variant="error"
+            title={t("googleSignInError")}
+            message={googleMessage}
+          />
+        </div>
       )}
       <form onSubmit={handleSubmit} className={styles.signinForm}>
         {errorMessage && (

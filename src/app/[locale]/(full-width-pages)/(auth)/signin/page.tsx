@@ -44,6 +44,7 @@ export default async function SignIn({
   const googleStatus =
     value === "organization-required" ||
     value === "failed" ||
+    value === "unavailable" ||
     value === "cancelled"
       ? value
       : undefined;

@@ -1,8 +1,10 @@
 "use client";
 
 import Alert from "@/components/ui/alert/Alert";
+import Button from "@/components/ui/button/Button";
 import { ChevronLeftIcon, LogOutIcon } from "@/icons";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api-client";
 import {
   useCurrentUserQuery,
   useLogoutMutation,
@@ -51,6 +53,12 @@ export default function AccountOnboarding() {
   const ui = useTranslations("authExperience");
   const router = useRouter();
   const current = useCurrentUserQuery();
+  // A server outage says nothing about the session, so only a rejected one
+  // sends the user back to sign in.
+  const sessionInvalid =
+    current.isError &&
+    current.error instanceof ApiError &&
+    [401, 403, 404].includes(current.error.status);
   const isAccount = current.data?.context === "ACCOUNT";
   const canSelectOrganization = Boolean(current.data);
   const organizations = useOrganizationOptionsQuery(canSelectOrganization);
@@ -79,8 +87,8 @@ export default function AccountOnboarding() {
   const autoSelectedRef = useRef(false);
 
   useEffect(() => {
-    if (current.isError) router.replace("/signin");
-  }, [current.data, current.isError, router]);
+    if (sessionInvalid) router.replace("/signin");
+  }, [router, sessionInvalid]);
 
   const selectAndEnter = useCallback(
     async (id: string, fallbackName?: string) => {
@@ -153,6 +161,38 @@ export default function AccountOnboarding() {
 
   const isBusy =
     select.isPending || create.isPending || Boolean(selectingId);
+
+  if (!current.data && current.isError && !sessionInvalid)
+    return (
+      <main className={styles.organization}>
+        <div className={styles.organizationContent}>
+          <header className={styles.formHeading}>
+            <h1>{t("sessionUnavailable")}</h1>
+            <p className={styles.introduction}>{t("recoveryHelp")}</p>
+          </header>
+          <div role="alert">
+            <Alert
+              variant="warning"
+              title={t("recoveryNotice")}
+              message={t("sessionUnavailableMessage")}
+            />
+          </div>
+          <Button
+            className="w-full"
+            disabled={current.isFetching}
+            onClick={() => void current.refetch()}
+          >
+            {current.isFetching ? t("retryingSession") : t("tryAgain")}
+          </Button>
+          <Link
+            href="/signin"
+            className="rounded-lg px-4 py-3 text-center text-sm font-medium text-gray-600 transition hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-400 dark:hover:bg-white/5"
+          >
+            {t("backToSignIn")}
+          </Link>
+        </div>
+      </main>
+    );
 
   if (!current.data)
     return (

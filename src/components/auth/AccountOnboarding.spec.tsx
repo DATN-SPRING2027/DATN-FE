@@ -473,4 +473,31 @@ describe("account onboarding invitations", () => {
     await waitFor(() => expect(select).toHaveBeenCalledWith("org-created"));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard"));
   });
+
+  it("keeps the user on the page with a retry when the server is unavailable", () => {
+    const refetch = vi.fn();
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: undefined,
+      isError: true,
+      isFetching: false,
+      error: new ApiError(503, "BACKEND_UNAVAILABLE", "Unavailable"),
+      refetch,
+    } as never);
+    render(<AccountOnboarding />);
+
+    expect(replace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "tryAgain" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it("returns to sign-in when the session is rejected", () => {
+    vi.mocked(useCurrentUserQuery).mockReturnValue({
+      data: undefined,
+      isError: true,
+      error: new ApiError(401, "AUTHENTICATION_FAILED", "Unauthorized"),
+    } as never);
+    render(<AccountOnboarding />);
+
+    expect(replace).toHaveBeenCalledWith("/signin");
+  });
 });

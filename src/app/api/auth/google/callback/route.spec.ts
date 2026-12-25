@@ -141,4 +141,18 @@ describe("Google OAuth callback BFF route", () => {
     expect(destination.pathname).toBe("/signin");
     expect(destination.searchParams.get("google")).toBe("organization-required");
   });
+
+  it("returns to sign-in as unavailable when the backend fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.mocked(forwardBackendRequest).mockResolvedValue(
+      Response.json({ code: "BACKEND_UNAVAILABLE" }, { status: 503 }),
+    );
+    const failed = await GET(request());
+    expect(failed.status).toBe(302);
+    expect(failed.headers.get("location")).toMatch(/\/signin\?google=unavailable$/);
+
+    vi.mocked(forwardBackendRequest).mockRejectedValue(new Error("offline"));
+    const unreachable = await GET(request());
+    expect(unreachable.headers.get("location")).toMatch(/\/signin\?google=unavailable$/);
+  });
 });

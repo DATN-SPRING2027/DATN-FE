@@ -3164,6 +3164,7 @@ describe("HandoverDetailWorkspace", () => {
     function mockDetail(
       taskItems: TaskItem[],
       capabilities: HandoverDetailDto["capabilities"],
+      settled = false,
     ) {
       const countState = (...states: TaskItem["transferState"][]) =>
         taskItems.filter((task) => states.includes(task.transferState)).length;
@@ -3197,9 +3198,9 @@ describe("HandoverDetailWorkspace", () => {
                 }),
             taskTransfer: {
               selectedCount: taskItems.length,
-              verifiedCount: 0,
-              blockingCount: taskItems.length,
-              isComplete: false,
+              verifiedCount: settled ? taskItems.length : 0,
+              blockingCount: settled ? 0 : taskItems.length,
+              isComplete: settled,
             },
             postAcceptanceWorkspace: {
               acceptance: {
@@ -3335,6 +3336,36 @@ describe("HandoverDetailWorkspace", () => {
         screen.getByRole("button", {
           name: /confirm transfer of 1 unfinished task/i,
         }),
+      ).toBeVisible();
+    });
+
+    it.each([
+      {
+        name: "separates transferred tasks from tasks closed before transfer",
+        tasks: () => [
+          makeTaskItem("t-moved", {
+            transferState: "COMMITTED",
+            liveAssigneeScope: "SUCCESSOR",
+            ownedBySuccessor: true,
+          }),
+          doneTask,
+        ],
+        heading: /^1 task\(s\) transferred to/,
+      },
+      {
+        name: "does not claim a transfer when every task was already closed",
+        tasks: () => [doneTask],
+        heading: "No unfinished tasks to transfer",
+      },
+    ])("$name", ({ tasks, heading }) => {
+      signIn("user-d", "TEAM_LEADER");
+      mockDetail(tasks(), ["READ", "MANAGE", "TRANSFER"], true);
+      renderDetail();
+      fireEvent.click(screen.getAllByRole("button", { name: /step 3|transfer/i })[0]!);
+
+      expect(screen.getByRole("heading", { name: heading })).toBeVisible();
+      expect(
+        screen.getByText(/1 task\(s\) finished or cancelled before transfer/),
       ).toBeVisible();
     });
   });

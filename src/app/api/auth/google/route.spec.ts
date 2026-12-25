@@ -46,9 +46,9 @@ describe("Google OAuth start route", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("returns an OAuth configuration failure to the sign-in screen", async () => {
+  it.each([503, 504])("reports a backend %i as unavailable, not as a rejected Google account", async (status) => {
     vi.mocked(forwardBackendRequest).mockResolvedValue(
-      Response.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 }),
+      Response.json({ code: "SERVICE_UNAVAILABLE" }, { status }),
     );
     const response = await GET(request());
     expect(response.status).toBe(302);
@@ -57,6 +57,6 @@ describe("Google OAuth start route", () => {
         response.headers.get("location")!,
         "http://localhost:5000",
       ).searchParams.get("google"),
-    ).toBe("failed");
+    ).toBe("unavailable");
   });
 });
