@@ -273,7 +273,7 @@ function OrganizationProjects({ organizationId }: { organizationId: string }) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {isRefreshingList && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+            {isRefreshingList && <UpdatingStatus />}
             {activeList && (
               <span className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 tabular-nums dark:bg-gray-800 dark:text-gray-300">
                 {t("totalProjects", {
@@ -838,7 +838,7 @@ export default function ProjectWorkspace() {
       )}
 
       {!userAccessLost && visibleUser && user.isFetching && (
-        <UpdatingStatus>{common("updating")}</UpdatingStatus>
+        <UpdatingStatus />
       )}
       {!userAccessLost && visibleUser && user.isRefetchError && (
         <BackgroundRefreshError

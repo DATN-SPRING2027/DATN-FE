@@ -891,14 +891,10 @@ export default function ProjectCreateForm({
 
                         <div className="mt-3 max-h-64 flex-1 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800">
                           {visibleOrgMembers !== undefined && !orgMembersAccessLost &&
-                            (orgMembersQuery.isFetching ||
-                              orgMembersQuery.isRefetchError) && (
+                            orgMembersQuery.isFetching && <UpdatingStatus />}
+                          {visibleOrgMembers !== undefined && !orgMembersAccessLost &&
+                            orgMembersQuery.isRefetchError && (
                               <div className="py-2">
-                                {orgMembersQuery.isFetching && (
-                                  <UpdatingStatus>
-                                    {common("updating")}
-                                  </UpdatingStatus>
-                                )}
                                 {orgMembersQuery.isRefetchError && (
                                   <BackgroundRefreshError
                                     retryLabel={common("retry")}

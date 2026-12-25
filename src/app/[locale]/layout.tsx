@@ -2,6 +2,7 @@ import { SidebarProvider } from "@/context/SidebarContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { isRtl } from "@/i18n/languages";
 import { type Locale, routing } from "@/i18n/routing";
+import TopActivityBar from "@/components/ui/loading/TopActivityBar";
 import { AppProviders } from "@/lib/providers/AppProviders";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
@@ -81,6 +82,7 @@ export default async function RootLayout({
       <body suppressHydrationWarning className={`${inter.className} ${inter.variable} font-sans antialiased dark:bg-gray-900`}>
         <NextIntlClientProvider locale={locale} messages={rootMessages}>
           <AppProviders>
+            <TopActivityBar />
             <ThemeProvider>
               <SidebarProvider>{children}</SidebarProvider>
             </ThemeProvider>

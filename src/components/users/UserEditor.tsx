@@ -90,7 +90,7 @@ export default function UserEditor({ organizationId, userId, actorId, onClose, o
       {user.isPending && !user.data ? <div role="status" aria-busy="true" className="space-y-4 p-8"><span className="sr-only">{t("loading")}</span><div aria-hidden="true" className="continuum-shimmer h-5 w-40 rounded-md" /><div aria-hidden="true" className="continuum-shimmer h-12 rounded-lg" /></div> : null}
       {user.isError && (!user.data || invalidRecord) ? <div className="space-y-4 p-8"><Alert variant="error" title={t("loadErrorTitle")} message={invalidRecord && user.error instanceof ApiError && user.error.status === 403 ? t("forbidden") : t("loadError")} /><Button size="sm" variant="outline" onClick={() => void user.refetch()}>{t("retry")}</Button></div> : null}
       {user.data && !invalidRecord ? <div aria-busy={user.isFetching}>
-        {user.isFetching && <div className="px-6 pt-5"><UpdatingStatus>{common("updating")}</UpdatingStatus></div>}
+        {user.isFetching && <UpdatingStatus />}
         {user.isRefetchError && <div className="px-6 pt-5"><BackgroundRefreshError retryLabel={common("retry")} onRetry={() => void user.refetch()}>{common("updateFailed")}</BackgroundRefreshError></div>}
         <EditorForm key={user.data.id} user={user.data} actorId={actorId} onClose={onClose} onSaved={onSaved} />
       </div> : null}

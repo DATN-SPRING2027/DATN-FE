@@ -70,14 +70,13 @@ export default function PlatformJobsDirectory({
         {jobs.data !== undefined &&
           !isReadAccessLost(jobs.error) &&
           (jobs.isFetching || jobs.isRefetchError) && (
-            <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-              <QueryRefreshStatus
-                hasData
-                isFetching={jobs.isFetching}
-                isRefetchError={jobs.isRefetchError}
-                onRetry={() => void jobs.refetch()}
-              />
-            </div>
+            <QueryRefreshStatus
+              className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+              hasData
+              isFetching={jobs.isFetching}
+              isRefetchError={jobs.isRefetchError}
+              onRetry={() => void jobs.refetch()}
+            />
           )}
         {jobs.isPending && !jobs.data ? (
           <Loading />
@@ -190,14 +189,13 @@ export default function PlatformJobsDirectory({
           {queues.data !== undefined &&
             !isReadAccessLost(queues.error) &&
             (queues.isFetching || queues.isRefetchError) && (
-              <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-                <QueryRefreshStatus
-                  hasData
-                  isFetching={queues.isFetching}
-                  isRefetchError={queues.isRefetchError}
-                  onRetry={() => void queues.refetch()}
-                />
-              </div>
+              <QueryRefreshStatus
+                className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+                hasData
+                isFetching={queues.isFetching}
+                isRefetchError={queues.isRefetchError}
+                onRetry={() => void queues.refetch()}
+              />
             )}
           {queues.isPending && !queues.data ? (
             <Loading columns={4} />

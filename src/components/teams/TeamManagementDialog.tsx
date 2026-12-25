@@ -99,7 +99,7 @@ export default function TeamManagementDialog({
         />
       ) : !visibleResource ? null : (
         <div className="space-y-3">
-          {!accessLost && query.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+          {!accessLost && query.isFetching && <UpdatingStatus />}
           {!accessLost && query.isRefetchError && (
             <BackgroundRefreshError
               retryLabel={common("retry")}

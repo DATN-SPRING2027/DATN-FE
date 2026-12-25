@@ -956,10 +956,10 @@ export default function OrganizationIntegrationsManager() {
       </div>
 
       {!userAccessLost && currentUser.isFetching && (
-        <UpdatingStatus>{t("loading")}</UpdatingStatus>
+        <UpdatingStatus />
       )}
       {!keysAccessLost && keysQuery.isFetching && (
-        <UpdatingStatus>{t("loading")}</UpdatingStatus>
+        <UpdatingStatus />
       )}
       {!keysAccessLost && keysQuery.isRefetchError && (
         <BackgroundRefreshError

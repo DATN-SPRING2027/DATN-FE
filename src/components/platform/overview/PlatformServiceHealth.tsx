@@ -24,16 +24,13 @@ export default function PlatformServiceHealth({
     <section className={styles.services} aria-labelledby="operator-health">
       <h2 id="operator-health">{t("dashboard.serviceHealth")}</h2>
       <p className="sr-only">{t("dashboard.serviceHealthNote")}</p>
-      {allowed && canKeepQueryData && query.data !== undefined && (query.isFetching || query.isRefetchError) && (
-        <div className="my-2">
-          <QueryRefreshStatus
-            hasData
-            isFetching={query.isFetching}
-            isRefetchError={query.isRefetchError}
-            onRetry={() => void query.refetch()}
-          />
-        </div>
-      )}
+      <QueryRefreshStatus
+        className="my-2"
+        hasData={allowed && canKeepQueryData && query.data !== undefined}
+        isFetching={query.isFetching}
+        isRefetchError={query.isRefetchError}
+        onRetry={() => void query.refetch()}
+      />
       {allowed && query.isError && (!query.data || !canKeepQueryData) && (
         <div role="alert" className="my-2 text-xs">
           <p>{t("jira.servicesError")}</p>

@@ -423,14 +423,13 @@ export default function PlatformUsersDirectory({
                 {selectedUser.data !== undefined &&
                   !isReadAccessLost(selectedUser.error) &&
                   (selectedUser.isFetching || selectedUser.isRefetchError) && (
-                    <div className="col-span-full">
-                      <QueryRefreshStatus
-                        hasData
-                        isFetching={selectedUser.isFetching}
-                        isRefetchError={selectedUser.isRefetchError}
-                        onRetry={() => void selectedUser.refetch()}
-                      />
-                    </div>
+                    <QueryRefreshStatus
+                      className="col-span-full"
+                      hasData
+                      isFetching={selectedUser.isFetching}
+                      isRefetchError={selectedUser.isRefetchError}
+                      onRetry={() => void selectedUser.refetch()}
+                    />
                   )}
                 {selectedUser.isPending && !selectedUser.data ? (
                   <Loading columns={3} />
@@ -529,14 +528,13 @@ export default function PlatformUsersDirectory({
                         !isReadAccessLost(userOrganizations.error) &&
                         (userOrganizations.isFetching ||
                           userOrganizations.isRefetchError) && (
-                          <div className="mb-3">
-                            <QueryRefreshStatus
-                              hasData
-                              isFetching={userOrganizations.isFetching}
-                              isRefetchError={userOrganizations.isRefetchError}
-                              onRetry={() => void userOrganizations.refetch()}
-                            />
-                          </div>
+                          <QueryRefreshStatus
+                            className="mb-3"
+                            hasData
+                            isFetching={userOrganizations.isFetching}
+                            isRefetchError={userOrganizations.isRefetchError}
+                            onRetry={() => void userOrganizations.refetch()}
+                          />
                         )}
                       {userOrganizations.isPending &&
                       !userOrganizations.data ? (
@@ -620,14 +618,13 @@ export default function PlatformUsersDirectory({
                           !isReadAccessLost(userSessions.error) &&
                           (userSessions.isFetching ||
                             userSessions.isRefetchError) && (
-                            <div className="mb-3">
-                              <QueryRefreshStatus
-                                hasData
-                                isFetching={userSessions.isFetching}
-                                isRefetchError={userSessions.isRefetchError}
-                                onRetry={() => void userSessions.refetch()}
-                              />
-                            </div>
+                            <QueryRefreshStatus
+                              className="mb-3"
+                              hasData
+                              isFetching={userSessions.isFetching}
+                              isRefetchError={userSessions.isRefetchError}
+                              onRetry={() => void userSessions.refetch()}
+                            />
                           )}
                         {userSessions.isPending && !userSessions.data ? (
                           <Loading columns={4} />

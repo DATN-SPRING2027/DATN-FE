@@ -66,9 +66,9 @@ export default function UserDirectory() {
           </div>
         </div>
 
-        {users.data && !accessLost && (users.isFetching || users.isRefetchError) && (
+        {users.data && !accessLost && users.isFetching && <UpdatingStatus />}
+        {users.data && !accessLost && users.isRefetchError && (
           <div aria-busy={users.isFetching}>
-            {users.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
             {users.isRefetchError && !forbidden && (
               <BackgroundRefreshError
                 retryLabel={common("retry")}

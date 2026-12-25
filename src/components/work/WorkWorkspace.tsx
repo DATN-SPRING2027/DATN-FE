@@ -4267,7 +4267,7 @@ export default function WorkWorkspace({
       {backContextLink}
 
       {isRealProject && visibleTasks !== undefined && tasksQuery.isFetching && (
-        <UpdatingStatus>{common("updating")}</UpdatingStatus>
+        <UpdatingStatus />
       )}
       {isRealProject && tasksQuery.isRefetchError && (
         <BackgroundRefreshError

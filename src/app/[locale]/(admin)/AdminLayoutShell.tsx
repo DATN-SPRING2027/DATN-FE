@@ -204,12 +204,7 @@ export default function AdminLayoutShell({
       {/* Full-width Top Header */}
       <AppHeader compact={isChat} />
 
-      {/* Non-shifting background refresh indicator (CLS = 0) */}
-      {currentUser.data && currentUser.isFetching && (
-        <div className="pointer-events-none fixed end-4 top-18 z-30 rounded-full border border-gray-200/90 bg-white/95 px-2.5 py-1 shadow-theme-xs backdrop-blur-xs dark:border-gray-700 dark:bg-gray-900/95">
-          <UpdatingStatus>{common("updating")}</UpdatingStatus>
-        </div>
-      )}
+      {currentUser.data && currentUser.isFetching && <UpdatingStatus />}
 
       {/* Workspace Body below Header: Left Sidebar + Right Main Content */}
       <div

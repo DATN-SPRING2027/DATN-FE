@@ -131,16 +131,13 @@ export default function OrganizationDirectory({
           {t("organizations.pageFilterNote")}
         </p>
       </header>
-      {organizations.data !== undefined && !isReadAccessLost(organizations.error) && (organizations.isFetching || organizations.isRefetchError) && (
-        <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-          <QueryRefreshStatus
-            hasData
-            isFetching={organizations.isFetching}
-            isRefetchError={organizations.isRefetchError ?? false}
-            onRetry={() => void organizations.refetch()}
-          />
-        </div>
-      )}
+      <QueryRefreshStatus
+        className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+        hasData={organizations.data !== undefined && !isReadAccessLost(organizations.error)}
+        isFetching={organizations.isFetching}
+        isRefetchError={organizations.isRefetchError ?? false}
+        onRetry={() => void organizations.refetch()}
+      />
       {organizations.isError && (!organizations.data || isReadAccessLost(organizations.error)) ? (
         <div role="alert" className="p-5 text-error-600 dark:text-error-400">
           {t("errors.organizationList")}

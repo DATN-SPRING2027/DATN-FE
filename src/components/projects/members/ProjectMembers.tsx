@@ -566,7 +566,7 @@ function ScopedProjectMembers({
           </div>
         ) : memberPage ? (
           <>
-            {members.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+            {members.isFetching && <UpdatingStatus />}
             {members.isRefetchError && (
               <BackgroundRefreshError
                 retryLabel={common("retry")}
@@ -885,7 +885,7 @@ export default function ProjectMembers({
     );
   return (
     <div className="space-y-3 pb-28">
-      {user.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+      {user.isFetching && <UpdatingStatus />}
       {user.isRefetchError && !invalidIdentity && (
         <BackgroundRefreshError
           retryLabel={common("retry")}

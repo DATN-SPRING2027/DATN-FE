@@ -89,20 +89,24 @@ export function QueryRefreshStatus({
   isFetching,
   isRefetchError,
   onRetry,
+  className,
 }: {
   hasData: boolean;
   isFetching: boolean;
   isRefetchError: boolean;
   onRetry: () => void;
+  className?: string; // Spacing around the error; a refresh itself takes no space
 }) {
   const t = useTranslations("common");
   if (!hasData) return null;
-  if (isFetching) return <UpdatingStatus>{t("updating")}</UpdatingStatus>;
+  if (isFetching) return <UpdatingStatus />;
   if (isRefetchError) {
     return (
-      <BackgroundRefreshError retryLabel={t("retry")} onRetry={onRetry}>
-        {t("updateFailed")}
-      </BackgroundRefreshError>
+      <div className={className}>
+        <BackgroundRefreshError retryLabel={t("retry")} onRetry={onRetry}>
+          {t("updateFailed")}
+        </BackgroundRefreshError>
+      </div>
     );
   }
   return null;

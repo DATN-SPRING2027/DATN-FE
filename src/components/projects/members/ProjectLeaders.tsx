@@ -139,7 +139,7 @@ export default function ProjectLeaders({
       aria-labelledby="project-leaders-heading"
       className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900"
     >
-      {leaders.isFetching && <UpdatingStatus>{t("loading")}</UpdatingStatus>}
+      {leaders.isFetching && <UpdatingStatus />}
       {leaders.isRefetchError && !denied && (
         <BackgroundRefreshError
           retryLabel={t("retry")}

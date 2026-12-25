@@ -62,18 +62,13 @@ export default function OrganizationDetail({
       >
         {t("organizations.back")}
       </Link>
-      {record &&
-        !accessLost &&
-        (organization.isFetching || organization.isRefetchError) && (
-          <div className="my-3">
-            <QueryRefreshStatus
-              hasData
-              isFetching={organization.isFetching}
-              isRefetchError={organization.isRefetchError ?? false}
-              onRetry={() => void organization.refetch()}
-            />
-          </div>
-        )}
+      <QueryRefreshStatus
+        className="my-3"
+        hasData={Boolean(record) && !accessLost}
+        isFetching={organization.isFetching}
+        isRefetchError={organization.isRefetchError ?? false}
+        onRetry={() => void organization.refetch()}
+      />
       {organization.isPending && !record ? (
         <TableSkeleton rows={3} columns={2} />
       ) : (organization.isError && (!record || accessLost)) || !record ? (

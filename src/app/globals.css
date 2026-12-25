@@ -2145,3 +2145,23 @@ html.dark[data-keyboard-navigation="true"] :is(input, textarea, select):focus-vi
     contain: layout style paint;
   }
 }
+
+/* Top activity bar: a segment that travels across, or a still bar when motion is reduced. */
+@keyframes continuumActivityBar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .continuum-activity-bar {
+    animation: continuumActivityBar 1.2s ease-in-out infinite;
+  }
+
+  [dir="rtl"] .continuum-activity-bar {
+    animation-direction: reverse;
+  }
+}

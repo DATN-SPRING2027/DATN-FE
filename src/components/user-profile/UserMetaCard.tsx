@@ -155,13 +155,13 @@ export default function UserMetaCard() {
   return (
     <>
       {profileHeader}
-      {currentUserQuery.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+      {currentUserQuery.isFetching && <UpdatingStatus />}
       {currentUserQuery.isRefetchError && !invalidIdentity && (
         <BackgroundRefreshError retryLabel={common("retry")} onRetry={() => void currentUserQuery.refetch()}>
           {common("updateFailed")}
         </BackgroundRefreshError>
       )}
-      {directoryQuery.data && !directoryAccessLost && directoryQuery.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+      {directoryQuery.data && !directoryAccessLost && directoryQuery.isFetching && <UpdatingStatus />}
       {directoryQuery.isRefetchError && !directoryAccessLost && (
         <BackgroundRefreshError retryLabel={common("retry")} onRetry={() => void directoryQuery.refetch()}>
           {common("updateFailed")}

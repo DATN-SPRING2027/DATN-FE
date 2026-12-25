@@ -323,7 +323,7 @@ function TeamDirectory({
       }}
       statusContent={
         !accessLost && query.isFetching && visibleData ? (
-          <UpdatingStatus>{common("updating")}</UpdatingStatus>
+          <UpdatingStatus />
         ) : !accessLost && query.isRefetchError && visibleData ? (
           <BackgroundRefreshError
             retryLabel={common("retry")}
@@ -396,7 +396,7 @@ function TeamDetails({
   }
   return (
     <ComponentCard title={t("information")} className="rounded-xl">
-      {!accessLost && query.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+      {!accessLost && query.isFetching && <UpdatingStatus />}
       {!accessLost && query.isRefetchError && (
         <BackgroundRefreshError
           className="mb-4"

@@ -137,14 +137,13 @@ export default function UserDirectory({
       {users.data !== undefined &&
         !isReadAccessLost(users.error) &&
         (users.isFetching || users.isRefetchError) && (
-          <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-            <QueryRefreshStatus
-              hasData
-              isFetching={users.isFetching}
-              isRefetchError={users.isRefetchError}
-              onRetry={() => void users.refetch()}
-            />
-          </div>
+          <QueryRefreshStatus
+            className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+            hasData
+            isFetching={users.isFetching}
+            isRefetchError={users.isRefetchError}
+            onRetry={() => void users.refetch()}
+          />
         )}
       {users.isPending && !users.data ? (
         <Loading columns={5} />

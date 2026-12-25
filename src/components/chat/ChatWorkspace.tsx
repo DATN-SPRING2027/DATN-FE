@@ -2052,9 +2052,7 @@ export default function ChatWorkspace() {
                 className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-5 md:px-6"
               >
                 {displayedMessagesQuery.isFetching && messages.length > 0 && (
-                  <div className="mb-3 flex justify-center">
-                    <UpdatingStatus>{common("updating")}</UpdatingStatus>
-                  </div>
+                  <UpdatingStatus />
                 )}
                 {displayedMessagesQuery.isRefetchError && messages.length > 0 && (
                   <BackgroundRefreshError

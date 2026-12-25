@@ -55,14 +55,13 @@ export default function PlatformSecurityDirectory({
           {userSessions.data !== undefined &&
             !isReadAccessLost(userSessions.error) &&
             (userSessions.isFetching || userSessions.isRefetchError) && (
-              <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-                <QueryRefreshStatus
-                  hasData
-                  isFetching={userSessions.isFetching}
-                  isRefetchError={userSessions.isRefetchError}
-                  onRetry={() => void userSessions.refetch()}
-                />
-              </div>
+              <QueryRefreshStatus
+                className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+                hasData
+                isFetching={userSessions.isFetching}
+                isRefetchError={userSessions.isRefetchError}
+                onRetry={() => void userSessions.refetch()}
+              />
             )}
           {userSessions.isPending && !userSessions.data ? (
             <Loading columns={5} />
@@ -169,14 +168,13 @@ export default function PlatformSecurityDirectory({
                   !isReadAccessLost(selectedSession.error) &&
                   (selectedSession.isFetching ||
                     selectedSession.isRefetchError) && (
-                    <div className="mb-3">
-                      <QueryRefreshStatus
-                        hasData
-                        isFetching={selectedSession.isFetching}
-                        isRefetchError={selectedSession.isRefetchError}
-                        onRetry={() => void selectedSession.refetch()}
-                      />
-                    </div>
+                    <QueryRefreshStatus
+                      className="mb-3"
+                      hasData
+                      isFetching={selectedSession.isFetching}
+                      isRefetchError={selectedSession.isRefetchError}
+                      onRetry={() => void selectedSession.refetch()}
+                    />
                   )}
                 {selectedSession.isPending && !selectedSession.data ? (
                   <Loading columns={3} />

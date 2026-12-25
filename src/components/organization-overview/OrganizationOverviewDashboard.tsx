@@ -308,7 +308,7 @@ function ManagerOverviewWorkspace({
 
   return (
     <div className="@container min-w-0 space-y-5" aria-busy={overview.isFetching}>
-      {!overviewAccessLost && overview.isFetching && <UpdatingStatus>{t("loading")}</UpdatingStatus>}
+      {!overviewAccessLost && overview.isFetching && <UpdatingStatus />}
       {!overviewAccessLost && overview.isRefetchError && (
         <BackgroundRefreshError
           retryLabel={t("retry")}
@@ -640,11 +640,11 @@ function ManagerOverviewWorkspace({
 
             {visibleProjects !== undefined &&
               !projectsAccessLost &&
-              (projectsQuery.isFetching || projectsQuery.isRefetchError) && (
+              projectsQuery.isFetching && <UpdatingStatus />}
+            {visibleProjects !== undefined &&
+              !projectsAccessLost &&
+              projectsQuery.isRefetchError && (
                 <div className="mb-3">
-                  {projectsQuery.isFetching && (
-                    <UpdatingStatus>{common("updating")}</UpdatingStatus>
-                  )}
                   {projectsQuery.isRefetchError && (
                     <BackgroundRefreshError
                       retryLabel={common("retry")}
@@ -985,7 +985,7 @@ export default function OrganizationOverviewDashboard() {
   if (canReadOrganizationMemberships(user)) {
     return (
       <div className="space-y-4" aria-busy={currentUser.isFetching}>
-        {!currentUserAccessLost && currentUser.isFetching && <UpdatingStatus>{t("loading")}</UpdatingStatus>}
+        {!currentUserAccessLost && currentUser.isFetching && <UpdatingStatus />}
         {!currentUserAccessLost && currentUser.isRefetchError && (
           <BackgroundRefreshError
             retryLabel={t("retry")}

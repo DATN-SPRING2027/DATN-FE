@@ -89,14 +89,13 @@ export default function PlatformIncidentsDirectory({
         {incidents.data !== undefined &&
           !isReadAccessLost(incidents.error) &&
           (incidents.isFetching || incidents.isRefetchError) && (
-            <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-              <QueryRefreshStatus
-                hasData
-                isFetching={incidents.isFetching}
-                isRefetchError={incidents.isRefetchError}
-                onRetry={() => void incidents.refetch()}
-              />
-            </div>
+            <QueryRefreshStatus
+              className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+              hasData
+              isFetching={incidents.isFetching}
+              isRefetchError={incidents.isRefetchError}
+              onRetry={() => void incidents.refetch()}
+            />
           )}
         {incidents.isPending && !incidents.data ? (
           <Loading />
@@ -200,14 +199,13 @@ export default function PlatformIncidentsDirectory({
             !isReadAccessLost(selectedIncident.error) &&
             (selectedIncident.isFetching ||
               selectedIncident.isRefetchError) && (
-              <div className="mb-4">
-                <QueryRefreshStatus
-                  hasData
-                  isFetching={selectedIncident.isFetching}
-                  isRefetchError={selectedIncident.isRefetchError}
-                  onRetry={() => void selectedIncident.refetch()}
-                />
-              </div>
+              <QueryRefreshStatus
+                className="mb-4"
+                hasData
+                isFetching={selectedIncident.isFetching}
+                isRefetchError={selectedIncident.isRefetchError}
+                onRetry={() => void selectedIncident.refetch()}
+              />
             )}
           {selectedIncident.isPending && !selectedIncident.data ? (
             <Loading columns={4} />
@@ -235,14 +233,13 @@ export default function PlatformIncidentsDirectory({
           {incidentHistory.data !== undefined &&
             !isReadAccessLost(incidentHistory.error) &&
             (incidentHistory.isFetching || incidentHistory.isRefetchError) && (
-              <div className="mb-3">
-                <QueryRefreshStatus
-                  hasData
-                  isFetching={incidentHistory.isFetching}
-                  isRefetchError={incidentHistory.isRefetchError}
-                  onRetry={() => void incidentHistory.refetch()}
-                />
-              </div>
+              <QueryRefreshStatus
+                className="mb-3"
+                hasData
+                isFetching={incidentHistory.isFetching}
+                isRefetchError={incidentHistory.isRefetchError}
+                onRetry={() => void incidentHistory.refetch()}
+              />
             )}
           {incidentHistory.isPending && !incidentHistory.data ? (
             <Loading columns={4} />

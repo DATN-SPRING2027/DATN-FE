@@ -678,7 +678,7 @@ function ScopedOrganizationMemberships({
                   <div aria-hidden="true" className="h-6 w-20 motion-safe:animate-pulse rounded-md bg-gray-200 dark:bg-gray-800" />
                 ) : <span />}
               </div>
-              {memberships.isFetching && readyMembers ? <UpdatingStatus>{common("updating")}</UpdatingStatus> : null}
+              {memberships.isFetching && readyMembers ? <UpdatingStatus /> : null}
               {memberships.isPending && !readyMembers ? <ListLoadingPanel label={t("membersLoading")} /> : null}
               {memberships.isRefetchError && readyMembers ? <BackgroundRefreshError retryLabel={common("retry")} onRetry={() => void memberships.refetch()}>{common("updateFailed")}</BackgroundRefreshError> : null}
               {memberships.isError && !readyMembers && !memberships.isFetching && <MembershipError error={memberships.error} retry={() => { void memberships.refetch(); }} />}
@@ -730,7 +730,7 @@ function ScopedOrganizationMemberships({
                   </div>
                 )}
               </div>
-              {invitations.isFetching && readyInvitations ? <UpdatingStatus>{common("updating")}</UpdatingStatus> : null}
+              {invitations.isFetching && readyInvitations ? <UpdatingStatus /> : null}
               {invitations.isPending && !readyInvitations ? <ListLoadingPanel label={t("invitationsLoading")} /> : null}
               {invitations.isRefetchError && readyInvitations ? <BackgroundRefreshError retryLabel={common("retry")} onRetry={() => void invitations.refetch()}>{common("updateFailed")}</BackgroundRefreshError> : null}
               {invitations.isError && !readyInvitations && !invitations.isFetching && <MembershipError error={invitations.error} invitation retry={() => { void invitations.refetch(); }} />}

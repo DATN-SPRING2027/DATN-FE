@@ -336,13 +336,13 @@ export default function WorkReportCadencePopover({
             </div>
           )}
 
+          {settingsData !== undefined && !accessLost && isFetching && (
+            <UpdatingStatus />
+          )}
           {settingsData !== undefined &&
             !accessLost &&
-            (isFetching || isRefetchError) && (
+            isRefetchError && (
               <div className="mt-2.5 border-t border-gray-100 pt-2 dark:border-gray-800">
-                {isFetching && (
-                  <UpdatingStatus>{common("loading")}</UpdatingStatus>
-                )}
                 {isRefetchError && (
                   <BackgroundRefreshError
                     retryLabel={common("retry")}
