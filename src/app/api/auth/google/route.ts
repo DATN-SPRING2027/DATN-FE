@@ -8,10 +8,10 @@ export async function GET(request: NextRequest): Promise<Response> {
   const backend = await forwardBackendRequest(request, ["auth", "google"], {
     redirect: "manual",
   });
-  if (backend.status !== 503) return backend;
+  if (backend.status < 500) return backend;
 
   const response = NextResponse.redirect(
-    new URL("/signin?google=failed", request.url),
+    new URL("/signin?google=unavailable", request.url),
     302,
   );
   response.headers.set("cache-control", "no-store");

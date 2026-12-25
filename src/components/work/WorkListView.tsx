@@ -1120,7 +1120,6 @@ export default function WorkListView({
                                           onClick={() => {
                                             setActiveMenuRowId(null);
                                             onDeleteItem(item.id);
-                                            showNotice(`Deleted ${item.key}`);
                                           }}
                                           className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-xs font-medium text-error-600 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/15"
                                         >
@@ -2031,9 +2030,6 @@ export default function WorkListView({
                                                       onDeleteSubtask(
                                                         item.id,
                                                         sub.id,
-                                                      );
-                                                      showNotice(
-                                                        `Deleted subtask ${sub.key}`,
                                                       );
                                                     }}
                                                     aria-label={`Delete subtask ${sub.key}`}

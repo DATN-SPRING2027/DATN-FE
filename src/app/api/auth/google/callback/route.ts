@@ -90,7 +90,12 @@ export async function GET(request: NextRequest): Promise<Response> {
       status: "failed",
       errorCode: "IAM_CALLBACK_UNREACHABLE",
     });
-    throw new Error("Google callback backend request failed.");
+    return redirectWithCookies(
+      request,
+      "/signin?google=unavailable",
+      [],
+      requestId,
+    );
   }
 
   backend.headers.set("x-request-id", requestId);
@@ -135,6 +140,15 @@ export async function GET(request: NextRequest): Promise<Response> {
       stage: "bff_session_cookie_relay",
       status: "skipped",
     });
+  }
+
+  if (backend.status >= 500) {
+    return redirectWithCookies(
+      request,
+      "/signin?google=unavailable",
+      cookies,
+      requestId,
+    );
   }
 
   if (backend.status !== 403 && backend.status !== 409) return backend;

@@ -13,6 +13,7 @@ import type {
   AutoBundlePreflightDto,
   HandoverJobState,
   HandoverStatus,
+  PostAcceptanceWorkspaceDto,
   SourceRefKind,
   TaskTransferAggregateState,
   TaskTransferChildResultState,
@@ -419,4 +420,24 @@ export function formatHandoverTaskPriority(
     default:
       return priority;
   }
+}
+
+/**
+ * Number of pinned tasks a transfer can actually move. The backend never reassigns
+ * DONE/CANCELLED tasks, so the package's selectedCount overstates the unfinished work.
+ * Failed attempts still owned by the departing member stay counted so they can be retried.
+ * Returns undefined when the backend did not include the post-acceptance workspace.
+ */
+export function countTransferableHandoverTasks(
+  workspace: PostAcceptanceWorkspaceDto | undefined,
+): number | undefined {
+  if (!workspace) return undefined;
+  const retryableCount = workspace.taskItems.filter(
+    (task) =>
+      (task.transferState === "CONFLICT" || task.transferState === "DRIFTED") &&
+      task.liveAssigneeScope === "DEPARTING" &&
+      task.liveStatus !== "DONE" &&
+      task.liveStatus !== "CANCELLED",
+  ).length;
+  return workspace.taskSummary.pendingCount + retryableCount;
 }

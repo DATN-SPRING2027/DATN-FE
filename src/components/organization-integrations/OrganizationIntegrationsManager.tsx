@@ -296,7 +296,7 @@ export default function OrganizationIntegrationsManager() {
 
   const projectsQuery = useProjectsQuery(
     organizationId,
-    { page: 1, pageSize: 100, status: "ACTIVE", includeTotal: false },
+    { page: 1, pageSize: 100, status: "ACTIVE" },
     { enabled: validOrg, staleTime: 30_000, refetchOnWindowFocus: false },
   );
   const activeProjects: readonly Project[] = useMemo(

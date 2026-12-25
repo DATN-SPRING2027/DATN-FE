@@ -34,8 +34,9 @@ import { useProjectMembersQuery } from"@/lib/queries/projects/useProjectMembers"
 import { useProjectQuery, type Project } from"@/lib/queries/projects/useProjects";
 import ProjectState from"@/components/projects/ProjectState";
 import Button from"@/components/ui/button/Button";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import { BackgroundRefreshError, UpdatingStatus } from"@/components/ui/loading/AsyncStatus";
-import { ChevronLeftIcon, PlusIcon } from "@/icons";
+import { ChevronLeftIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import WorkBoardView from"./WorkBoardView";
 import WorkCalendarView from"./WorkCalendarView";
 import { WorkCreatedTaskToast, type CreatedTaskToastData } from "./WorkCreatedTaskToast";
@@ -240,6 +241,33 @@ interface PendingWorkRouteTarget {
   subtaskRef: string | null;
   isLegacyQueryOrHash: boolean;
 }
+
+type WorkDeleteConfirmationState =
+  | {
+      kind: "task";
+      id: string;
+      key: string;
+      title: string;
+      status: WorkStatus;
+    }
+  | {
+      kind: "subtask";
+      itemId: string;
+      parentKey: string;
+      subtaskId: string;
+      key: string;
+      summary: string;
+      status: WorkStatus;
+    }
+  | {
+      kind: "bulk";
+      items: readonly {
+        id: string;
+        key: string;
+        title: string;
+        status: WorkStatus;
+      }[];
+    };
 
 function computeInitialProjectWorkRoute(options: {
   isStandaloneProjectWork: boolean;
@@ -564,6 +592,12 @@ export default function WorkWorkspace({
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [unavailableTaskNotice, setUnavailableTaskNotice] = useState<string | null>(null);
+  const [pendingDeleteConfirmation, setPendingDeleteConfirmation] =
+    useState<WorkDeleteConfirmationState | null>(null);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteConfirmError, setDeleteConfirmError] = useState<string | null>(
+    null,
+  );
   const [pendingRouteTarget, setPendingRouteTarget] =
     useState<PendingWorkRouteTarget | null>(() =>
       initialParsedRoute?.taskRef && initialParsedRoute.mode
@@ -774,28 +808,28 @@ export default function WorkWorkspace({
     void sprintsQuery.refetch();
   }
 
-  function enqueueTaskMutation(
+  function enqueueTaskMutationDetailed(
     rawId: string,
     operation: (realId: string, version: number) => Promise<number | void>,
     onRollback?: () => void,
-  ): Promise<boolean> {
-    if (!isRealProject) return Promise.resolve(true);
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!isRealProject) return Promise.resolve({ ok: true });
     return (async () => {
       const realId = await resolveBackendTaskId(rawId);
       if (!realId) {
         onRollback?.();
-        return false;
+        return { ok: false, error: t("deleteConfirmErrorFallback") };
       }
       const task = visibleTasks?.items.find((candidate) => candidate.id === realId);
       if (task && !canModifyProjectTask(visibleUser, resolvedProject, task)) {
         onRollback?.();
-        return false;
+        return { ok: false, error: t("deleteConfirmErrorFallback") };
       }
       const prevTaskPromise =
         taskMutationQueuesRef.current.get(realId) ?? Promise.resolve();
       const nextTaskPromise = prevTaskPromise
         .catch(() => undefined)
-        .then(async (): Promise<boolean> => {
+        .then(async (): Promise<{ ok: boolean; error?: string }> => {
           try {
             const currentVersion = taskVersionsRef.current.get(realId) ?? 1;
             const updatedVersion = await operation(realId, currentVersion);
@@ -805,7 +839,7 @@ export default function WorkWorkspace({
             void queryClient.invalidateQueries({
               queryKey: ["worknote-task-context", projectId, realId],
             });
-            return true;
+            return { ok: true };
           } catch (error) {
             if (error instanceof PartialTaskTransitionError) {
               const serverUiStatus = mapBackendStatusToWorkStatus(
@@ -845,14 +879,14 @@ export default function WorkWorkspace({
               const partialMsg = `Status updated partway to ${error.actualServerStatus}, then failed: ${detailMsg}`;
               setMutationError(partialMsg);
               setAnnouncement(partialMsg);
-              return false;
+              return { ok: false, error: partialMsg };
             }
             onRollback?.();
             void tasksQuery.refetch();
             const message = describeMutationError(error);
             setMutationError(message);
             setAnnouncement(`Unable to save changes. ${message}`);
-            return false;
+            return { ok: false, error: message };
           }
         });
       taskMutationQueuesRef.current.set(
@@ -861,6 +895,16 @@ export default function WorkWorkspace({
       );
       return nextTaskPromise;
     })();
+  }
+
+  function enqueueTaskMutation(
+    rawId: string,
+    operation: (realId: string, version: number) => Promise<number | void>,
+    onRollback?: () => void,
+  ): Promise<boolean> {
+    return enqueueTaskMutationDetailed(rawId, operation, onRollback).then(
+      (result) => result.ok,
+    );
   }
 
   async function performBackendStatusTransition(
@@ -2029,12 +2073,36 @@ export default function WorkWorkspace({
     }));
   }
 
-  function deleteSingleItem(id: string) {
-    if (itemsWithPermissions.find((item) => item.id === id)?.readOnly) return;
-    const previousItems = items;
-    const previousSelected = new Set(selectedIds);
-    const existing = items.find((item) => item.id === id);
-    const fromStatus = existing?.status ?? "TODO";
+  function requestDeleteSingleItem(id: string) {
+    if (isConfirmingDelete) return;
+    const target = itemsWithPermissions.find((item) => item.id === id);
+    if (!target || target.readOnly) return;
+    setDeleteConfirmError(null);
+    setPendingDeleteConfirmation({
+      kind: "task",
+      id: target.id,
+      key: target.key,
+      title: target.title,
+      status: target.status,
+    });
+  }
+
+  async function deleteSingleItem(
+    id: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const existing = itemsWithPermissions.find((item) => item.id === id);
+    if (!existing || existing.readOnly) {
+      return { ok: false, error: t("deleteConfirmErrorFallback") };
+    }
+    const fromStatus = existing.status ?? "TODO";
+    if (isRealProject) {
+      const result = await enqueueTaskMutationDetailed(id, (realId, version) =>
+        performBackendStatusTransition(realId, version, fromStatus, "CANCELLED"),
+      );
+      if (!result.ok) {
+        return result;
+      }
+    }
     setCreatedTaskToast((curr) => (curr?.id === id ? null : curr));
     if (activeWorkItemId === id || fullPageWorkItemId === id) {
       setActiveWorkItemId(null);
@@ -2049,22 +2117,7 @@ export default function WorkWorkspace({
       next.delete(id);
       return next;
     });
-    if (isRealProject) {
-      enqueueTaskMutation(
-        id,
-        (realId, version) =>
-          performBackendStatusTransition(
-            realId,
-            version,
-            fromStatus,
-            "CANCELLED",
-          ),
-        () => {
-          setItems(previousItems);
-          setSelectedIds(previousSelected);
-        },
-      );
-    }
+    return { ok: true };
   }
 
   function addPreviewItem(input: CreatePreviewWorkItem) {
@@ -3110,41 +3163,77 @@ export default function WorkWorkspace({
     }
   }
 
-  function deleteSubtask(itemId: string, subtaskId: string) {
-    const previousItems = items;
-    const parentItem = items.find((item) => item.id === itemId);
+  function requestDeleteSubtask(itemId: string, subtaskId: string) {
+    if (isConfirmingDelete) return;
+    const parentItem = itemsWithPermissions.find((item) => item.id === itemId);
     const existingSub = parentItem?.subtaskItems?.find(
       (sub) => sub.id === subtaskId,
     );
-    const prevStatus = existingSub?.status ?? "TODO";
+    if (!parentItem || !existingSub || existingSub.readOnly) return;
+    setDeleteConfirmError(null);
+    setPendingDeleteConfirmation({
+      kind: "subtask",
+      itemId: parentItem.id,
+      parentKey: parentItem.key,
+      subtaskId: existingSub.id,
+      key: existingSub.key,
+      summary: existingSub.summary,
+      status: existingSub.status,
+    });
+  }
+
+  async function deleteSubtask(
+    itemId: string,
+    subtaskId: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const parentItem = itemsWithPermissions.find((item) => item.id === itemId);
+    const existingSub = parentItem?.subtaskItems?.find(
+      (sub) => sub.id === subtaskId,
+    );
+    if (!parentItem || !existingSub || existingSub.readOnly) {
+      return { ok: false, error: t("deleteConfirmErrorFallback") };
+    }
+    const prevStatus = existingSub.status ?? "TODO";
+
+    if (isRealProject) {
+      const result = await enqueueTaskMutationDetailed(
+        subtaskId,
+        (realSubId, version) =>
+          performBackendStatusTransition(
+            realSubId,
+            version,
+            prevStatus,
+            "CANCELLED",
+          ),
+      );
+      if (!result.ok) {
+        return result;
+      }
+    }
 
     if (activeSubtaskId === subtaskId) {
       setActiveSubtaskId(null);
-      if (parentItem) {
-        syncProjectWorkUrl(
-          {
-            view,
-            mode: "modal",
-            taskKeyOrId: parentItem.key || parentItem.id,
-            subtaskKeyOrId: null,
-          },
-          "replace",
-        );
-      }
+      syncProjectWorkUrl(
+        {
+          view,
+          mode: "modal",
+          taskKeyOrId: parentItem.key || parentItem.id,
+          subtaskKeyOrId: null,
+        },
+        "replace",
+      );
     }
     if (fullPageSubtaskId === subtaskId) {
       setFullPageSubtaskId(null);
-      if (parentItem) {
-        syncProjectWorkUrl(
-          {
-            view,
-            mode: "page",
-            taskKeyOrId: parentItem.key || parentItem.id,
-            subtaskKeyOrId: null,
-          },
-          "replace",
-        );
-      }
+      syncProjectWorkUrl(
+        {
+          view,
+          mode: "page",
+          taskKeyOrId: parentItem.key || parentItem.id,
+          subtaskKeyOrId: null,
+        },
+        "replace",
+      );
     }
     setItems((current) =>
       current.map((item) => {
@@ -3160,22 +3249,7 @@ export default function WorkWorkspace({
         };
       }),
     );
-
-    if (isRealProject && existingSub) {
-      enqueueTaskMutation(
-        subtaskId,
-        (realSubId, version) =>
-          performBackendStatusTransition(
-            realSubId,
-            version,
-            prevStatus,
-            "CANCELLED",
-          ),
-        () => {
-          setItems(previousItems);
-        },
-      );
-    }
+    return { ok: true };
   }
 
   function cloneSubtask(itemId: string, subtaskId: string) {
@@ -3814,47 +3888,168 @@ export default function WorkWorkspace({
     }
   }
 
-  function bulkDeleteSelected() {
-    const previousItems = items;
-    const previousSelected = new Set(selectedIds);
-    const affectedItems = itemsWithPermissions.filter((item) => !item.readOnly && selectedIds.has(item.id));
-    const affectedIds = new Set(affectedItems.map((item) => item.id));
-    setCreatedTaskToast((curr) =>
-      curr && affectedIds.has(curr.id) ? null : curr,
+  function requestBulkDeleteSelected() {
+    if (isConfirmingDelete) return;
+    const affectedItems = itemsWithPermissions.filter(
+      (item) => !item.readOnly && selectedIds.has(item.id),
     );
-    if (
-      (activeWorkItemId && affectedIds.has(activeWorkItemId)) ||
-      (fullPageWorkItemId && affectedIds.has(fullPageWorkItemId))
-    ) {
-      setActiveWorkItemId(null);
-      setActiveSubtaskId(null);
-      setFullPageWorkItemId(null);
-      setFullPageSubtaskId(null);
-      syncProjectWorkUrl({ view, mode: null }, "replace");
-    }
-    setItems((current) =>
-      current.filter((item) => !affectedIds.has(item.id)),
-    );
-    setSelectedIds(new Set());
+    if (affectedItems.length === 0) return;
+    setDeleteConfirmError(null);
+    setPendingDeleteConfirmation({
+      kind: "bulk",
+      items: affectedItems.map((item) => ({
+        id: item.id,
+        key: item.key,
+        title: item.title,
+        status: item.status,
+      })),
+    });
+  }
+
+  async function bulkDeleteSelected(
+    targetItems: readonly {
+      id: string;
+      key: string;
+      title: string;
+      status: WorkStatus;
+    }[],
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    failedItems: readonly {
+      id: string;
+      key: string;
+      title: string;
+      status: WorkStatus;
+    }[];
+  }> {
+    const succeededIds = new Set<string>();
+    const failedItems: {
+      id: string;
+      key: string;
+      title: string;
+      status: WorkStatus;
+    }[] = [];
+    let firstError: string | undefined;
 
     if (isRealProject) {
-      for (const item of affectedItems) {
-        const prevStatus = item.status;
-        enqueueTaskMutation(
-          item.id,
-          (realId, version) =>
-            performBackendStatusTransition(
-              realId,
-              version,
-              prevStatus,
-              "CANCELLED",
-            ),
-          () => {
-            setItems(previousItems);
-            setSelectedIds(previousSelected);
-          },
-        );
+      const results = await Promise.all(
+        targetItems.map(async (item) => {
+          const result = await enqueueTaskMutationDetailed(
+            item.id,
+            (realId, version) =>
+              performBackendStatusTransition(
+                realId,
+                version,
+                item.status,
+                "CANCELLED",
+              ),
+          );
+          return { item, result };
+        }),
+      );
+      for (const { item, result } of results) {
+        if (result.ok) {
+          succeededIds.add(item.id);
+        } else {
+          failedItems.push(item);
+          if (!firstError) firstError = result.error;
+        }
       }
+    } else {
+      for (const item of targetItems) {
+        succeededIds.add(item.id);
+      }
+    }
+
+    if (succeededIds.size > 0) {
+      setCreatedTaskToast((curr) =>
+        curr && succeededIds.has(curr.id) ? null : curr,
+      );
+      if (
+        (activeWorkItemId && succeededIds.has(activeWorkItemId)) ||
+        (fullPageWorkItemId && succeededIds.has(fullPageWorkItemId))
+      ) {
+        setActiveWorkItemId(null);
+        setActiveSubtaskId(null);
+        setFullPageWorkItemId(null);
+        setFullPageSubtaskId(null);
+        syncProjectWorkUrl({ view, mode: null }, "replace");
+      }
+      setItems((current) =>
+        current.filter((item) => !succeededIds.has(item.id)),
+      );
+      setSelectedIds((current) => {
+        const next = new Set(current);
+        succeededIds.forEach((id) => next.delete(id));
+        return next;
+      });
+    }
+
+    if (failedItems.length > 0) {
+      return {
+        ok: false,
+        error: firstError ?? t("deleteConfirmErrorFallback"),
+        failedItems,
+      };
+    }
+
+    return { ok: true, failedItems: [] };
+  }
+
+  function handleCancelWorkDelete() {
+    if (isConfirmingDelete) return;
+    setPendingDeleteConfirmation(null);
+    setDeleteConfirmError(null);
+  }
+
+  async function handleConfirmWorkDelete() {
+    if (!pendingDeleteConfirmation || isConfirmingDelete) return;
+    const current = pendingDeleteConfirmation;
+    setIsConfirmingDelete(true);
+    setDeleteConfirmError(null);
+    try {
+      if (current.kind === "task") {
+        const result = await deleteSingleItem(current.id);
+        if (result.ok) {
+          setPendingDeleteConfirmation(null);
+          setAnnouncement(t("deleteTaskAnnounced", { key: current.key }));
+        } else {
+          setDeleteConfirmError(
+            result.error ?? t("deleteConfirmErrorFallback"),
+          );
+        }
+      } else if (current.kind === "subtask") {
+        const result = await deleteSubtask(current.itemId, current.subtaskId);
+        if (result.ok) {
+          setPendingDeleteConfirmation(null);
+          setAnnouncement(t("deleteSubtaskAnnounced", { key: current.key }));
+        } else {
+          setDeleteConfirmError(
+            result.error ?? t("deleteConfirmErrorFallback"),
+          );
+        }
+      } else {
+        const result = await bulkDeleteSelected(current.items);
+        if (result.ok) {
+          setPendingDeleteConfirmation(null);
+          setAnnouncement(
+            t("deleteBulkAnnounced", { count: current.items.length }),
+          );
+        } else {
+          setPendingDeleteConfirmation({
+            kind: "bulk",
+            items: result.failedItems,
+          });
+          setDeleteConfirmError(
+            result.error ?? t("deleteConfirmErrorFallback"),
+          );
+        }
+      }
+    } catch (error) {
+      setDeleteConfirmError(describeMutationError(error));
+    } finally {
+      setIsConfirmingDelete(false);
     }
   }
 
@@ -4175,7 +4370,7 @@ export default function WorkWorkspace({
           onAddSubtask={addSubtask}
           onAddExistingTaskAsSubtask={addExistingTaskAsSubtask}
           onUpdateSubtask={updateSubtask}
-          onDeleteSubtask={deleteSubtask}
+          onDeleteSubtask={requestDeleteSubtask}
           onCloneSubtask={cloneSubtask}
           onReorderSubtask={reorderSubtask}
           onConvertSubtaskToTask={convertSubtaskToTask}
@@ -4277,7 +4472,7 @@ export default function WorkWorkspace({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={bulkDeleteSelected}
+                  onClick={requestBulkDeleteSelected}
                 >
                   ✕ Delete
                 </Button>
@@ -4371,11 +4566,11 @@ export default function WorkWorkspace({
               onAssigneeChange={updateItemAssignee}
               onDueDateChange={updateItemDueDate}
               onToggleFlag={toggleItemFlag}
-              onDeleteItem={deleteSingleItem}
+              onDeleteItem={requestDeleteSingleItem}
               onToggleSubtask={toggleSubtask}
               onAddSubtask={addSubtask}
               onUpdateSubtask={updateSubtask}
-              onDeleteSubtask={deleteSubtask}
+              onDeleteSubtask={requestDeleteSubtask}
               onCloneSubtask={cloneSubtask}
               onReorderSubtask={reorderSubtask}
               onConvertSubtaskToTask={convertSubtaskToTask}
@@ -4427,7 +4622,7 @@ export default function WorkWorkspace({
               onToggleSubtask={toggleSubtask}
               onAddSubtask={addSubtask}
               onUpdateSubtask={updateSubtask}
-              onDeleteSubtask={deleteSubtask}
+              onDeleteSubtask={requestDeleteSubtask}
               onCloneSubtask={cloneSubtask}
               onConvertSubtaskToTask={convertSubtaskToTask}
               onQuickCreate={(title, targetStatus, quickType) =>
@@ -4554,7 +4749,7 @@ export default function WorkWorkspace({
           onAddSubtask={addSubtask}
           onAddExistingTaskAsSubtask={addExistingTaskAsSubtask}
           onUpdateSubtask={updateSubtask}
-          onDeleteSubtask={deleteSubtask}
+          onDeleteSubtask={requestDeleteSubtask}
           onCloneSubtask={cloneSubtask}
           onReorderSubtask={reorderSubtask}
           onConvertSubtaskToTask={convertSubtaskToTask}
@@ -4564,6 +4759,70 @@ export default function WorkWorkspace({
           onAddWorklog={addWorklog}
         />
       )}
+      {pendingDeleteConfirmation &&
+        (() => {
+          const target = pendingDeleteConfirmation;
+          let title: string;
+          let targetLabel: string;
+          let description: string;
+          let consequence: string;
+          let confirmLabel: string;
+
+          if (target.kind === "task") {
+            title = t("deleteTaskConfirmTitle");
+            targetLabel = `${target.key} — ${target.title}`;
+            description = t("deleteTaskConfirmDescription", {
+              key: target.key,
+              title: target.title,
+            });
+            consequence = t("deleteTaskConfirmConsequence");
+            confirmLabel = t("deleteTaskConfirmAction");
+          } else if (target.kind === "subtask") {
+            title = t("deleteSubtaskConfirmTitle");
+            targetLabel = `${target.key} — ${target.summary}`;
+            description = t("deleteSubtaskConfirmDescription", {
+              key: target.key,
+              title: target.summary,
+              parentKey: target.parentKey,
+            });
+            consequence = t("deleteSubtaskConfirmConsequence");
+            confirmLabel = t("deleteSubtaskConfirmAction");
+          } else {
+            const count = target.items.length;
+            const previewKeys = target.items
+              .slice(0, 3)
+              .map((entry) => entry.key)
+              .join(", ");
+            const remainder = count - 3;
+            title = t("deleteBulkConfirmTitle", { count });
+            targetLabel =
+              remainder > 0
+                ? `${previewKeys} ${t("deleteTargetMoreCount", { count: remainder })}`
+                : previewKeys;
+            description = t("deleteBulkConfirmDescription", { count });
+            consequence = t("deleteBulkConfirmConsequence");
+            confirmLabel = t("deleteBulkConfirmAction", { count });
+          }
+
+          return (
+            <ConfirmActionModal
+              isOpen={true}
+              title={title}
+              targetLabel={targetLabel}
+              description={description}
+              consequence={consequence}
+              confirmLabel={confirmLabel}
+              pendingLabel={t("deleteConfirmPending")}
+              tone="danger"
+              icon={<TrashBinIcon aria-hidden="true" className="size-5" />}
+              pending={isConfirmingDelete}
+              error={deleteConfirmError}
+              onCancel={handleCancelWorkDelete}
+              onConfirm={() => void handleConfirmWorkDelete()}
+              testId="work-delete-confirm-modal"
+            />
+          );
+        })()}
     </div>
   );
 }

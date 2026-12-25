@@ -201,6 +201,13 @@ describe("sign in form", () => {
     expect(screen.getByText("googleOrganizationRequired")).toBeInTheDocument();
   });
 
+  it("does not blame the Google account when the server is unavailable", () => {
+    render(<SignInForm googleStatus="unavailable" />);
+
+    expect(screen.getByText("googleUnavailable")).toBeInTheDocument();
+    expect(screen.queryByText("googleFailed")).not.toBeInTheDocument();
+  });
+
   it("offers eligible organizations by name after a verified 409 response", async () => {
     mutateAsync.mockRejectedValue(
       new ApiError(

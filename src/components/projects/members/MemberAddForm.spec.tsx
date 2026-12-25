@@ -183,3 +183,34 @@ it("debounces valid email searches and does not query partial input", async () =
     ),
   ).toBe(false);
 });
+
+it("explains how to find someone when nobody can be suggested", () => {
+  mount();
+  expect(
+    screen.getByText(/Enter a full email address to find an organization member/),
+  ).toBeVisible();
+});
+
+it("reports a failed suggestion list before anything is typed", () => {
+  candidateQuery.mockReturnValue({
+    data: undefined,
+    isFetching: false,
+    isError: true,
+  } as never);
+  mount();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Unable to search organization members.",
+  );
+});
+
+it("filters the suggested people by name while typing", () => {
+  candidateQuery.mockReturnValue({
+    data: [candidate, { ...candidate, userId: "323456789012345678901234", fullName: "Two Person", email: "two@example.test" }],
+    isFetching: false,
+    isError: false,
+  } as never);
+  mount();
+  search("two per");
+  expect(screen.getByText("Two Person")).toBeVisible();
+  expect(screen.queryByText("One Candidate")).not.toBeInTheDocument();
+});

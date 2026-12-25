@@ -5,10 +5,11 @@ import {
   useId,
   useRef,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { CloseLineIcon } from "@/icons";
 import styles from "./recordModal.module.css";
+
+type ElementRefLike = { readonly current: HTMLElement | null };
 
 export default function PlatformRecordModal({
   title,
@@ -24,8 +25,8 @@ export default function PlatformRecordModal({
   title: string;
   icon?: ReactNode;
   closeLabel: string;
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  initialFocusRef?: RefObject<HTMLInputElement | null>;
+  triggerRef: ElementRefLike;
+  initialFocusRef?: ElementRefLike;
   onClose: () => void;
   pending?: boolean;
   className?: string;
@@ -34,7 +35,10 @@ export default function PlatformRecordModal({
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const escapeHandledRef = useRef(false);
+  const mountedRef = useRef(false);
   useEffect(() => {
+    mountedRef.current = true;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const previousFocus =
@@ -43,11 +47,16 @@ export default function PlatformRecordModal({
         ? document.activeElement
         : null);
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
     (initialFocusRef?.current ?? closeRef.current)?.focus();
     return () => {
+      mountedRef.current = false;
       document.body.style.overflow = previousOverflow;
       queueMicrotask(() => {
+        if (mountedRef.current) return;
         if (previousFocus?.isConnected) previousFocus.focus();
         else document.getElementById("operator-content")?.focus();
       });
@@ -60,11 +69,25 @@ export default function PlatformRecordModal({
       aria-labelledby={titleId}
       aria-modal="true"
       aria-busy={pending || undefined}
-      onCancel={(event) => {
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
         event.preventDefault();
+        event.stopPropagation();
+        escapeHandledRef.current = true;
+        queueMicrotask(() => {
+          escapeHandledRef.current = false;
+        });
         if (!pending) onClose();
       }}
-      onClose={() => {
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (escapeHandledRef.current) return;
+        if (!pending) onClose();
+      }}
+      onClose={(event) => {
+        event.stopPropagation();
+        if (event.currentTarget.open) return;
         if (!pending) onClose();
       }}
       onClick={(event) => {
