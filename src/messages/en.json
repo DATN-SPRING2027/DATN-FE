@@ -7664,6 +7664,8 @@
       "step3NoTasksDesc": "There are no open tasks requiring reassignment. You can move straight to Step 4.",
       "step3ReadyTitle": "Transfer {count} unfinished task(s) to {successor}",
       "step3ReadyDesc": "Reassign the departing member's open work to {successor} in one verified batch.",
+      "step3ReviewTitle": "Review remaining task transfers",
+      "step3ReviewDesc": "No unfinished task is waiting to be transferred, but some tasks in this package are not confirmed yet. Open the transfer details to check them.",
       "step3DoneTitle": "All {count} task(s) transferred to {successor}",
       "step3DoneDesc": "Task ownership has been verified. Proceed to Step 4 to complete this handover.",
       "step3WaitingLeaderDesc": "Waiting for Coordinator ({coordinator}) to transfer the remaining unfinished tasks.",

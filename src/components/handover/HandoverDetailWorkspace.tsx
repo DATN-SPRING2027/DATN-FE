@@ -81,6 +81,7 @@ import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import {
   buildHandoverReturnUrl,
   buildOrganizationSuccessorOptions,
+  countTransferableHandoverTasks,
   ensureProjectMemberBeforeHandover,
   extractHandoverErrorMessage,
   extractPreflightFromApiError,
@@ -715,6 +716,9 @@ export default function HandoverDetailWorkspace({
   ]);
 
   const handoverTaskCount =
+    countTransferableHandoverTasks(
+      detailResource?.detail.postAcceptanceWorkspace,
+    ) ??
     detailResource?.detail.taskTransfer?.selectedCount ??
     handover?.progress?.selectedTaskCount ??
     detailResource?.detail.readinessSummary?.selectedTaskCount ??
@@ -2161,25 +2165,29 @@ export default function HandoverDetailWorkspace({
                           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0 space-y-1">
                               <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                                {ts("step3ReadyTitle", {
-                                  count: String(transferCount),
-                                  successor: successorName,
-                                })}
-                              </h2>
-                              <p className="text-sm text-gray-600 dark:text-gray-400">
-                                {canTransfer
-                                  ? ts("step3ReadyDesc", {
+                                {handoverTaskCount > 0
+                                  ? ts("step3ReadyTitle", {
+                                      count: String(handoverTaskCount),
                                       successor: successorName,
                                     })
-                                  : ts("step3WaitingLeaderDesc", {
-                                      coordinator: coordinatorName,
-                                    })}
+                                  : ts("step3ReviewTitle")}
+                              </h2>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
+                                {handoverTaskCount === 0
+                                  ? ts("step3ReviewDesc")
+                                  : canTransfer
+                                    ? ts("step3ReadyDesc", {
+                                        successor: successorName,
+                                      })
+                                    : ts("step3WaitingLeaderDesc", {
+                                        coordinator: coordinatorName,
+                                      })}
                               </p>
                             </div>
                             <div className="flex shrink-0 flex-wrap items-center gap-2">
                               {canTransfer &&
                                 Boolean(handover.successorUserId) &&
-                                transferCount > 0 && (
+                                handoverTaskCount > 0 && (
                                   <Button
                                     type="button"
                                     variant="primary"
@@ -2190,7 +2198,7 @@ export default function HandoverDetailWorkspace({
                                     {isQuickTransferring
                                       ? t5("quickTransferring")
                                       : t5("quickTransferCta", {
-                                          count: String(transferCount),
+                                          count: String(handoverTaskCount),
                                           successor: successorName,
                                         })}
                                   </Button>

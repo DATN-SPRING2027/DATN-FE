@@ -7664,6 +7664,8 @@
       "step3NoTasksDesc": "Không còn công việc nào phải đổi người phụ trách. Bạn có thể sang thẳng Bước 4.",
       "step3ReadyTitle": "Chuyển giao {count} công việc còn dở sang {successor}",
       "step3ReadyDesc": "Chuyển quyền phụ trách các công việc còn dang dở của người rời đi sang {successor} trong một lượt xác minh.",
+      "step3ReviewTitle": "Kiểm tra các công việc còn lại",
+      "step3ReviewDesc": "Không còn công việc dở nào chờ chuyển, nhưng một số công việc trong gói chưa được xác nhận. Hãy mở chi tiết chuyển giao để kiểm tra.",
       "step3DoneTitle": "Đã chuyển đủ {count} công việc sang {successor}",
       "step3DoneDesc": "Quyền phụ trách công việc đã được xác minh. Hãy sang Bước 4 để hoàn tất bàn giao.",
       "step3WaitingLeaderDesc": "Đang chờ Điều phối ({coordinator}) chuyển giao các công việc còn dở.",
