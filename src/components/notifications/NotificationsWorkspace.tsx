@@ -372,9 +372,7 @@ export default function NotificationsWorkspace() {
         {!notificationsAccessLost &&
           infiniteQuery.isFetching &&
           items.length > 0 && (
-            <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-              <UpdatingStatus>{common("updating")}</UpdatingStatus>
-            </div>
+            <UpdatingStatus />
           )}
         {!notificationsAccessLost &&
           infiniteQuery.isRefetchError &&

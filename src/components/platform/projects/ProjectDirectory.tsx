@@ -326,14 +326,13 @@ export default function ProjectDirectory({
       {projects.data !== undefined &&
         !accessLost &&
         (projects.isFetching || projects.isRefetchError) && (
-          <div className="mb-3">
-            <QueryRefreshStatus
-              hasData
-              isFetching={projects.isFetching}
-              isRefetchError={projects.isRefetchError}
-              onRetry={() => void projects.refetch()}
-            />
-          </div>
+          <QueryRefreshStatus
+            className="mb-3"
+            hasData
+            isFetching={projects.isFetching}
+            isRefetchError={projects.isRefetchError}
+            onRetry={() => void projects.refetch()}
+          />
         )}
 
       {projects.isPending && !projects.data ? (

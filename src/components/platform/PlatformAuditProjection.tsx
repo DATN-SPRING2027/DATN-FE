@@ -202,14 +202,13 @@ export default function PlatformAuditProjection({
             {audit.data !== undefined &&
               !isReadAccessLost(audit.error) &&
               (audit.isFetching || audit.isRefetchError) && (
-                <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-                  <QueryRefreshStatus
-                    hasData
-                    isFetching={audit.isFetching}
-                    isRefetchError={audit.isRefetchError}
-                    onRetry={() => void audit.refetch()}
-                  />
-                </div>
+                <QueryRefreshStatus
+                  className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+                  hasData
+                  isFetching={audit.isFetching}
+                  isRefetchError={audit.isRefetchError}
+                  onRetry={() => void audit.refetch()}
+                />
               )}
             {events.length ? (
               <div

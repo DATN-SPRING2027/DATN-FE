@@ -1121,14 +1121,10 @@ export default function OrganizationInvitationCreateDialog({
                     {t("inviteSelectProjects")} <span aria-hidden="true" className="text-error-500">*</span>
                   </legend>
                   {projectsQuery.projects.length > 0 &&
-                    (projectsQuery.isFetching ||
-                      projectsQuery.isRefetchError) && (
+                    projectsQuery.isFetching && <UpdatingStatus />}
+                  {projectsQuery.projects.length > 0 &&
+                    projectsQuery.isRefetchError && (
                       <div>
-                        {projectsQuery.isFetching && (
-                          <UpdatingStatus>
-                            {common("updating")}
-                          </UpdatingStatus>
-                        )}
                         {projectsQuery.isRefetchError && (
                           <BackgroundRefreshError
                             retryLabel={common("retry")}

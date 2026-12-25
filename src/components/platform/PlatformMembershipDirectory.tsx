@@ -200,14 +200,13 @@ export default function PlatformMembershipDirectory(props: Props) {
         ) : (
           <>
         {memberships.data !== undefined && !isReadAccessLost(memberships.error) && (memberships.isFetching || memberships.isRefetchError) && (
-          <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-            <QueryRefreshStatus
-              hasData
-              isFetching={memberships.isFetching}
-              isRefetchError={memberships.isRefetchError}
-              onRetry={() => void memberships.refetch()}
-            />
-          </div>
+          <QueryRefreshStatus
+            className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+            hasData
+            isFetching={memberships.isFetching}
+            isRefetchError={memberships.isRefetchError}
+            onRetry={() => void memberships.refetch()}
+          />
         )}
         {rows.length ? (
           <MembershipTable

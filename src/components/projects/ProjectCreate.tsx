@@ -48,7 +48,7 @@ export default function ProjectCreate() {
       </div>
 
       {!userAccessLost && visibleUser && user.isFetching && (
-        <UpdatingStatus>{common("updating")}</UpdatingStatus>
+        <UpdatingStatus />
       )}
       {!userAccessLost && visibleUser && user.isRefetchError && (
         <BackgroundRefreshError

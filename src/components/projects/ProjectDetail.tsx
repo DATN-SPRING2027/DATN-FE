@@ -121,7 +121,7 @@ function OrganizationProject({
   return (
     <div className="space-y-3">
       {notice}
-      {project.isFetching && <UpdatingStatus>{common("updating")}</UpdatingStatus>}
+      {project.isFetching && <UpdatingStatus />}
       {project.isRefetchError && (
         <BackgroundRefreshError
           retryLabel={common("retry")}

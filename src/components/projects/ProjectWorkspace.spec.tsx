@@ -17,6 +17,7 @@ import ProjectWorkspace from "./ProjectWorkspace";
 import ProjectDetail from "./ProjectDetail";
 import ProjectCreateForm from "./ProjectCreateForm";
 import ProjectCreate from "./ProjectCreate";
+import TopActivityBar from "@/components/ui/loading/TopActivityBar";
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock("@/lib/api-client", async (original) => ({
@@ -385,12 +386,18 @@ it("keeps cached detail visible during a background refresh", async () => {
   api.mockImplementation(async (path) =>
     path === "/auth/me" ? user : new Promise(() => {}),
   );
-  mount(<ProjectDetail projectId="p1" />, client);
+  mount(
+    <>
+      <TopActivityBar />
+      <ProjectDetail projectId="p1" />
+    </>,
+    client,
+  );
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith("/iam/projects/p1", expect.anything()),
   );
   expect(await screen.findByRole("heading", { name: "Apollo" })).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Updating…");
+  expect(await screen.findByText("Updating…")).toBeInTheDocument();
 });
 it("clears displayed projects when the trusted organization changes", async () => {
   let organization = "org1";

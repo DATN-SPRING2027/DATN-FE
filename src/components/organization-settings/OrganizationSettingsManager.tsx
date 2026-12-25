@@ -1317,7 +1317,7 @@ export default function OrganizationSettingsManager() {
   return (
     <div className="space-y-5" aria-busy={settings.isFetching}>
       {renderHeader()}
-      {!currentUserAccessLost && currentUser.isFetching && <UpdatingStatus>{t("loading")}</UpdatingStatus>}
+      {!currentUserAccessLost && currentUser.isFetching && <UpdatingStatus />}
       {!currentUserAccessLost && currentUser.isRefetchError && (
         <BackgroundRefreshError
           retryLabel={t("retry")}
@@ -1326,7 +1326,7 @@ export default function OrganizationSettingsManager() {
           {t("networkError")}
         </BackgroundRefreshError>
       )}
-      {!settingsAccessLost && settings.isFetching && <UpdatingStatus>{t("loading")}</UpdatingStatus>}
+      {!settingsAccessLost && settings.isFetching && <UpdatingStatus />}
       {!settingsAccessLost && settings.isRefetchError && (
         <BackgroundRefreshError
           retryLabel={t("retry")}

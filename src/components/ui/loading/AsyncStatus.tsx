@@ -1,26 +1,15 @@
-import type { ReactNode } from "react";
+"use client";
 
-export function UpdatingStatus({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className={`inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 ${className}`}
-    >
-      <span
-        aria-hidden="true"
-        className="inline-flex size-3 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
-      />
-      {children}
-    </span>
-  );
+import { useEffect, type ReactNode } from "react";
+import { beginBackgroundActivity } from "./backgroundActivity";
+
+/**
+ * Marks a background refresh while mounted. It renders nothing, so starting or
+ * finishing a refresh never moves the page: `TopActivityBar` shows the progress.
+ */
+export function UpdatingStatus() {
+  useEffect(() => beginBackgroundActivity(), []);
+  return null;
 }
 
 export function BackgroundRefreshError({

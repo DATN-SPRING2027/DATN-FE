@@ -53,14 +53,13 @@ export default function PlatformIntegrationsDirectory({
       {integrations.data !== undefined &&
         !isReadAccessLost(integrations.error) &&
         (integrations.isFetching || integrations.isRefetchError) && (
-          <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-            <QueryRefreshStatus
-              hasData
-              isFetching={integrations.isFetching}
-              isRefetchError={integrations.isRefetchError}
-              onRetry={() => void integrations.refetch()}
-            />
-          </div>
+          <QueryRefreshStatus
+            className="border-b border-gray-100 px-5 py-3 dark:border-gray-800"
+            hasData
+            isFetching={integrations.isFetching}
+            isRefetchError={integrations.isRefetchError}
+            onRetry={() => void integrations.refetch()}
+          />
         )}
       {integrations.isPending && !integrations.data ? (
         <Loading columns={4} />

@@ -106,18 +106,13 @@ export default function PlatformAiDirectory({
           </button>
         </div>
 
-        {data !== undefined &&
-          !isReadAccessLost(ai.error) &&
-          (ai.isFetching || ai.isRefetchError) && (
-            <div className="mt-4">
-              <QueryRefreshStatus
-                hasData
-                isFetching={ai.isFetching}
-                isRefetchError={ai.isRefetchError}
-                onRetry={() => void ai.refetch?.()}
-              />
-            </div>
-          )}
+        <QueryRefreshStatus
+          className="mt-4"
+          hasData={data !== undefined && !isReadAccessLost(ai.error)}
+          isFetching={ai.isFetching}
+          isRefetchError={ai.isRefetchError}
+          onRetry={() => void ai.refetch?.()}
+        />
 
         {ai.isError && (!data || isReadAccessLost(ai.error)) ? (
           <ErrorState retry={() => void ai.refetch?.()} />

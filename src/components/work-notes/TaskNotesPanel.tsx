@@ -505,13 +505,13 @@ function TaskNotesContent({
         </div>
       </div>
 
+      {visibleNotes !== undefined && !accessLost && query.isFetching && (
+        <UpdatingStatus />
+      )}
       {visibleNotes !== undefined &&
         !accessLost &&
-        (query.isFetching || query.isRefetchError) && (
+        query.isRefetchError && (
           <div>
-            {query.isFetching && (
-              <UpdatingStatus>{t("loading")}</UpdatingStatus>
-            )}
             {query.isRefetchError && (
               <BackgroundRefreshError
                 retryLabel={t("retry")}

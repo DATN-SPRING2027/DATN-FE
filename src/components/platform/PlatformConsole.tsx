@@ -497,14 +497,13 @@ export default function PlatformConsole() {
       {session.data &&
         !isReadAccessLost(session.error) &&
         (session.isFetching || session.isRefetchError) && (
-          <div className={session.isRefetchError ? "mb-4" : "sr-only"}>
-            <QueryRefreshStatus
-              hasData
-              isFetching={session.isFetching}
-              isRefetchError={session.isRefetchError}
-              onRetry={() => void session.refetch()}
-            />
-          </div>
+          <QueryRefreshStatus
+            className="mb-4"
+            hasData
+            isFetching={session.isFetching}
+            isRefetchError={session.isRefetchError}
+            onRetry={() => void session.refetch()}
+          />
         )}
       {/* Top Page Header */}
       {[
@@ -703,14 +702,13 @@ export default function PlatformConsole() {
               {health.data !== undefined &&
                 !isReadAccessLost(health.error) &&
                 (health.isFetching || health.isRefetchError) && (
-                  <div className="px-5 pt-4">
-                    <QueryRefreshStatus
-                      hasData
-                      isFetching={health.isFetching}
-                      isRefetchError={health.isRefetchError}
-                      onRetry={() => void health.refetch()}
-                    />
-                  </div>
+                  <QueryRefreshStatus
+                    className="px-5 pt-4"
+                    hasData
+                    isFetching={health.isFetching}
+                    isRefetchError={health.isRefetchError}
+                    onRetry={() => void health.refetch()}
+                  />
                 )}
               {health.isPending && !health.data ? (
                 <p role="status" className="px-5 py-8 text-xs text-gray-500">

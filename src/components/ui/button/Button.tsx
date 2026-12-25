@@ -4,7 +4,9 @@ import {
   forwardRef,
   useCallback,
   useRef,
+  useState,
   type MouseEventHandler,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -99,6 +101,28 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   const shouldReduceMotion = useHydratedReducedMotion();
   const rippleRef = useRef<ButtonRippleHandle>(null);
   const isDisabled = disabled || isLoading;
+  const [idleSize, setIdleSize] = useState<{ width: number; height: number }>();
+
+  // Browsers also fire click when Enter submits a form, so the size is known
+  // before the label swaps to its loading text.
+  const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const { offsetWidth: width, offsetHeight: height } = event.currentTarget;
+    setIdleSize((current) =>
+      current?.width === width && current.height === height
+        ? current
+        : { width, height },
+    );
+    onClick?.(event);
+  };
+  const lockedSize =
+    isLoading && idleSize?.width
+      ? {
+          width: idleSize.width,
+          minWidth: idleSize.width,
+          maxWidth: idleSize.width,
+          height: idleSize.height,
+        }
+      : undefined;
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -130,7 +154,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       transition={ANIMATE_UI_BUTTON_SPRING}
       {...motionStateProps}
       onPointerDown={handlePointerDown}
-      onClick={onClick}
+      onClick={handleClick}
+      style={lockedSize}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
@@ -143,7 +168,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         "group/btn relative inline-flex select-none items-center justify-center gap-2 overflow-hidden rounded-lg font-medium transition-[background-color,border-color,color,box-shadow,opacity] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
         sizeClasses[size],
         variantClasses[variant],
-        isDisabled && "cursor-not-allowed opacity-50",
+        isDisabled && "cursor-not-allowed",
+        disabled && !isLoading && "opacity-50",
         className,
       )}
     >
@@ -153,27 +179,44 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
           rippleClassName={rippleVariantClasses[variant]}
         />
       )}
-      {isLoading ? (
-        <motion.span
-          key="spinner"
+      {isLoading && (
+        <span
           aria-hidden="true"
-          initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.7 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={ANIMATE_UI_ICON_SPRING}
-          className="relative z-1 inline-flex h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
-        />
-      ) : (
-        startIcon && (
-          <span className="relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out">
-            {startIcon}
-          </span>
-        )
+          className="absolute inset-0 z-1 flex items-center justify-center"
+        >
+          <motion.span
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={ANIMATE_UI_ICON_SPRING}
+            className="inline-flex h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
+          />
+        </span>
       )}
-      <span className="relative z-1 inline-flex items-center gap-2">
+      {startIcon && (
+        <span
+          className={cn(
+            "relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out",
+            isLoading && "opacity-0",
+          )}
+        >
+          {startIcon}
+        </span>
+      )}
+      <span
+        className={cn(
+          "relative z-1 inline-flex items-center gap-2",
+          isLoading && "opacity-0",
+        )}
+      >
         {children}
       </span>
       {endIcon && (
-        <span className="relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out group-hover/btn:enabled:translate-x-0.5 rtl:group-hover/btn:enabled:-translate-x-0.5">
+        <span
+          className={cn(
+            "relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out group-hover/btn:enabled:translate-x-0.5 rtl:group-hover/btn:enabled:-translate-x-0.5",
+            isLoading && "opacity-0",
+          )}
+        >
           {endIcon}
         </span>
       )}

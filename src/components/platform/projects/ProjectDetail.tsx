@@ -1350,14 +1350,13 @@ export default function ProjectDetail({
               !isReadAccessLost(selectedProject.error) &&
               (selectedProject.isFetching ||
                 selectedProject.isRefetchError) && (
-                <div className="mb-4">
-                  <QueryRefreshStatus
-                    hasData
-                    isFetching={selectedProject.isFetching}
-                    isRefetchError={selectedProject.isRefetchError}
-                    onRetry={() => void selectedProject.refetch()}
-                  />
-                </div>
+                <QueryRefreshStatus
+                  className="mb-4"
+                  hasData
+                  isFetching={selectedProject.isFetching}
+                  isRefetchError={selectedProject.isRefetchError}
+                  onRetry={() => void selectedProject.refetch()}
+                />
               )}
             {selectedProject.isPending && !selectedProject.data ? (
               <Loading columns={3} />

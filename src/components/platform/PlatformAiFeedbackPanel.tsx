@@ -557,18 +557,16 @@ export default function PlatformAiFeedbackPanel({
       </div>
 
       {/* Refresh / Loading / Error / Empty / Table */}
-      {feedbackQuery.data !== undefined &&
-        !isReadAccessLost(feedbackQuery.error) &&
-        (feedbackQuery.isFetching || feedbackQuery.isRefetchError) && (
-          <div className="mt-4">
-            <QueryRefreshStatus
-              hasData
-              isFetching={feedbackQuery.isFetching}
-              isRefetchError={feedbackQuery.isRefetchError}
-              onRetry={() => void feedbackQuery.refetch()}
-            />
-          </div>
-        )}
+      <QueryRefreshStatus
+        className="mt-4"
+        hasData={
+          feedbackQuery.data !== undefined &&
+          !isReadAccessLost(feedbackQuery.error)
+        }
+        isFetching={feedbackQuery.isFetching}
+        isRefetchError={feedbackQuery.isRefetchError}
+        onRetry={() => void feedbackQuery.refetch()}
+      />
 
       <div className="mt-4">
         {feedbackQuery.isPending && !feedbackQuery.data ? (

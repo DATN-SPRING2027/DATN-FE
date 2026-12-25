@@ -471,7 +471,7 @@ export default function HandoverListWorkspace({
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             {handoversQuery.isFetching && !handoversQuery.isPending && (
-              <UpdatingStatus>{t("refreshing")}</UpdatingStatus>
+              <UpdatingStatus />
             )}
             {isOrgManager && (
               <Button

@@ -1418,7 +1418,7 @@ export default function HandoverDetailWorkspace({
                         </>
                       )}
                       {detailQuery.isFetching && !detailQuery.isPending && (
-                        <UpdatingStatus>{t("refreshing")}</UpdatingStatus>
+                        <UpdatingStatus />
                       )}
                     </div>
 

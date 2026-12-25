@@ -142,9 +142,27 @@ describe("Button component (Animate UI motion & ripple)", () => {
     const loadingBtn = screen.getByRole("button", { name: /saving/i });
     expect(loadingBtn).toBeDisabled();
     expect(loadingBtn).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByTestId("lead-icon")).not.toBeInTheDocument();
+    expect(screen.getByTestId("lead-icon").parentElement).toHaveClass("opacity-0");
     fireEvent.click(loadingBtn);
     expect(handleClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps its size when the label changes while loading", () => {
+    const { rerender } = render(<Button>Save</Button>);
+    const button = screen.getByRole("button");
+    Object.defineProperties(button, {
+      offsetWidth: { value: 96 },
+      offsetHeight: { value: 44 },
+    });
+    fireEvent.click(button);
+    expect(button).not.toHaveStyle({ width: "96px" });
+
+    rerender(<Button isLoading>Saving all changes…</Button>);
+    expect(button).toHaveStyle({ width: "96px", height: "44px" });
+    expect(button).toHaveAccessibleName("Saving all changes…");
+
+    rerender(<Button>Save</Button>);
+    expect(button).not.toHaveStyle({ width: "96px" });
   });
 
   it("renders start and end icons and forwards HTMLButtonElement ref + ARIA props", () => {

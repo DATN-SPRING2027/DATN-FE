@@ -366,9 +366,7 @@ export default function NotificationDropdown() {
 
         <div className="custom-scrollbar flex-1 overflow-y-auto">
           {!listAccessLost && listQuery.isFetching && items.length > 0 && (
-            <div className="px-3 py-2">
-              <UpdatingStatus>{common("updating")}</UpdatingStatus>
-            </div>
+            <UpdatingStatus />
           )}
           {!listAccessLost && listQuery.isRefetchError && items.length > 0 && (
             <div className="px-3 py-2">
