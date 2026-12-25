@@ -613,6 +613,22 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
         }),
       );
     });
+    expect(deleteThreadMutateAsync).not.toHaveBeenCalled();
+
+    const confirmDialog = screen.getByRole("dialog", {
+      name: "Delete conversation?",
+    });
+    expect(
+      within(confirmDialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    await act(async () => {
+      fireEvent.click(
+        within(confirmDialog).getByRole("button", {
+          name: "Delete conversation",
+        }),
+      );
+    });
+    expect(deleteThreadMutateAsync).toHaveBeenCalledTimes(1);
     expect(deleteThreadMutateAsync).toHaveBeenCalledWith({
       threadId: "thread-1",
     });
@@ -834,6 +850,14 @@ describe("AiChatWorkspace (ChatGPT-style UI + Real SAG BFF & ECCE integration)",
         within(sidebar).getByRole("button", {
           name: "Delete SAG BFF Security Review",
         }),
+      );
+    });
+    expect(deleteThreadMutateAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(
+        within(
+          screen.getByRole("dialog", { name: "Delete conversation?" }),
+        ).getByRole("button", { name: "Delete conversation" }),
       );
     });
     expect(

@@ -19,7 +19,9 @@ import {
 import {
   useProjectLeaderActions,
   useProjectLeadersQuery,
+  type ProjectLeader,
 } from "@/lib/queries/projects/useProjectLeaders";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import { useHandoversQuery } from "@/lib/queries/handovers/useHandovers";
 import ProjectState from "../ProjectState";
 import MemberAddForm from "./MemberAddForm";
@@ -77,6 +79,12 @@ function ScopedProjectMembers({
   >();
   const [leaderBusyUserId, setLeaderBusyUserId] = useState<string>();
   const [soleLeaderBlocked, setSoleLeaderBlocked] = useState(false);
+  const [pendingLeaderAction, setPendingLeaderAction] = useState<{
+    mode: "appoint" | "revoke" | "revokeInactive";
+    userId: string;
+    displayLabel: string;
+  } | null>(null);
+  const [leaderModalError, setLeaderModalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -174,6 +182,8 @@ function ScopedProjectMembers({
     leaderActions.assign.reset();
     leaderActions.revoke.reset();
     setSelected(undefined);
+    setPendingLeaderAction(null);
+    setLeaderModalError(null);
     setNotice(undefined);
     setSoleLeaderBlocked(false);
     void members.refetch();
@@ -181,31 +191,54 @@ function ScopedProjectMembers({
     void leaders.refetch();
   }
 
-  function handleRevokeByUserId(userId: string) {
+  function resolveLeaderTargetLabel(
+    userId: string,
+    fullName?: string,
+    email?: string,
+  ): string {
+    const knownLeader = leaders.data?.find((item) => item.userId === userId);
+    const knownMember = members.data?.data.find(
+      (item) => item.userId === userId,
+    );
+    const cleanName =
+      fullName?.trim() ||
+      knownMember?.user?.fullName?.trim() ||
+      knownLeader?.fullName?.trim() ||
+      "";
+    const cleanEmail =
+      email?.trim() ||
+      knownMember?.user?.email?.trim() ||
+      knownLeader?.email?.trim() ||
+      "";
+    if (
+      cleanName &&
+      cleanEmail &&
+      cleanName.toLowerCase() !== cleanEmail.toLowerCase()
+    ) {
+      return `${cleanName} (${cleanEmail})`;
+    }
+    return cleanEmail || cleanName || t("fallbackMemberLabel");
+  }
+
+  function requestRevokeInactiveLeader(leader: ProjectLeader) {
     if (mutationInFlight.current || busy || !canManageLeaders) return;
-    if (leaderUserIds.has(userId) && leaderUserIds.size <= 1) {
+    if (leaderUserIds.size === 0) {
       setSoleLeaderBlocked(true);
       return;
     }
-    if (!leaderUserIds.has(userId) && leaderUserIds.size === 0) {
-      setSoleLeaderBlocked(true);
-      return;
-    }
-    mutationInFlight.current = true;
     setNotice(undefined);
     setSoleLeaderBlocked(false);
-    setLeaderBusyUserId(userId);
+    setLeaderModalError(null);
     leaderActions.assign.reset();
     leaderActions.revoke.reset();
-
-    leaderActions.revoke.mutate(userId, {
-      onSuccess: () => {
-        setNotice("leaderRevoked");
-      },
-      onSettled: () => {
-        mutationInFlight.current = false;
-        setLeaderBusyUserId(undefined);
-      },
+    setPendingLeaderAction({
+      mode: "revokeInactive",
+      userId: leader.userId,
+      displayLabel: resolveLeaderTargetLabel(
+        leader.userId,
+        leader.fullName,
+        leader.email,
+      ),
     });
   }
 
@@ -215,25 +248,80 @@ function ScopedProjectMembers({
   ) {
     if (mutationInFlight.current || busy || !canManageLeaders) return;
     if (isCurrentlyLeader) {
-      handleRevokeByUserId(member.userId);
+      if (
+        (leaderUserIds.has(member.userId) && leaderUserIds.size <= 1) ||
+        (!leaderUserIds.has(member.userId) && leaderUserIds.size === 0)
+      ) {
+        setSoleLeaderBlocked(true);
+        return;
+      }
+    }
+    setNotice(undefined);
+    setSoleLeaderBlocked(false);
+    setLeaderModalError(null);
+    leaderActions.assign.reset();
+    leaderActions.revoke.reset();
+    setPendingLeaderAction({
+      mode: isCurrentlyLeader
+        ? inactiveLeaderUserIds.has(member.userId)
+          ? "revokeInactive"
+          : "revoke"
+        : "appoint",
+      userId: member.userId,
+      displayLabel: resolveLeaderTargetLabel(
+        member.userId,
+        member.user?.fullName,
+        member.user?.email,
+      ),
+    });
+  }
+
+  async function handleConfirmLeaderAction() {
+    if (
+      !pendingLeaderAction ||
+      mutationInFlight.current ||
+      busy ||
+      !canManageLeaders
+    ) {
+      return;
+    }
+    const { mode, userId } = pendingLeaderAction;
+    if (
+      mode !== "appoint" &&
+      ((leaderUserIds.has(userId) && leaderUserIds.size <= 1) ||
+        (!leaderUserIds.has(userId) && leaderUserIds.size === 0))
+    ) {
+      setLeaderModalError(t("soleLeaderCannotRevoke"));
       return;
     }
     mutationInFlight.current = true;
     setNotice(undefined);
     setSoleLeaderBlocked(false);
-    setLeaderBusyUserId(member.userId);
+    setLeaderModalError(null);
+    setLeaderBusyUserId(userId);
     leaderActions.assign.reset();
     leaderActions.revoke.reset();
 
-    leaderActions.assign.mutate(member.userId, {
-      onSuccess: () => {
+    try {
+      if (mode === "appoint") {
+        await leaderActions.assign.mutateAsync(userId);
         setNotice("leaderAppointed");
-      },
-      onSettled: () => {
-        mutationInFlight.current = false;
-        setLeaderBusyUserId(undefined);
-      },
-    });
+      } else {
+        await leaderActions.revoke.mutateAsync(userId);
+        setNotice("leaderRevoked");
+      }
+      setPendingLeaderAction(null);
+      setLeaderModalError(null);
+    } catch (err) {
+      setLeaderModalError(
+        err instanceof ApiError && err.code === "LAST_PROJECT_LEADER_REQUIRED"
+          ? t("soleLeaderCannotRevoke")
+          : t("leaderActionFailed"),
+      );
+    } finally {
+      mutationInFlight.current = false;
+      setLeaderBusyUserId(undefined);
+    }
   }
 
   const memberPage = membersAccessLost ? undefined : members.data;
@@ -373,7 +461,7 @@ function ScopedProjectMembers({
                     size="sm"
                     variant="outline"
                     disabled={busy || leaderUserIds.size === 0}
-                    onClick={() => handleRevokeByUserId(leader.userId)}
+                    onClick={() => requestRevokeInactiveLeader(leader)}
                   >
                     {t("revokeLeader")}
                   </Button>
@@ -383,7 +471,7 @@ function ScopedProjectMembers({
           </section>
         )}
 
-      {(leaderError || soleLeaderBlocked) && (
+      {!pendingLeaderAction && (leaderError || soleLeaderBlocked) && (
         <p
           role="alert"
           className="rounded-xl border border-error-200 bg-error-50/60 px-4 py-3 text-sm text-error-700 dark:border-error-500/25 dark:bg-error-500/10 dark:text-error-300"
@@ -713,6 +801,53 @@ function ScopedProjectMembers({
           }}
         />
       )}
+      <ConfirmActionModal
+        isOpen={Boolean(pendingLeaderAction)}
+        tone={pendingLeaderAction?.mode === "appoint" ? "primary" : "danger"}
+        title={
+          pendingLeaderAction?.mode === "appoint"
+            ? t("appointLeaderModalTitle")
+            : t("revokeLeaderModalTitle")
+        }
+        targetLabel={pendingLeaderAction?.displayLabel}
+        description={
+          pendingLeaderAction
+            ? pendingLeaderAction.mode === "appoint"
+              ? t("appointLeaderModalDescription", {
+                  member: pendingLeaderAction.displayLabel,
+                })
+              : pendingLeaderAction.mode === "revokeInactive"
+                ? t("revokeInactiveLeaderModalDescription", {
+                    member: pendingLeaderAction.displayLabel,
+                  })
+                : t("revokeLeaderModalDescription", {
+                    member: pendingLeaderAction.displayLabel,
+                  })
+            : ""
+        }
+        confirmLabel={
+          pendingLeaderAction?.mode === "appoint"
+            ? t("appointLeaderConfirmCta")
+            : t("revokeLeaderConfirmCta")
+        }
+        pendingLabel={
+          pendingLeaderAction?.mode === "appoint"
+            ? t("appointingLeader")
+            : t("revokingLeader")
+        }
+        cancelLabel={t("cancel")}
+        pending={leaderPending}
+        error={leaderModalError}
+        testId="leader-role-confirm-modal"
+        onConfirm={() => void handleConfirmLeaderAction()}
+        onCancel={() => {
+          if (leaderPending) return;
+          setPendingLeaderAction(null);
+          setLeaderModalError(null);
+          leaderActions.assign.reset();
+          leaderActions.revoke.reset();
+        }}
+      />
     </div>
   );
 }

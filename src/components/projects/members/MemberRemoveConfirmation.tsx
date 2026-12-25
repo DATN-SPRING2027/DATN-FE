@@ -43,16 +43,36 @@ export default function MemberRemoveConfirmation({
 }) {
   const t = useTranslations("projectMembers");
   const heading = useRef<HTMLHeadingElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isOpen) return;
     const previousFocus = document.activeElement;
-    heading.current?.focus();
+    if (cancelButtonRef.current) {
+      cancelButtonRef.current.focus({ preventScroll: true });
+    } else {
+      heading.current?.focus();
+    }
     return () => {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
         previousFocus.focus();
     };
   }, [member?.id, isOpen]);
+
+  const memberName = member?.user?.fullName?.trim() || "";
+  const memberEmail = member?.user?.email?.trim() || "";
+  const removePromptText = member
+    ? memberName &&
+      memberEmail &&
+      memberName.toLowerCase() !== memberEmail.toLowerCase()
+      ? t("confirmHintWithNameAndEmail", {
+          name: memberName,
+          email: memberEmail,
+        })
+      : t("confirmHintWithIdentity", {
+          identity: memberEmail || memberName || t("fallbackMemberLabel"),
+        })
+    : "";
   const content = (
     <section
       role="region"
@@ -76,8 +96,8 @@ export default function MemberRemoveConfirmation({
       {member && (
         <>
           <div className="space-y-2">
-            <p className="text-sm break-all text-gray-600 dark:text-gray-400">
-              {t("confirmHint", { userId: member.userId })}
+            <p className="text-sm leading-5 break-words text-gray-600 dark:text-gray-400">
+              {removePromptText}
             </p>
             <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
               {t("orgMembershipUnaffectedHint")}
@@ -143,21 +163,25 @@ export default function MemberRemoveConfirmation({
               )}
             </div>
           )}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap justify-end gap-3">
             <Button
-              disabled={disabled}
-              onClick={onConfirm}
-              className="cursor-pointer bg-error-500! hover:bg-error-600! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error-500 disabled:bg-error-300!"
-            >
-              {t(pending ? "removing" : "confirm")}
-            </Button>
-            <Button
+              ref={cancelButtonRef}
+              type="button"
               variant="outline"
               disabled={pending}
               onClick={onCancel}
               className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
             >
               {t("cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={disabled || pending}
+              isLoading={pending}
+              onClick={onConfirm}
+              className="cursor-pointer bg-error-500! hover:bg-error-600! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error-500 disabled:bg-error-300!"
+            >
+              {t(pending ? "removing" : "confirm")}
             </Button>
           </div>
         </>
@@ -170,6 +194,12 @@ export default function MemberRemoveConfirmation({
     <Modal
       isOpen={isOpen}
       onClose={() => {
+        if (!pending) onCancel();
+      }}
+      onBackdropClick={() => {
+        if (!pending) onCancel();
+      }}
+      onEscape={() => {
         if (!pending) onCancel();
       }}
       showCloseButton={false}

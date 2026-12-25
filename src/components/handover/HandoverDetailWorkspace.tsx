@@ -77,6 +77,7 @@ import HandoverStepProgressBar from "./HandoverStepProgressBar";
 import HandoverFollowUpsPanel from "./HandoverFollowUpsPanel";
 import HandoverPreflightPanel from "./HandoverPreflightPanel";
 import HandoverCopilotWorkspace from "./copilot/HandoverCopilotWorkspace";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import {
   buildHandoverReturnUrl,
   buildOrganizationSuccessorOptions,
@@ -278,11 +279,17 @@ export default function HandoverDetailWorkspace({
   >(null);
   const preflightRequestSeqRef = useRef(0);
 
-  // Quick Action Feedback States
+  // Quick Action Feedback & Confirmation Modal States
   const [quickActionError, setQuickActionError] = useState<string | null>(null);
   const [quickActionSuccess, setQuickActionSuccess] = useState<string | null>(
     null,
   );
+  const [confirmHandoverAction, setConfirmHandoverAction] = useState<
+    "accept" | "transfer" | null
+  >(null);
+  const [confirmHandoverError, setConfirmHandoverError] = useState<
+    string | null
+  >(null);
 
   // Lifecycle Modals
   const [modalMode, setModalMode] = useState<
@@ -680,6 +687,60 @@ export default function HandoverDetailWorkspace({
   const isQuickTransferring = quickTransferMutation.isPending;
   const isQuickAccepting = quickAcceptMutation.isPending;
 
+  const handoverSuccessorName = useMemo(() => {
+    if (!handover) return t("status.unassignedSuccessor");
+    const resolved = resolveMemberName(
+      handover.successorUserId,
+      membersById,
+      "",
+    );
+    if (resolved) return resolved;
+    if (
+      handover.successorUserId &&
+      currentUserId &&
+      handover.successorUserId === currentUserId
+    ) {
+      const selfName =
+        currentUser.data?.name?.trim() || currentUser.data?.email?.trim();
+      if (selfName) return selfName;
+    }
+    return t("status.unassignedSuccessor");
+  }, [
+    currentUser.data?.email,
+    currentUser.data?.name,
+    currentUserId,
+    handover,
+    membersById,
+    t,
+  ]);
+
+  const handoverTaskCount =
+    detailResource?.detail.taskTransfer?.selectedCount ??
+    handover?.progress?.selectedTaskCount ??
+    detailResource?.detail.readinessSummary?.selectedTaskCount ??
+    participantView?.tasks.length ??
+    0;
+
+  const openConfirmReceiptModal = () => {
+    if (!handover || isQuickAccepting) return;
+    setConfirmHandoverError(null);
+    setQuickActionError(null);
+    setConfirmHandoverAction("accept");
+  };
+
+  const openConfirmTransferModal = () => {
+    if (!handover || isQuickTransferring) return;
+    setConfirmHandoverError(null);
+    setQuickActionError(null);
+    setConfirmHandoverAction("transfer");
+  };
+
+  const closeConfirmHandoverModal = () => {
+    if (isQuickAccepting || isQuickTransferring) return;
+    setConfirmHandoverError(null);
+    setConfirmHandoverAction(null);
+  };
+
   const preflightWarningsAck = Boolean(
     preflightResult?.preflightHash &&
       !isRunningPreflight &&
@@ -794,6 +855,7 @@ export default function HandoverDetailWorkspace({
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
+    setConfirmHandoverError(null);
     try {
       const res = await quickTransferMutation.mutateAsync({
         etag: etag || formatHandoverEtag(handover.id, handover.version),
@@ -805,6 +867,8 @@ export default function HandoverDetailWorkspace({
       const alreadyAssigned = res.data.tasks.filter(
         (task) => task.disposition === "ALREADY_ASSIGNED",
       ).length;
+      setConfirmHandoverAction(null);
+      setConfirmHandoverError(null);
       if (res.data.state === "CONFIRMED") {
         setQuickActionSuccess(
           res.data.tasks.length === 0
@@ -824,7 +888,7 @@ export default function HandoverDetailWorkspace({
         );
       }
     } catch (err) {
-      setQuickActionError(
+      setConfirmHandoverError(
         extractHandoverErrorMessage(err, t("detail.quickTransferErrorFallback")),
       );
     }
@@ -834,15 +898,18 @@ export default function HandoverDetailWorkspace({
     if (!handover) return;
     setQuickActionError(null);
     setQuickActionSuccess(null);
+    setConfirmHandoverError(null);
     try {
       await quickAcceptMutation.mutateAsync({
         etag: etag || formatHandoverEtag(handover.id, handover.version),
         input: {},
       });
+      setConfirmHandoverAction(null);
+      setConfirmHandoverError(null);
       setQuickActionSuccess(t5("quickAcceptSuccessBanner"));
       setSelectedStep(3);
     } catch (err) {
-      setQuickActionError(
+      setConfirmHandoverError(
         extractHandoverErrorMessage(err, t("detail.quickAcceptErrorFallback")),
       );
     }
@@ -1092,7 +1159,7 @@ export default function HandoverDetailWorkspace({
             postAcceptanceWorkspace={detailResource?.detail.postAcceptanceWorkspace}
             accessRevoked={accessRevoked}
             canManage={canManage}
-            busy={isQuickAccepting} actionError={quickActionError} onAccept={() => void handleQuickAcceptNow()}>
+            busy={isQuickAccepting} actionError={quickActionError} onAccept={openConfirmReceiptModal}>
             <HandoverPublishedView projectId={projectId} handover={handover} publishedRevision={publishedRevision}
               etag={etag} capabilities={capabilities.filter((capability) => capability === "READ" || capability === "RECEIVE")}
               currentUserId={currentUserId} members={members} hidePackageAcceptance hideParticipantReceiveForms
@@ -1936,7 +2003,7 @@ export default function HandoverDetailWorkspace({
                                   variant="primary"
                                   size="sm"
                                   isLoading={isQuickAccepting}
-                                  onClick={() => void handleQuickAcceptNow()}
+                                  onClick={openConfirmReceiptModal}
                                 >
                                   {isQuickAccepting
                                     ? t5("quickAccepting")
@@ -2118,9 +2185,7 @@ export default function HandoverDetailWorkspace({
                                     variant="primary"
                                     size="sm"
                                     isLoading={isQuickTransferring}
-                                    onClick={() =>
-                                      void handleQuickTransferNow(successorName)
-                                    }
+                                    onClick={openConfirmTransferModal}
                                   >
                                     {isQuickTransferring
                                       ? t5("quickTransferring")
@@ -2538,6 +2603,63 @@ export default function HandoverDetailWorkspace({
             </>
           );
         })()}
+
+      {/* Confirm Receipt / Quick Transfer Confirmation Modal */}
+      <ConfirmActionModal
+        isOpen={confirmHandoverAction !== null && Boolean(handover)}
+        tone={confirmHandoverAction === "transfer" ? "warning" : "primary"}
+        title={
+          confirmHandoverAction === "transfer"
+            ? t5("confirmTransferModalTitle")
+            : t5("confirmReceiptModalTitle")
+        }
+        targetLabel={handover?.title}
+        description={
+          handover && confirmHandoverAction
+            ? confirmHandoverAction === "transfer"
+              ? t5("confirmTransferModalDescription", {
+                  count: handoverTaskCount,
+                  title: handover.title,
+                  successor: handoverSuccessorName,
+                })
+              : t5("confirmReceiptModalDescription", {
+                  count: handoverTaskCount,
+                  title: handover.title,
+                  successor: handoverSuccessorName,
+                })
+            : ""
+        }
+        confirmLabel={
+          confirmHandoverAction === "transfer"
+            ? t5("confirmTransferModalConfirmCta")
+            : t5("confirmReceiptModalConfirmCta")
+        }
+        pendingLabel={
+          confirmHandoverAction === "transfer"
+            ? t5("quickTransferring")
+            : t5("quickAccepting")
+        }
+        cancelLabel={t("createModal.cancel")}
+        pending={
+          confirmHandoverAction === "transfer"
+            ? isQuickTransferring
+            : isQuickAccepting
+        }
+        error={confirmHandoverError}
+        testId={
+          confirmHandoverAction === "transfer"
+            ? "handover-quick-transfer-confirm-modal"
+            : "handover-confirm-receipt-modal"
+        }
+        onConfirm={() => {
+          if (confirmHandoverAction === "transfer") {
+            void handleQuickTransferNow(handoverSuccessorName);
+          } else if (confirmHandoverAction === "accept") {
+            void handleQuickAcceptNow();
+          }
+        }}
+        onCancel={closeConfirmHandoverModal}
+      />
 
       {/* G01 Preflight Confirmation Modal (Step 1 Auto-bundle / Re-sync) */}
       <HandoverDialogShell

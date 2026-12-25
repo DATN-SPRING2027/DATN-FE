@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
@@ -208,5 +208,114 @@ describe("AiChatSidebar (Full-width fade-mask rows + Draggable resize handle)", 
     expect(
       screen.queryByTestId("sidebar-branch-icon-t-1"),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens delete confirmation modal with Cancel focused, blocks API on Cancel/Esc, locks while pending, calls onDeleteThread once on confirm, and keeps modal open on error", async () => {
+    let resolveDelete!: () => void;
+    const onDeleteThread = vi
+      .fn<(_threadId: string) => Promise<void>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveDelete = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error("Delete thread failed (500)"));
+
+    renderSidebar({ onDeleteThread });
+
+    const firstTitle = sampleThreads[0]!.title;
+    const deleteTrigger = screen.getByRole("button", {
+      name: `Delete ${firstTitle}`,
+    });
+
+    // 1st click opens confirmation modal and does NOT call onDeleteThread
+    fireEvent.click(deleteTrigger);
+    expect(onDeleteThread).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole("dialog", { name: "Delete conversation?" });
+    expect(within(dialog).getByText(firstTitle)).toBeVisible();
+    expect(
+      within(dialog).getByText(/permanently removes the conversation/i),
+    ).toBeVisible();
+    const cancelBtn = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancelBtn).toHaveFocus();
+
+    // Cancel closes modal without calling API
+    fireEvent.click(cancelBtn);
+    expect(
+      screen.queryByRole("dialog", { name: "Delete conversation?" }),
+    ).not.toBeInTheDocument();
+    expect(onDeleteThread).not.toHaveBeenCalled();
+
+    // Re-open & Escape closes modal without calling API
+    fireEvent.click(deleteTrigger);
+    expect(
+      screen.getByRole("dialog", { name: "Delete conversation?" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Delete conversation?" }),
+    ).not.toBeInTheDocument();
+    expect(onDeleteThread).not.toHaveBeenCalled();
+
+    // Re-open & Confirm -> calls API once, locks buttons & Esc while pending
+    fireEvent.click(deleteTrigger);
+    const openDialog = screen.getByRole("dialog", {
+      name: "Delete conversation?",
+    });
+    fireEvent.click(
+      within(openDialog).getByRole("button", { name: "Delete conversation" }),
+    );
+    expect(onDeleteThread).toHaveBeenCalledTimes(1);
+    expect(onDeleteThread).toHaveBeenCalledWith("t-1");
+
+    const lockedCancel = within(openDialog).getByRole("button", {
+      name: "Cancel",
+    });
+    const lockedConfirm = within(openDialog).getByRole("button", {
+      name: "Deleting…",
+    });
+    expect(lockedCancel).toBeDisabled();
+    expect(lockedConfirm).toBeDisabled();
+    expect(lockedConfirm).toHaveAttribute("aria-busy", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.getByRole("dialog", { name: "Delete conversation?" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveDelete();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Delete conversation?" }),
+      ).not.toBeInTheDocument();
+    });
+
+    // Error keeps modal open and renders error inline
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `Delete ${sampleThreads[1]!.title}`,
+      }),
+    );
+    const errorDialog = screen.getByRole("dialog", {
+      name: "Delete conversation?",
+    });
+    await act(async () => {
+      fireEvent.click(
+        within(errorDialog).getByRole("button", {
+          name: "Delete conversation",
+        }),
+      );
+    });
+    expect(onDeleteThread).toHaveBeenCalledTimes(2);
+    expect(onDeleteThread).toHaveBeenLastCalledWith("t-2");
+    expect(
+      screen.getByRole("dialog", { name: "Delete conversation?" }),
+    ).toBeInTheDocument();
+    expect(within(errorDialog).getByRole("alert")).toHaveTextContent(
+      "Delete thread failed (500)",
+    );
   });
 });

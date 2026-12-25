@@ -854,4 +854,79 @@ describe("OrganizationIntegrationsManager", () => {
     expect(screen.getByText("Workstation CLI")).toBeInTheDocument();
     expect(screen.getByText("Legacy Cursor Key")).toBeInTheDocument();
   });
+
+  it("loads active projects with pageSize=100 without includeTotal=false when q is absent", async () => {
+    const projectEndpoints: string[] = [];
+
+    api.mockImplementation(async (endpoint) => {
+      if (endpoint === "/auth/me") {
+        return {
+          id: memberUserId,
+          email: "member@continuum.ai",
+          name: "Linh Member",
+          organizationId,
+          roles: ["MEMBER"],
+        };
+      }
+      if (String(endpoint).startsWith("/iam/projects")) {
+        projectEndpoints.push(String(endpoint));
+        return {
+          data: [
+            {
+              id: "proj-pulse",
+              organizationId,
+              name: "Continuum Pulse",
+              code: "PULSE",
+              visibility: "PRIVATE",
+              status: "ACTIVE",
+              createdBy: memberUserId,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+        };
+      }
+      if (endpoint === "/iam/mcp-api-keys") {
+        return {
+          items: [],
+          mcpEndpointPath: "/api/v1/mcp",
+          protocolVersion: "2025-03-26",
+          toolCount: 36,
+        };
+      }
+      throw new Error(`Unexpected endpoint: ${endpoint}`);
+    });
+
+    mount();
+    expect(
+      await screen.findByText("No personal MCP API keys yet"),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(projectEndpoints.length).toBeGreaterThanOrEqual(1);
+    });
+    const parsedUrl = new URL(projectEndpoints[0]!, "http://localhost:3000");
+    expect(parsedUrl.searchParams.get("pageSize")).toBe("100");
+    expect(parsedUrl.searchParams.get("status")).toBe("ACTIVE");
+    expect(parsedUrl.searchParams.get("q")).toBeNull();
+    expect(parsedUrl.searchParams.get("includeTotal")).toBeNull();
+    expect(projectEndpoints[0]).not.toContain("includeTotal=false");
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Create Personal MCP API Key/i })[0],
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Create Personal MCP API Key",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: /Restrict to specific projects/i,
+      }),
+    );
+
+    expect(
+      await within(dialog).findByLabelText(/Continuum Pulse/i),
+    ).toBeInTheDocument();
+  });
 });

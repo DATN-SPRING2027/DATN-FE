@@ -26,6 +26,7 @@ import {
   TrashBinIcon,
 } from "@/icons";
 import type { AiChatThread } from "@/lib/queries/ai-chat/ai-chat.types";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import { cn } from "@/utils";
 
 export const AI_CHAT_SIDEBAR_DEFAULT_WIDTH = 260;
@@ -109,6 +110,9 @@ export default function AiChatSidebar({
   const [renameError, setRenameError] = useState<string | null>(null);
   const [savingRenameId, setSavingRenameId] = useState<string | null>(null);
   const [deletingThreadId, setDeletingThreadId] = useState<string | null>(null);
+  const [pendingDeleteThread, setPendingDeleteThread] =
+    useState<AiChatThread | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [sidebarWidth, setSidebarWidth] = useState<number>(
     AI_CHAT_SIDEBAR_DEFAULT_WIDTH,
@@ -293,11 +297,32 @@ export default function AiChatSidebar({
     }
   };
 
-  const handleDelete = async (threadId: string) => {
+  const requestDeleteThread = (thread: AiChatThread) => {
     if (deletingThreadId) return;
-    setDeletingThreadId(threadId);
+    setDeleteError(null);
+    setPendingDeleteThread(thread);
+  };
+
+  const handleCancelDelete = () => {
+    if (deletingThreadId) return;
+    setPendingDeleteThread(null);
+    setDeleteError(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteThread || deletingThreadId) return;
+    const targetId = pendingDeleteThread.id;
+    setDeletingThreadId(targetId);
+    setDeleteError(null);
     try {
-      await onDeleteThread(threadId);
+      await onDeleteThread(targetId);
+      setPendingDeleteThread(null);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : t("deleteThreadError"),
+      );
     } finally {
       setDeletingThreadId(null);
     }
@@ -456,7 +481,7 @@ export default function AiChatSidebar({
             </button>
             <button
               type="button"
-              onClick={() => void handleDelete(thread.id)}
+              onClick={() => requestDeleteThread(thread)}
               disabled={isDeleting}
               aria-busy={isDeleting}
               aria-label={t("deleteThreadNamed", { title: thread.title })}
@@ -692,6 +717,25 @@ export default function AiChatSidebar({
           />
         </div>
       </aside>
+
+      <ConfirmActionModal
+        isOpen={Boolean(pendingDeleteThread)}
+        title={t("deleteThreadConfirmTitle")}
+        targetLabel={pendingDeleteThread?.title}
+        description={t("deleteThreadConfirmDescription", {
+          title: pendingDeleteThread?.title ?? "",
+        })}
+        consequence={t("deleteThreadConfirmConsequence")}
+        confirmLabel={t("deleteThreadConfirmAction")}
+        pendingLabel={t("deleteThreadConfirmPending")}
+        tone="danger"
+        icon={<TrashBinIcon aria-hidden="true" className="size-5" />}
+        pending={Boolean(deletingThreadId)}
+        error={deleteError}
+        onCancel={handleCancelDelete}
+        onConfirm={() => void handleConfirmDelete()}
+        testId="ai-chat-delete-thread-modal"
+      />
     </>
   );
 }

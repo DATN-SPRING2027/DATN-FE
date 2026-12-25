@@ -1918,3 +1918,127 @@ it("suppresses raw provider lastError in table rows and detail modal on FAILED, 
     within(modal).queryByText(messages.workNotes.documents.pipelineFailedHint),
   ).not.toBeInTheDocument();
 });
+
+it("requires confirmation warning about SAG AI sync before quick-approving a document row", async () => {
+  let approveCalls = 0;
+  let syncCalls = 0;
+  let failApprove = true;
+  const approveDeferred: { resolve?: () => void } = {};
+  let current: ProjectDocument = {
+    ...document,
+    status: "PENDING_REVIEW",
+    permissions: {
+      canCreate: true,
+      canEdit: false,
+      canSubmit: false,
+      canReview: true,
+      canConfigure: true,
+    },
+  };
+
+  api.mockImplementation(async (path, options) => {
+    if (path.includes("/documents?")) {
+      return {
+        data: [current],
+        pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+      } as never;
+    }
+    if (path.endsWith(`/documents/${documentId}/approve`)) {
+      approveCalls += 1;
+      if (failApprove) {
+        throw new Error("Approval service temporarily unavailable.");
+      }
+      await new Promise<void>((resolve) => {
+        approveDeferred.resolve = resolve;
+      });
+      current = {
+        ...current,
+        status: "APPROVED",
+        permissions: { ...current.permissions, canReview: false },
+      };
+      return current as never;
+    }
+    if (path.endsWith(`/documents/${documentId}/knowledge-sync`)) {
+      syncCalls += 1;
+      return {
+        documentId,
+        version: 1,
+        status: "RECEIVED",
+        currentStage: "RECEIVE",
+        documentStatus: "pending",
+        progress: 5,
+      } as never;
+    }
+    throw new Error(
+      `Unexpected API request: ${options?.method ?? "GET"} ${path}`,
+    );
+  });
+
+  mount();
+  const quickApproveBtn = await screen.findByRole("button", {
+    name: "Approve & start processing: invitation-api-design.pdf",
+  });
+
+  // 1st click opens confirmation modal with NO API calls
+  fireEvent.click(quickApproveBtn);
+  expect(approveCalls).toBe(0);
+  expect(syncCalls).toBe(0);
+
+  let modal = screen.getByTestId("document-quick-approve-modal");
+  expect(modal).toHaveTextContent("invitation-api-design.pdf");
+  expect(modal).toHaveTextContent(/SAG AI knowledge/i);
+  expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+  // Cancel closes with NO API call
+  fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByTestId("document-quick-approve-modal"),
+  ).not.toBeInTheDocument();
+  expect(approveCalls).toBe(0);
+
+  // Esc closes with NO API call
+  fireEvent.click(quickApproveBtn);
+  fireEvent.keyDown(globalThis.document, { key: "Escape" });
+  expect(
+    screen.queryByTestId("document-quick-approve-modal"),
+  ).not.toBeInTheDocument();
+  expect(approveCalls).toBe(0);
+
+  // Failed approval keeps modal open and shows error inline
+  fireEvent.click(quickApproveBtn);
+  modal = screen.getByTestId("document-quick-approve-modal");
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Approve & Sync SAG" }),
+  );
+  expect(await within(modal).findByRole("alert")).toHaveTextContent(
+    "Approval service temporarily unavailable.",
+  );
+  expect(screen.getByTestId("document-quick-approve-modal")).toBeVisible();
+  expect(approveCalls).toBe(1);
+  expect(syncCalls).toBe(0);
+
+  // Retry locks buttons while pending, blocks Esc, then calls approve + SAG sync once
+  failApprove = false;
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Approve & Sync SAG" }),
+  );
+  await waitFor(() => {
+    expect(
+      within(modal).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    expect(
+      within(modal).getByRole("button", { name: "Approving…" }),
+    ).toBeDisabled();
+  });
+  fireEvent.keyDown(globalThis.document, { key: "Escape" });
+  expect(screen.getByTestId("document-quick-approve-modal")).toBeVisible();
+
+  approveDeferred.resolve?.();
+  await waitFor(() => {
+    expect(
+      screen.queryByTestId("document-quick-approve-modal"),
+    ).not.toBeInTheDocument();
+  });
+  expect(approveCalls).toBe(2);
+  expect(syncCalls).toBe(1);
+});

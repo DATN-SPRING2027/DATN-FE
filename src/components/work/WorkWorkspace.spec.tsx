@@ -735,8 +735,11 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
       );
     });
 
-    // Now simulate a failed bulk delete -> should rollback item into the list
+    // Now simulate a failed bulk delete -> should require confirmation, keep modal open with error, and keep item in the list
     shouldFailTransition = true;
+    const transitionCountBeforeBulk = api.mock.calls.filter(([path]) =>
+      path.endsWith("/transitions"),
+    ).length;
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /Select work item AIKE-1/i,
@@ -744,11 +747,30 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /✕ Delete/i }));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("Build hybrid vector search index for AIKE"),
-      ).toBeVisible();
+    expect(
+      api.mock.calls.filter(([path]) => path.endsWith("/transitions")).length,
+    ).toBe(transitionCountBeforeBulk);
+
+    const bulkConfirmDialog = screen.getByRole("dialog", {
+      name: /Delete 1 selected work item\?/i,
     });
+    expect(
+      within(bulkConfirmDialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(bulkConfirmDialog).getByRole("button", {
+        name: /Delete 1 work item/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(within(bulkConfirmDialog).getByRole("alert")).toHaveTextContent(
+        /The server did not accept the change/i,
+      );
+    });
+    expect(
+      screen.getByText("Build hybrid vector search index for AIKE"),
+    ).toBeVisible();
   });
 
   it("opens unclipped floating listbox popovers for Status, Assignee, and Priority cells in List view", async () => {
@@ -3502,5 +3524,539 @@ describe("WorkWorkspace project scope", { timeout: 15000 }, () => {
     expect(
       screen.queryByTestId("work-back-context-link"),
     ).not.toBeInTheDocument();
+  });
+
+  it("confirms single task delete from List view with Cancel focus, Esc/Cancel safety, pending lock, CANCELLED transition, and inline error handling", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const actorId = "69e923c77859fd1c702d4c10";
+    const task1Id = "69e923c77859fd1c702d4ca1";
+    const task2Id = "69e923c77859fd1c702d4ca2";
+    let resolveTransition!: () => void;
+    let shouldFail = false;
+
+    api.mockImplementation(async (path, init) => {
+      if (path === "/auth/me") {
+        return {
+          id: actorId,
+          name: "Lead Engineer",
+          organizationId: "org-a",
+          roles: ["ADMIN"],
+        };
+      }
+      if (path === `/iam/projects/${projectId}`) {
+        return {
+          id: projectId,
+          organizationId: "org-a",
+          name: "Apollo",
+          code: "AP",
+          status: "ACTIVE",
+          visibility: "PRIVATE",
+          leaders: [],
+          createdBy: actorId,
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/memberships")) {
+        return { data: [], pagination: { totalItems: 0, totalPages: 0 } };
+      }
+      if (path.endsWith("/sprints")) {
+        return { items: [] };
+      }
+      if (path.endsWith("/transitions") && init?.method === "POST") {
+        if (shouldFail) {
+          throw new ApiError(409, "CONFLICT", "Task was updated concurrently.");
+        }
+        await new Promise<void>((resolve) => {
+          resolveTransition = resolve;
+        });
+        return {
+          id: task1Id,
+          status: "CANCELLED",
+          version: 2,
+          updatedAt: "2026-10-02T00:00:00.000Z",
+        };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/tasks`)) {
+        return {
+          items: [
+            {
+              id: task1Id,
+              projectId,
+              key: "AP-1",
+              title: "Migrate ingestion worker",
+              type: "TASK",
+              status: "TODO",
+              priority: "HIGH",
+              assigneeId: actorId,
+              createdBy: actorId,
+              parentId: null,
+              sprintId: null,
+              dueDate: null,
+              startDate: null,
+              labels: [],
+              subtaskCounts: { total: 0, done: 0 },
+              version: 1,
+              createdAt: "2026-10-01T00:00:00.000Z",
+              updatedAt: "2026-10-01T00:00:00.000Z",
+            },
+            {
+              id: task2Id,
+              projectId,
+              key: "AP-2",
+              title: "Audit access rules",
+              type: "TASK",
+              status: "TODO",
+              priority: "MEDIUM",
+              assigneeId: actorId,
+              createdBy: actorId,
+              parentId: null,
+              sprintId: null,
+              dueDate: null,
+              startDate: null,
+              labels: [],
+              subtaskCounts: { total: 0, done: 0 },
+              version: 1,
+              createdAt: "2026-10-01T00:00:00.000Z",
+              updatedAt: "2026-10-01T00:00:00.000Z",
+            },
+          ],
+          nextAfterId: null,
+          nextCursor: null,
+        };
+      }
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+
+    mount(projectId);
+    expect(await screen.findByText("Migrate ingestion worker")).toBeVisible();
+
+    const openRowDelete = (key: string) => {
+      fireEvent.click(
+        screen.getByRole("button", { name: `More actions for ${key}` }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    };
+
+    const getTransitionCalls = () =>
+      api.mock.calls.filter(([path]) => path.endsWith("/transitions"));
+
+    // 1st click opens modal and does NOT call transition API
+    openRowDelete("AP-1");
+    expect(getTransitionCalls()).toHaveLength(0);
+
+    const dialog = screen.getByRole("dialog", { name: "Delete work item?" });
+    expect(
+      within(dialog).getByText("AP-1 — Migrate ingestion worker"),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText(/transitioned to CANCELLED status/i),
+    ).toBeVisible();
+    const cancelBtn = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancelBtn).toHaveFocus();
+
+    // Cancel closes modal with 0 API calls
+    fireEvent.click(cancelBtn);
+    expect(
+      screen.queryByRole("dialog", { name: "Delete work item?" }),
+    ).not.toBeInTheDocument();
+    expect(getTransitionCalls()).toHaveLength(0);
+
+    // Esc closes modal with 0 API calls
+    openRowDelete("AP-1");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Delete work item?" }),
+    ).not.toBeInTheDocument();
+    expect(getTransitionCalls()).toHaveLength(0);
+
+    // Confirm -> calls transition API once with toStatus=CANCELLED, locks buttons/Esc while pending
+    openRowDelete("AP-1");
+    const confirmDialog = screen.getByRole("dialog", {
+      name: "Delete work item?",
+    });
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Delete work item" }),
+    );
+    await waitFor(() => expect(getTransitionCalls()).toHaveLength(1));
+    expect(getTransitionCalls()[0]?.[0]).toBe(
+      `/tasks/projects/${projectId}/tasks/${task1Id}/transitions`,
+    );
+    expect(JSON.parse(String(getTransitionCalls()[0]?.[1]?.body))).toMatchObject(
+      { toStatus: "CANCELLED" },
+    );
+
+    expect(
+      within(confirmDialog).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    const pendingConfirmBtn = within(confirmDialog).getByRole("button", {
+      name: "Deleting…",
+    });
+    expect(pendingConfirmBtn).toBeDisabled();
+    expect(pendingConfirmBtn).toHaveAttribute("aria-busy", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.getByRole("dialog", { name: "Delete work item?" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveTransition();
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Delete work item?" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByText("Migrate ingestion worker"),
+    ).not.toBeInTheDocument();
+
+    // Error keeps modal open and renders inline alert while retaining AP-2
+    shouldFail = true;
+    openRowDelete("AP-2");
+    const errorDialog = screen.getByRole("dialog", {
+      name: "Delete work item?",
+    });
+    fireEvent.click(
+      within(errorDialog).getByRole("button", { name: "Delete work item" }),
+    );
+    await waitFor(() =>
+      expect(within(errorDialog).getByRole("alert")).toHaveTextContent(
+        /Task was updated concurrently/i,
+      ),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Delete work item?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Audit access rules")).toBeVisible();
+  });
+
+  it("confirms subtask delete in List, Board, and Detail dialog (table & subtask header) and bulk delete in List", async () => {
+    const projectId = "69e923c77859fd1c702d4c21";
+    const actorId = "69e923c77859fd1c702d4c10";
+    const parentId = "69e923c77859fd1c702d4cb0";
+    const parent2Id = "69e923c77859fd1c702d4cb9";
+    const subListId = "69e923c77859fd1c702d4cb1";
+    const subBoardId = "69e923c77859fd1c702d4cb2";
+    const subDetailRowId = "69e923c77859fd1c702d4cb3";
+    const subDetailHeaderId = "69e923c77859fd1c702d4cb4";
+
+    const cancelledIds = new Set<string>();
+    const baseTasks = [
+      {
+        id: parentId,
+        projectId,
+        key: "AP-10",
+        title: "Parent epic task",
+        type: "TASK",
+        status: "TODO",
+        priority: "HIGH",
+        assigneeId: actorId,
+        createdBy: actorId,
+        parentId: null,
+        sprintId: null,
+        dueDate: null,
+        startDate: null,
+        labels: [],
+        subtaskCounts: { total: 4, done: 0 },
+        version: 1,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      },
+      {
+        id: parent2Id,
+        projectId,
+        key: "AP-11",
+        title: "Second bulk task",
+        type: "TASK",
+        status: "TODO",
+        priority: "MEDIUM",
+        assigneeId: actorId,
+        createdBy: actorId,
+        parentId: null,
+        sprintId: null,
+        dueDate: null,
+        startDate: null,
+        labels: [],
+        subtaskCounts: { total: 0, done: 0 },
+        version: 1,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      },
+      ...[
+        { id: subListId, key: "AP-12", title: "Subtask for list delete" },
+        { id: subBoardId, key: "AP-13", title: "Subtask for board delete" },
+        { id: subDetailRowId, key: "AP-14", title: "Subtask for detail row" },
+        {
+          id: subDetailHeaderId,
+          key: "AP-15",
+          title: "Subtask for detail header",
+        },
+      ].map((sub) => ({
+        ...sub,
+        projectId,
+        type: "SUBTASK",
+        status: "TODO",
+        priority: "MEDIUM",
+        assigneeId: actorId,
+        createdBy: actorId,
+        parentId,
+        sprintId: null,
+        dueDate: null,
+        startDate: null,
+        labels: [],
+        subtaskCounts: { total: 0, done: 0 },
+        version: 1,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      })),
+    ];
+
+    api.mockImplementation(async (path, init) => {
+      if (path === "/auth/me") {
+        return {
+          id: actorId,
+          name: "Lead Engineer",
+          organizationId: "org-a",
+          roles: ["ADMIN"],
+        };
+      }
+      if (path === `/iam/projects/${projectId}`) {
+        return {
+          id: projectId,
+          organizationId: "org-a",
+          name: "Apollo",
+          code: "AP",
+          status: "ACTIVE",
+          visibility: "PRIVATE",
+          leaders: [],
+          createdBy: actorId,
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/memberships")) {
+        return { data: [], pagination: { totalItems: 0, totalPages: 0 } };
+      }
+      if (path.endsWith("/sprints")) {
+        return { items: [] };
+      }
+      if (path.endsWith("/comments") || path.endsWith("/history") || path.endsWith("/worklogs")) {
+        return { items: [], nextCursor: null };
+      }
+      if (path.endsWith("/transitions") && init?.method === "POST") {
+        const match = path.match(/\/tasks\/([^/]+)\/transitions$/);
+        const taskId = match?.[1] ?? "";
+        cancelledIds.add(taskId);
+        return {
+          id: taskId,
+          status: "CANCELLED",
+          version: 2,
+          updatedAt: "2026-10-02T00:00:00.000Z",
+        };
+      }
+      if (path.startsWith(`/tasks/projects/${projectId}/tasks`)) {
+        return {
+          items: baseTasks.filter((entry) => !cancelledIds.has(entry.id)),
+          nextAfterId: null,
+          nextCursor: null,
+        };
+      }
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+
+    const getTransitionPaths = () =>
+      api.mock.calls
+        .filter(([path]) => path.endsWith("/transitions"))
+        .map(([path]) => path);
+
+    mount(projectId);
+    expect(await screen.findByText("Subtask for list delete")).toBeVisible();
+
+    // 1) List view subtask delete: 1st click opens modal, Cancel skips API, Confirm transitions to CANCELLED
+    fireEvent.click(
+      screen.getByRole("button", { name: "More actions for AP-12" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete subtask AP-12" }));
+    expect(getTransitionPaths()).toHaveLength(0);
+    const listSubDialog = screen.getByRole("dialog", {
+      name: "Delete subtask?",
+    });
+    expect(
+      within(listSubDialog).getByText("AP-12 — Subtask for list delete"),
+    ).toBeVisible();
+    expect(within(listSubDialog).getByText(/AP-10/)).toBeVisible();
+    expect(
+      within(listSubDialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(listSubDialog).getByRole("button", { name: "Cancel" }),
+    );
+    expect(getTransitionPaths()).toHaveLength(0);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "More actions for AP-12" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete subtask AP-12" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete subtask?" })).getByRole(
+        "button",
+        { name: "Delete subtask" },
+      ),
+    );
+    await waitFor(() =>
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${subListId}/transitions`,
+      ),
+    );
+    expect(
+      screen.queryByText("Subtask for list delete"),
+    ).not.toBeInTheDocument();
+
+    // 2) Detail dialog: subtask table row trash icon AND 4th-level subtask header menu
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Open work item AP-10/ }),
+    );
+    const detailDialog = await screen.findByRole("dialog");
+    expect(within(detailDialog).getByText("Subtask for detail row")).toBeVisible();
+
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Delete subtask AP-14" }),
+    );
+    expect(getTransitionPaths()).toHaveLength(1);
+    const detailSubDialog = screen.getByRole("dialog", {
+      name: "Delete subtask?",
+    });
+    expect(
+      within(detailSubDialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    // Pressing Escape closes ONLY confirmation modal while keeping Detail dialog open
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Delete subtask?" }),
+    ).not.toBeInTheDocument();
+    expect(within(detailDialog).getByText("Subtask for detail row")).toBeVisible();
+    expect(getTransitionPaths()).toHaveLength(1);
+
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Delete subtask AP-14" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete subtask?" })).getByRole(
+        "button",
+        { name: "Delete subtask" },
+      ),
+    );
+    await waitFor(() =>
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${subDetailRowId}/transitions`,
+      ),
+    );
+
+    // Drill into 4th-level subtask detail view for AP-15 and trigger header Delete subtask
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Open AP-15 detail view" }),
+    );
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "More actions for subtask AP-15" }),
+    );
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Delete subtask" }),
+    );
+    expect(getTransitionPaths()).toHaveLength(2);
+    // Cancelling MUST keep user on AP-15 subtask detail view!
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete subtask?" })).getByRole(
+        "button",
+        { name: "Cancel" },
+      ),
+    );
+    expect(
+      within(detailDialog).getByRole("button", { name: "More actions for subtask AP-15" }),
+    ).toBeVisible();
+
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "More actions for subtask AP-15" }),
+    );
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Delete subtask" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete subtask?" })).getByRole(
+        "button",
+        { name: "Delete subtask" },
+      ),
+    );
+    await waitFor(() =>
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${subDetailHeaderId}/transitions`,
+      ),
+    );
+
+    // Close detail dialog and switch to Board view
+    fireEvent.click(
+      within(detailDialog).getByRole("button", { name: "Close work item details" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+
+    // 3) Board view subtask delete inside expanded card
+    fireEvent.click(screen.getByTitle("View subtasks"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete AP-13" }));
+    expect(getTransitionPaths()).toHaveLength(3);
+    const boardSubDialog = screen.getByRole("dialog", {
+      name: "Delete subtask?",
+    });
+    expect(
+      within(boardSubDialog).getByText("AP-13 — Subtask for board delete"),
+    ).toBeVisible();
+    fireEvent.click(
+      within(boardSubDialog).getByRole("button", { name: "Delete subtask" }),
+    );
+    await waitFor(() =>
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${subBoardId}/transitions`,
+      ),
+    );
+
+    // 4) Switch back to List view and verify bulk delete of 2 tasks
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Select work item AP-10/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Select work item AP-11/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /✕ Delete/i }));
+    expect(getTransitionPaths()).toHaveLength(4);
+
+    const bulkDialog = screen.getByRole("dialog", {
+      name: "Delete 2 selected work items?",
+    });
+    expect(within(bulkDialog).getByText("AP-10, AP-11")).toBeVisible();
+    expect(
+      within(bulkDialog).getByText(/transitioned to CANCELLED status/i),
+    ).toBeVisible();
+    expect(
+      within(bulkDialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+
+    fireEvent.click(within(bulkDialog).getByRole("button", { name: "Cancel" }));
+    expect(getTransitionPaths()).toHaveLength(4);
+
+    fireEvent.click(screen.getByRole("button", { name: /✕ Delete/i }));
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete 2 selected work items?" }),
+      ).getByRole("button", { name: "Delete 2 work items" }),
+    );
+    await waitFor(() => {
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${parentId}/transitions`,
+      );
+      expect(getTransitionPaths()).toContain(
+        `/tasks/projects/${projectId}/tasks/${parent2Id}/transitions`,
+      );
+    });
+    expect(getTransitionPaths()).toHaveLength(6);
   });
 });

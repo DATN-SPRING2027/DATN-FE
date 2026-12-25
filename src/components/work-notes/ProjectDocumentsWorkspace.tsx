@@ -35,6 +35,7 @@ import {
 } from "@/icons";
 import { Link } from "@/i18n/navigation";
 import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import {
   buildAiChatHref,
   buildDocumentHref,
@@ -759,6 +760,11 @@ export default function ProjectDocumentsWorkspace({
     Record<string, boolean>
   >({});
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
+  const [quickApproveTarget, setQuickApproveTarget] =
+    useState<ProjectDocumentSummary | null>(null);
+  const [quickApproveError, setQuickApproveError] = useState<string | null>(
+    null,
+  );
   const [syncedDocIds, setSyncedDocIds] = useState<Record<string, boolean>>({});
   const [pipelineControlError, setPipelineControlError] = useState("");
   const prevDetailPhaseRef = useRef<PipelinePhase | null>(null);
@@ -1686,9 +1692,23 @@ export default function ProjectDocumentsWorkspace({
     }
   }
 
-  async function handleRowQuickApprove(doc: ProjectDocumentSummary) {
+  function openQuickApproveModal(doc: ProjectDocumentSummary) {
     if (busyRowId) return;
+    setQuickApproveError(null);
+    setQuickApproveTarget(doc);
+  }
+
+  function closeQuickApproveModal() {
+    if (busyRowId) return;
+    setQuickApproveError(null);
+    setQuickApproveTarget(null);
+  }
+
+  async function handleConfirmRowQuickApprove() {
+    if (!quickApproveTarget || busyRowId) return;
+    const doc = quickApproveTarget;
     setBusyRowId(doc.id);
+    setQuickApproveError(null);
     setPipelineControlError("");
     try {
       await workNotesApi.documentAction(projectId, doc.id, "approve");
@@ -1702,9 +1722,13 @@ export default function ProjectDocumentsWorkspace({
       await queryClient.invalidateQueries({
         queryKey: workNoteKeys.project(projectId),
       });
+      setQuickApproveTarget(null);
+      setQuickApproveError(null);
     } catch (err) {
-      setPipelineControlError(
-        err instanceof Error ? err.message : t("pipelineFailedHint"),
+      setQuickApproveError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("quickApproveErrorFallback"),
       );
     } finally {
       setBusyRowId(null);
@@ -2904,9 +2928,7 @@ export default function ProjectDocumentsWorkspace({
                               <button
                                 type="button"
                                 disabled={isRowBusy}
-                                onClick={() =>
-                                  void handleRowQuickApprove(document)
-                                }
+                                onClick={() => openQuickApproveModal(document)}
                                 aria-label={`${t("quickApproveAction")}: ${displayFileName}`}
                                 title={t("quickApproveAction")}
                                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200/90 bg-white text-emerald-600 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-emerald-400 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10"
@@ -5683,6 +5705,38 @@ export default function ProjectDocumentsWorkspace({
           ) : null}
         </div>
       </Modal>
+
+      {/* =====================================================================
+          QUICK APPROVE & SYNC SAG CONFIRMATION MODAL
+          ===================================================================== */}
+      <ConfirmActionModal
+        isOpen={Boolean(quickApproveTarget)}
+        tone="primary"
+        title={t("quickApproveConfirmTitle")}
+        targetLabel={
+          quickApproveTarget
+            ? quickApproveTarget.file?.name || quickApproveTarget.title
+            : undefined
+        }
+        description={
+          quickApproveTarget
+            ? t("quickApproveConfirmDescription", {
+                title:
+                  quickApproveTarget.file?.name || quickApproveTarget.title,
+              })
+            : ""
+        }
+        confirmLabel={t("quickApproveConfirmCta")}
+        pendingLabel={t("quickApprovePendingCta")}
+        cancelLabel={t("cancel")}
+        pending={Boolean(
+          quickApproveTarget && busyRowId === quickApproveTarget.id,
+        )}
+        error={quickApproveError}
+        testId="document-quick-approve-modal"
+        onConfirm={() => void handleConfirmRowQuickApprove()}
+        onCancel={closeQuickApproveModal}
+      />
 
       {/* =====================================================================
           3-TIER DOCUMENT & CLOUDFLARE R2 REMOVAL MODAL (WITH REF-COUNT SAFETY)

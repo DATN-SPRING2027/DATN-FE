@@ -153,12 +153,12 @@ export default function MemberDirectory({
                     )}
                     <div className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-gray-900 dark:text-white/90">
-                        {member.user?.fullName ||
-                          member.user?.email ||
+                        {member.user?.fullName?.trim() ||
+                          member.user?.email?.trim() ||
                           member.userId}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
-                        {member.user?.fullName
+                        {member.user?.fullName?.trim()
                           ? member.user.email
                           : t("projectMember")}
                       </span>
@@ -248,8 +248,8 @@ export default function MemberDirectory({
                       title={t("memberDetails")}
                       aria-label={t("viewMember", {
                         userId:
-                          member.user?.fullName ||
-                          member.user?.email ||
+                          member.user?.fullName?.trim() ||
+                          member.user?.email?.trim() ||
                           member.userId,
                       })}
                       aria-pressed={selectedId === member.id}

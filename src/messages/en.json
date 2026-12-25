@@ -52,7 +52,10 @@
     "backToContext": "Back to previous context",
     "openSource": "Open source",
     "askAiChat": "Ask in AI Chat",
-    "relatedContext": "Related context"
+    "relatedContext": "Related context",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "processing": "Processing…"
   },
   "roleLabels": {
     "platformOperator": "Admin",
@@ -3212,7 +3215,25 @@
     "askAiAboutTask": "Ask in AI Chat",
     "askAiAboutTaskPrompt": "Help me review context, notes, and blockers for task {key}: {title}.",
     "linkedWorkReportsLabel": "Work reports",
-    "linkedHandoversLabel": "Handovers"
+    "linkedHandoversLabel": "Handovers",
+    "deleteTaskConfirmTitle": "Delete work item?",
+    "deleteTaskConfirmDescription": "{key} ({title}) will be transitioned to CANCELLED status and removed from active workspace views.",
+    "deleteTaskConfirmConsequence": "This marks the work item as CANCELLED rather than permanently erasing it from server records.",
+    "deleteTaskConfirmAction": "Delete work item",
+    "deleteSubtaskConfirmTitle": "Delete subtask?",
+    "deleteSubtaskConfirmDescription": "Subtask {key} ({title}) under {parentKey} will be transitioned to CANCELLED status and removed from the parent task's active subtasks.",
+    "deleteSubtaskConfirmConsequence": "This marks the subtask as CANCELLED rather than permanently erasing it from server records.",
+    "deleteSubtaskConfirmAction": "Delete subtask",
+    "deleteBulkConfirmTitle": "Delete {count, plural, one {# selected work item} other {# selected work items}}?",
+    "deleteBulkConfirmDescription": "{count, plural, one {# selected work item} other {# selected work items}} will be transitioned to CANCELLED status and removed from active workspace views.",
+    "deleteBulkConfirmConsequence": "Each selected work item is moved to CANCELLED rather than permanently erased from server records.",
+    "deleteBulkConfirmAction": "Delete {count, plural, one {# work item} other {# work items}}",
+    "deleteConfirmPending": "Deleting…",
+    "deleteConfirmErrorFallback": "Could not complete this deletion. Please review and try again.",
+    "deleteTargetMoreCount": "+{count} more",
+    "deleteTaskAnnounced": "Cancelled work item {key}.",
+    "deleteSubtaskAnnounced": "Cancelled subtask {key}.",
+    "deleteBulkAnnounced": "Cancelled {count, plural, one {# work item} other {# work items}}."
   },
   "organizationMembers": {
     "handoverTitle": "Hand over Project leadership",
@@ -3645,7 +3666,17 @@
     "addAndAppointLeaderCta": "Add & Appoint Leader",
     "appointAsLeaderAfterAddLabel": "Appoint this member as Project Leader immediately after adding",
     "inactiveLeadersNoticeTitle": "Inactive Project Leaders Detected",
-    "inactiveLeadersNoticeDescription": "The following users hold a Project Leader assignment that is currently ineffective (e.g. suspended Organization membership). Appoint an active Leader first if needed, then revoke stale assignments."
+    "inactiveLeadersNoticeDescription": "The following users hold a Project Leader assignment that is currently ineffective (e.g. suspended Organization membership). Appoint an active Leader first if needed, then revoke stale assignments.",
+    "confirmHintWithNameAndEmail": "Remove {name} ({email}) from active Project access? Their membership history is preserved.",
+    "confirmHintWithIdentity": "Remove {identity} from active Project access? Their membership history is preserved.",
+    "fallbackMemberLabel": "this member",
+    "appointLeaderModalTitle": "Appoint Project Leader?",
+    "appointLeaderModalDescription": "Appoint {member} as a Project Leader? They will gain Leader permissions to manage project work, review documents and notes, and coordinate handovers.",
+    "appointLeaderConfirmCta": "Confirm appointment",
+    "revokeLeaderModalTitle": "Revoke Project Leader role?",
+    "revokeLeaderModalDescription": "Revoke the Project Leader role from {member}? They will lose Leader permissions in this Project while keeping their underlying membership status.",
+    "revokeInactiveLeaderModalDescription": "Revoke the inactive Project Leader assignment from {member}? This clears the stale Leader assignment from this Project.",
+    "revokeLeaderConfirmCta": "Confirm revocation"
   },
   "workNotes": {
     "title": "Work Notes",
@@ -4153,7 +4184,12 @@
       "linkedReportsLabel": "Referenced by reports",
       "linkedHandoversLabel": "Included in handovers",
       "documentUnavailable": "This document is unavailable or you no longer have access to it.",
-      "versionSplitLiveNotice": "v{activeVersion} remains live in AI Search while v{currentVersion} ({status}) is in progress."
+      "versionSplitLiveNotice": "v{activeVersion} remains live in AI Search while v{currentVersion} ({status}) is in progress.",
+      "quickApproveConfirmTitle": "Approve and sync document to SAG?",
+      "quickApproveConfirmDescription": "Approve \"{title}\"? This publishes the document as approved and immediately syncs its content into SAG AI knowledge so project search and AI chat can retrieve it.",
+      "quickApproveConfirmCta": "Approve & Sync SAG",
+      "quickApprovePendingCta": "Approving…",
+      "quickApproveErrorFallback": "Unable to approve this document right now. Please try again."
     },
     "reports": {
       "title": "Periodic work reports",
@@ -6168,7 +6204,16 @@
     "errorPROJECT_MEMBER_ALREADY_EXISTS": "This user is already an active member of the project.",
     "errorPROJECT_MEMBER_ELIGIBILITY_REQUIRED": "Only active members of the owning organization can be added to this project.",
     "errorPROJECT_CODE_CONFLICT": "Another project in this organization already uses that code.",
-    "errorPROJECT_VERSION_STALE": "Project details were updated elsewhere. Refreshing current version."
+    "errorPROJECT_VERSION_STALE": "Project details were updated elsewhere. Refreshing current version.",
+    "roleChangeConfirmTitle": "Change project member role?",
+    "roleChangePromoteDescription": "Promote {name} from {fromRole} to {toRole} in {projectName}?",
+    "roleChangeDemoteDescription": "Change {name} from {fromRole} to {toRole} in {projectName}?",
+    "roleChangePromoteConsequence": "This grants Project Leader permissions in {projectName}, including managing project members, work governance, and review approvals.",
+    "roleChangeDemoteConsequence": "This revokes Project Leader permissions in {projectName} while keeping their active Member access.",
+    "roleChangeConfirmAction": "Confirm role change",
+    "roleChangePendingAction": "Updating role…",
+    "roleChangeErrorFallback": "Could not update this member's role. Please review and try again.",
+    "roleChangeTransitionLabel": "{fromRole} → {toRole}"
   },
   "AiChat": {
     "workspaceTitle": "AI Chat",
@@ -6617,7 +6662,13 @@
     "errorMembershipRevokedInFlight": "This response was withheld because your active project membership or permissions changed.",
     "partialAnswerBadge": "Partial evidence",
     "abstentionContextBadge": "Related context checked",
-    "abstentionExplanationHeading": "Evidence note"
+    "abstentionExplanationHeading": "Evidence note",
+    "deleteThreadConfirmTitle": "Delete conversation?",
+    "deleteThreadConfirmDescription": "Delete \"{title}\" and all messages in this conversation?",
+    "deleteThreadConfirmConsequence": "This permanently removes the conversation from your history and cannot be undone.",
+    "deleteThreadConfirmAction": "Delete conversation",
+    "deleteThreadConfirmPending": "Deleting…",
+    "deleteThreadError": "Unable to delete this conversation right now. Please try again."
   },
   "handover": {
     "aiCoverage": {
@@ -7525,7 +7576,13 @@
       "qaCollapseExcerpt": "Collapse",
       "qaOpenSource": "Open source",
       "qaSectionDefaultTitle": "Extracted passage #{index}",
-      "qaClearHistory": "Clear Q&A history"
+      "qaClearHistory": "Clear Q&A history",
+      "confirmReceiptModalTitle": "Confirm handover receipt?",
+      "confirmReceiptModalDescription": "Confirm receipt of \"{title}\" for {successor} covering {count, plural, =0 {0 unfinished tasks} one {# unfinished task} other {# unfinished tasks}}? Recording acceptance marks the package as received and unlocks task transfer to {successor}.",
+      "confirmReceiptModalConfirmCta": "Confirm receipt",
+      "confirmTransferModalTitle": "Transfer unfinished tasks now?",
+      "confirmTransferModalDescription": "Transfer {count, plural, one {# unfinished task} other {# unfinished tasks}} from \"{title}\" to {successor}? Task assignees will be reassigned immediately to {successor} and recorded in the handover transfer history.",
+      "confirmTransferModalConfirmCta": "Transfer tasks now"
     },
     "wizard": {
       "stepsNavAria": "Handover creation steps",

@@ -15,6 +15,8 @@ import {
   TrashBinIcon,
 } from "@/icons";
 import Button from "@/components/ui/button/Button";
+import { useRoleDisplayLabel } from "@/components/common/RoleLabel";
+import { ApiError } from "@/lib/api-client";
 import type {
   PlatformProjectMemberRecord,
   PlatformProjectMemberRoleCode,
@@ -22,6 +24,7 @@ import type {
 } from "@/lib/queries/platform/usePlatformOperations";
 import PlatformPagination from "../PlatformPagination";
 import DirectorySelect from "../ui/DirectorySelect";
+import PlatformRecordModal from "../ui/PlatformRecordModal";
 import StatusBadge from "../ui/StatusBadge";
 import dialogStyles from "../ui/platformDialog.module.css";
 import {
@@ -191,6 +194,7 @@ function ProjectDetailBody({
 }) {
   const t = useTranslations("platformProjectDirectory");
   const roleLabels = useTranslations("roleLabels");
+  const roleDisplayLabel = useRoleDisplayLabel();
   const locale = useLocale();
   const {
     canManageProjects = false,
@@ -237,6 +241,14 @@ function ProjectDetailBody({
   >("ACCESS_REVIEW");
   const [removeTarget, setRemoveTarget] =
     useState<PlatformProjectMemberRecord | null>(null);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    member: PlatformProjectMemberRecord;
+    nextRoleCode: PlatformProjectMemberRoleCode;
+  } | null>(null);
+  const [roleChangeError, setRoleChangeError] = useState<string | null>(null);
+  const [isSubmittingRoleChange, setIsSubmittingRoleChange] = useState(false);
+  const roleTriggerRef = useRef<HTMLSelectElement | null>(null);
+  const roleCancelButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const dateTimeFormatter = new Intl.DateTimeFormat(locale, {
     year: "numeric",
@@ -310,25 +322,86 @@ function ProjectDetailBody({
     }
   }
 
-  async function handleRoleChange(
+  function resolveRoleChangeErrorMessage(error: unknown): string {
+    if (
+      error instanceof ApiError &&
+      error.code &&
+      TRANSLATABLE_ERROR_CODES.has(error.code)
+    ) {
+      return t(`error${error.code}` as Parameters<typeof t>[0]);
+    }
+    if (error instanceof Error && error.message.trim()) {
+      return error.message;
+    }
+    if (lastErrorCode && TRANSLATABLE_ERROR_CODES.has(lastErrorCode)) {
+      return t(`error${lastErrorCode}` as Parameters<typeof t>[0]);
+    }
+    return t("roleChangeErrorFallback");
+  }
+
+  function requestRoleChange(
     member: PlatformProjectMemberRecord,
     nextRoleCode: PlatformProjectMemberRoleCode,
+    triggerElement: HTMLSelectElement,
   ) {
     if (
       nextRoleCode === member.roleCode ||
       !changeProjectMemberRole ||
       !runOperation
-    )
+    ) {
       return;
+    }
+    roleTriggerRef.current = triggerElement;
     setLocalNotice("");
-    await runOperation(() =>
-      changeProjectMemberRole.mutateAsync({
-        projectId: project.id,
-        membershipId: member.id,
-        roleCode: nextRoleCode,
-        reasonCode: memberReasonCode,
-      }),
-    );
+    setRoleChangeError(null);
+    setPendingRoleChange({ member, nextRoleCode });
+  }
+
+  function handleCancelRoleChange() {
+    if (isSubmittingRoleChange || changeProjectMemberRole?.isPending) return;
+    setPendingRoleChange(null);
+    setRoleChangeError(null);
+  }
+
+  async function handleConfirmRoleChange() {
+    if (
+      !pendingRoleChange ||
+      !changeProjectMemberRole ||
+      !runOperation ||
+      isSubmittingRoleChange ||
+      changeProjectMemberRole.isPending
+    ) {
+      return;
+    }
+    setLocalNotice("");
+    setRoleChangeError(null);
+    setIsSubmittingRoleChange(true);
+    let caughtError: unknown = null;
+    try {
+      const ok = await runOperation(async () => {
+        try {
+          return await changeProjectMemberRole.mutateAsync({
+            projectId: project.id,
+            membershipId: pendingRoleChange.member.id,
+            roleCode: pendingRoleChange.nextRoleCode,
+            reasonCode: memberReasonCode,
+          });
+        } catch (error) {
+          caughtError = error;
+          throw error;
+        }
+      });
+      if (ok) {
+        setPendingRoleChange(null);
+        setRoleChangeError(null);
+      } else {
+        setRoleChangeError(resolveRoleChangeErrorMessage(caughtError));
+      }
+    } catch (error) {
+      setRoleChangeError(resolveRoleChangeErrorMessage(error));
+    } finally {
+      setIsSubmittingRoleChange(false);
+    }
   }
 
   async function handleConfirmRemove() {
@@ -981,19 +1054,25 @@ function ProjectDetailBody({
                               aria-label={t("changeRoleLabel", {
                                 name: displayName,
                               })}
-                              value={member.roleCode}
+                              value={
+                                pendingRoleChange?.member.id === member.id
+                                  ? pendingRoleChange.nextRoleCode
+                                  : member.roleCode
+                              }
                               disabled={
                                 soleLeader ||
+                                isSubmittingRoleChange ||
                                 Boolean(changeProjectMemberRole?.isPending)
                               }
                               title={
                                 soleLeader ? t("lastLeaderProtected") : undefined
                               }
                               onChange={(event) =>
-                                void handleRoleChange(
+                                requestRoleChange(
                                   member,
                                   event.target
                                     .value as PlatformProjectMemberRoleCode,
+                                  event.currentTarget,
                                 )
                               }
                               className={`${input} ${styles.compactSelect} h-8 rounded-md px-2 text-xs`}
@@ -1099,6 +1178,120 @@ function ProjectDetailBody({
           )}
         </div>
       )}
+
+      {pendingRoleChange &&
+        (() => {
+          const targetMember = pendingRoleChange.member;
+          const targetName =
+            targetMember.user?.fullName?.trim() ||
+            targetMember.user?.email?.trim() ||
+            targetMember.userId;
+          const targetEmail = targetMember.user?.email?.trim() ?? "";
+          const fromRoleLabel = roleDisplayLabel(targetMember.roleCode);
+          const toRoleLabel = roleDisplayLabel(pendingRoleChange.nextRoleCode);
+          const isPromoting = pendingRoleChange.nextRoleCode === "TEAM_LEADER";
+          const isRoleChangePending =
+            isSubmittingRoleChange ||
+            Boolean(changeProjectMemberRole?.isPending);
+
+          return (
+            <PlatformRecordModal
+              title={t("roleChangeConfirmTitle")}
+              icon={<AlertIcon aria-hidden="true" />}
+              closeLabel={t("close")}
+              triggerRef={roleTriggerRef}
+              initialFocusRef={roleCancelButtonRef}
+              pending={isRoleChangePending}
+              onClose={handleCancelRoleChange}
+            >
+              <div className="space-y-4 p-5 text-start">
+                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 dark:border-gray-700 dark:bg-gray-800/70">
+                  <p className="text-sm font-semibold break-words text-gray-900 dark:text-white">
+                    {targetName}
+                  </p>
+                  {targetEmail && targetEmail !== targetName && (
+                    <p className="mt-0.5 text-xs break-words text-gray-500 dark:text-gray-400">
+                      {targetEmail}
+                    </p>
+                  )}
+                  <p className="mt-1.5 inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                    {t("roleChangeTransitionLabel", {
+                      fromRole: fromRoleLabel,
+                      toRole: toRoleLabel,
+                    })}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-sm leading-5 break-words text-gray-800 dark:text-gray-100">
+                    {isPromoting
+                      ? t("roleChangePromoteDescription", {
+                          name: targetName,
+                          fromRole: fromRoleLabel,
+                          toRole: toRoleLabel,
+                          projectName: project.name,
+                        })
+                      : t("roleChangeDemoteDescription", {
+                          name: targetName,
+                          fromRole: fromRoleLabel,
+                          toRole: toRoleLabel,
+                          projectName: project.name,
+                        })}
+                  </p>
+                  <p className="text-xs leading-5 break-words text-gray-600 dark:text-gray-300">
+                    {isPromoting
+                      ? t("roleChangePromoteConsequence", {
+                          projectName: project.name,
+                        })
+                      : t("roleChangeDemoteConsequence", {
+                          projectName: project.name,
+                        })}
+                  </p>
+                </div>
+
+                {roleChangeError && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs leading-5 break-words text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300"
+                  >
+                    {roleChangeError}
+                  </p>
+                )}
+
+                <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+                  <Button
+                    ref={roleCancelButtonRef}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isRoleChangePending}
+                    onClick={handleCancelRoleChange}
+                    className={`${styles.outlineButton} w-full cursor-pointer sm:w-auto`}
+                  >
+                    {t("cancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isPromoting ? "primary" : "danger"}
+                    disabled={isRoleChangePending}
+                    isLoading={isRoleChangePending}
+                    onClick={() => void handleConfirmRoleChange()}
+                    className={`${
+                      isPromoting
+                        ? `${styles.primaryButton} bg-brand-500! border-brand-500! text-white! hover:bg-brand-600! hover:border-brand-600! disabled:bg-brand-300! disabled:border-brand-300! disabled:text-white! dark:bg-brand-500! dark:border-brand-500! dark:hover:bg-brand-400!`
+                        : `${styles.dangerButton} bg-error-600! border-error-600! text-white! hover:bg-error-700! hover:border-error-700! disabled:bg-error-300! disabled:border-error-300! disabled:text-white! dark:bg-error-600! dark:border-error-600! dark:hover:bg-error-500!`
+                    } w-full cursor-pointer sm:w-auto`}
+                  >
+                    {isRoleChangePending
+                      ? t("roleChangePendingAction")
+                      : t("roleChangeConfirmAction")}
+                  </Button>
+                </div>
+              </div>
+            </PlatformRecordModal>
+          );
+        })()}
     </div>
   );
 }

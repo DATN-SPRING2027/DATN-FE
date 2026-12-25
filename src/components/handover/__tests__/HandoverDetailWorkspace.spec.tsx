@@ -2878,4 +2878,260 @@ describe("HandoverDetailWorkspace", () => {
       screen.queryByText("CONFIDENTIAL_PARTICIPANT_QA_ANSWER"),
     ).not.toBeInTheDocument();
   });
+
+  it("requires confirmation with task count and successor name for Confirm receipt in Successor view", async () => {
+    window.history.replaceState(null, "", "/");
+    const quickAcceptMutate = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(503, "UNAVAILABLE", "Receipt failed"))
+      .mockResolvedValueOnce({ data: { version: 6 } });
+    vi.mocked(
+      useHandoversModule.useQuickAcceptHandoverMutation,
+    ).mockReturnValue({
+      mutateAsync: quickAcceptMutate,
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "RECEIVE"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          participantView: {
+            role: "SUCCESSOR",
+            packageAccepted: false,
+            canQuickAccept: true,
+            tasks: [
+              {
+                id: "task-1",
+                key: "CNTM-1",
+                title: "Rotate secrets",
+                status: "IN_PROGRESS",
+                dueDate: null,
+                disposition: "DEPARTING",
+                canAddNote: false,
+              },
+              {
+                id: "task-2",
+                key: "CNTM-2",
+                title: "Verify webhooks",
+                status: "TODO",
+                dueDate: null,
+                disposition: "DEPARTING",
+                canAddNote: false,
+              },
+            ],
+            sources: [],
+          },
+          taskTransfer: {
+            selectedCount: 2,
+            verifiedCount: 0,
+            blockingCount: 0,
+            isComplete: false,
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:5"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    const triggerBtn = screen.getByRole("button", { name: "Confirm receipt" });
+
+    // 1st click opens confirmation modal with 0 API calls
+    fireEvent.click(triggerBtn);
+    expect(quickAcceptMutate).not.toHaveBeenCalled();
+
+    let modal = screen.getByTestId("handover-confirm-receipt-modal");
+    expect(modal).toHaveTextContent("2 unfinished tasks");
+    expect(modal).toHaveTextContent("Binh Successor");
+    expect(modal).toHaveTextContent(
+      "Distributed Auth & Token Rotation Handover",
+    );
+    expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    // Cancel closes with 0 API calls
+    fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByTestId("handover-confirm-receipt-modal"),
+    ).not.toBeInTheDocument();
+    expect(quickAcceptMutate).not.toHaveBeenCalled();
+
+    // Esc closes with 0 API calls
+    fireEvent.click(triggerBtn);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByTestId("handover-confirm-receipt-modal"),
+    ).not.toBeInTheDocument();
+    expect(quickAcceptMutate).not.toHaveBeenCalled();
+
+    // Failed confirm keeps modal open and shows error inline
+    fireEvent.click(triggerBtn);
+    modal = screen.getByTestId("handover-confirm-receipt-modal");
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Confirm receipt" }),
+    );
+    expect(await within(modal).findByRole("alert")).toHaveTextContent(
+      "Receipt failed",
+    );
+    expect(
+      screen.getByTestId("handover-confirm-receipt-modal"),
+    ).toBeVisible();
+    expect(quickAcceptMutate).toHaveBeenCalledTimes(1);
+
+    // Retry confirm succeeds and closes modal
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Confirm receipt" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("handover-confirm-receipt-modal"),
+      ).not.toBeInTheDocument();
+    });
+    expect(quickAcceptMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires confirmation with task count and successor name for Quick Transfer Now in Step 3", async () => {
+    window.history.replaceState(null, "", "/");
+    mockedCurrentUser.mockReturnValue({
+      data: {
+        id: "user-d",
+        name: "Minh Coordinator",
+        email: "minh@continuum.local",
+        organizationId: "org-1",
+        roles: ["TEAM_LEADER"],
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    const quickTransferMutate = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(503, "UNAVAILABLE", "Transfer failed"))
+      .mockResolvedValueOnce({
+        data: {
+          state: "CONFIRMED",
+          tasks: [
+            { taskId: "t1", state: "CONFIRMED", disposition: "TRANSFERRED" },
+            { taskId: "t2", state: "CONFIRMED", disposition: "TRANSFERRED" },
+          ],
+        },
+      });
+    vi.mocked(
+      useHandoversModule.useQuickTransferHandoverTasksMutation,
+    ).mockReturnValue({
+      mutateAsync: quickTransferMutate,
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+
+    vi.mocked(useHandoversModule.useHandoverDetailQuery).mockReturnValue({
+      data: {
+        detail: {
+          handover: makeSummary(),
+          capabilities: ["READ", "MANAGE", "TRANSFER"],
+          requiredPendingCount: 0,
+          canComplete: false,
+          publishedRevision: {
+            id: "rev-001",
+            handoverId: HANDOVER_ID,
+            number: 1,
+            publishedAt: "2026-10-28T03:00:00.000Z",
+            publishedBy: "user-d",
+            isCurrent: true,
+            items: [],
+          },
+          taskTransfer: {
+            selectedCount: 2,
+            verifiedCount: 0,
+            blockingCount: 0,
+            isComplete: false,
+          },
+        },
+        etag: `"handover:${HANDOVER_ID}:6"`,
+      },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    renderDetail();
+
+    const triggerBtn = screen.getByRole("button", {
+      name: /confirm transfer of 2 unfinished task/i,
+    });
+
+    // 1st click opens confirmation modal with 0 API calls
+    fireEvent.click(triggerBtn);
+    expect(quickTransferMutate).not.toHaveBeenCalled();
+
+    let modal = screen.getByTestId("handover-quick-transfer-confirm-modal");
+    expect(modal).toHaveTextContent("2 unfinished tasks");
+    expect(modal).toHaveTextContent("Binh Successor");
+    expect(modal).toHaveTextContent(
+      "Distributed Auth & Token Rotation Handover",
+    );
+    expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    // Cancel closes with 0 API calls
+    fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByTestId("handover-quick-transfer-confirm-modal"),
+    ).not.toBeInTheDocument();
+    expect(quickTransferMutate).not.toHaveBeenCalled();
+
+    // Esc closes with 0 API calls
+    fireEvent.click(triggerBtn);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByTestId("handover-quick-transfer-confirm-modal"),
+    ).not.toBeInTheDocument();
+    expect(quickTransferMutate).not.toHaveBeenCalled();
+
+    // Failed transfer keeps modal open and shows error inline
+    fireEvent.click(triggerBtn);
+    modal = screen.getByTestId("handover-quick-transfer-confirm-modal");
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Transfer tasks now" }),
+    );
+    expect(await within(modal).findByRole("alert")).toHaveTextContent(
+      "Transfer failed",
+    );
+    expect(
+      screen.getByTestId("handover-quick-transfer-confirm-modal"),
+    ).toBeVisible();
+    expect(quickTransferMutate).toHaveBeenCalledTimes(1);
+
+    // Retry transfer succeeds and closes modal
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Transfer tasks now" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("handover-quick-transfer-confirm-modal"),
+      ).not.toBeInTheDocument();
+    });
+    expect(quickTransferMutate).toHaveBeenCalledTimes(2);
+  });
 });

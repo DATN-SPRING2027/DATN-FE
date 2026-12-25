@@ -878,11 +878,12 @@ export default function WorkItemDetailDialog({
     }, 2400);
   }
 
+  const modalItemId = item?.id;
   useEffect(() => {
-    if (item && mode === "modal") {
+    if (modalItemId && mode === "modal") {
       closeButtonRef.current?.focus();
     }
-  }, [item, mode]);
+  }, [modalItemId, mode]);
 
   useEffect(() => {
     if (mode !== "page" || !isSplitOpen) return;
@@ -1797,7 +1798,6 @@ export default function WorkItemDetailDialog({
                         onClick={() => {
                           setSubtaskHeaderMenuOpen(false);
                           onDeleteSubtask(item.id, activeSubtask.id);
-                          selectSubtaskLayer(null);
                         }}
                         className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-start font-medium text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
                       >

@@ -769,11 +769,23 @@ it("removes the intended table row by membership ID and offers only supported st
   api.mockImplementation(async (endpoint, options) => {
     if (endpoint === "/auth/me") return user;
     if (options?.method === "DELETE") return undefined;
-    return page([member, { ...member, id: "membership-2", userId: "user-2" }]);
+    return page([
+      member,
+      {
+        ...member,
+        id: "membership-2",
+        userId: "user-2",
+        user: {
+          id: "user-2",
+          email: "user-2@example.test",
+          fullName: "User Two",
+        },
+      },
+    ]);
   });
   mount();
   const row = (
-    await screen.findByRole("button", { name: "View member user-2" })
+    await screen.findByRole("button", { name: "View member User Two" })
   ).closest("tr")!;
   const status = screen.getByRole("combobox", { name: "Membership status" });
   expect(
@@ -782,7 +794,12 @@ it("removes the intended table row by membership ID and offers only supported st
       .map((option) => option.getAttribute("value")),
   ).toEqual(["ACTIVE", "INACTIVE"]);
   fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
-  expect(screen.getByRole("dialog")).toHaveTextContent("user-2");
+  const removeDialog = screen.getByRole("dialog", { name: "Remove member" });
+  expect(removeDialog).toHaveTextContent("User Two (user-2@example.test)");
+  expect(removeDialog).not.toHaveTextContent("membership-2");
+  expect(
+    within(removeDialog).getByRole("button", { name: "Cancel" }),
+  ).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
   await screen.findByText("Member removed from active Project access.");
   expect(api).toHaveBeenCalledWith(
@@ -984,6 +1001,21 @@ it("prevents revoking or removing the sole Project Leader until a second Leader 
   expect(appointBtn2).toBeEnabled();
 
   fireEvent.click(appointBtn2);
+  expect(
+    api.mock.calls.some(
+      ([endpoint, options]) =>
+        endpoint === "/iam/projects/project-1/leaders" &&
+        options?.method === "POST",
+    ),
+  ).toBe(false);
+
+  const appointDialog = screen.getByTestId("leader-role-confirm-modal");
+  expect(appointDialog).toHaveTextContent(
+    "Member Two (user2@datn-dev.example.test)",
+  );
+  fireEvent.click(
+    within(appointDialog).getByRole("button", { name: "Confirm appointment" }),
+  );
 
   await waitFor(() => {
     expect(api).toHaveBeenCalledWith(
@@ -1002,6 +1034,21 @@ it("prevents revoking or removing the sole Project Leader until a second Leader 
   });
 
   fireEvent.click(within(row1).getByRole("button", { name: "Revoke Leader" }));
+  expect(
+    api.mock.calls.some(
+      ([endpoint, options]) =>
+        endpoint === "/iam/projects/project-1/leaders/user-1" &&
+        options?.method === "DELETE",
+    ),
+  ).toBe(false);
+
+  const revokeDialog = screen.getByTestId("leader-role-confirm-modal");
+  expect(revokeDialog).toHaveTextContent(
+    "Leader One (user1@datn-dev.example.test)",
+  );
+  fireEvent.click(
+    within(revokeDialog).getByRole("button", { name: "Confirm revocation" }),
+  );
 
   await waitFor(() => {
     expect(api).toHaveBeenCalledWith(
@@ -1220,4 +1267,346 @@ it("fails open when the Project handover check returns 503 and still permits rem
   expect(
     await screen.findByText("Member removed from active Project access."),
   ).toBeVisible();
+});
+
+it("displays member name and email (falling back to email, never raw Mongo ID) with Cancel focused in MemberRemoveConfirmation", async () => {
+  const rawMongoId = "6ad88b6fed7cd148fcd0e616";
+  const namedMember = {
+    ...member,
+    id: "membership-named",
+    userId: rawMongoId,
+    user: {
+      id: rawMongoId,
+      fullName: "Pham Anh Member 1",
+      email: "member1@continuum.ai",
+    },
+  };
+  const emailOnlyMember = {
+    ...member,
+    id: "membership-email-only",
+    userId: "6ad88b6fed7cd148fcd0e617",
+    user: {
+      id: "6ad88b6fed7cd148fcd0e617",
+      fullName: "   ",
+      email: "nameless@continuum.ai",
+    },
+  };
+  const noProfileMember = {
+    ...member,
+    id: "membership-no-profile",
+    userId: "6ad88b6fed7cd148fcd0e618",
+  };
+
+  respond(page([namedMember, emailOnlyMember, noProfileMember]));
+  mount();
+
+  const namedRow = (
+    await screen.findByRole("button", {
+      name: "View member Pham Anh Member 1",
+    })
+  ).closest("tr")!;
+  fireEvent.click(within(namedRow).getByRole("button", { name: "Remove" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Remove member" });
+  expect(dialog).toHaveTextContent(
+    "Remove Pham Anh Member 1 (member1@continuum.ai) from active Project access?",
+  );
+  expect(dialog).not.toHaveTextContent(rawMongoId);
+  expect(dialog.querySelector(".break-all")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  const emailOnlyRow = screen
+    .getByRole("button", { name: "View member nameless@continuum.ai" })
+    .closest("tr")!;
+  fireEvent.click(within(emailOnlyRow).getByRole("button", { name: "Remove" }));
+  const dialog2 = screen.getByRole("dialog", { name: "Remove member" });
+  expect(dialog2).toHaveTextContent(
+    "Remove nameless@continuum.ai from active Project access?",
+  );
+  expect(dialog2).not.toHaveTextContent("6ad88b6fed7cd148fcd0e617");
+  fireEvent.keyDown(document, { key: "Escape" });
+
+  const noProfileRow = screen
+    .getByRole("button", { name: "View member 6ad88b6fed7cd148fcd0e618" })
+    .closest("tr")!;
+  fireEvent.click(within(noProfileRow).getByRole("button", { name: "Remove" }));
+  const dialog3 = screen.getByRole("dialog", { name: "Remove member" });
+  expect(dialog3).toHaveTextContent(
+    "Remove this member from active Project access?",
+  );
+  expect(dialog3).not.toHaveTextContent("6ad88b6fed7cd148fcd0e618");
+});
+
+it("requires confirmation with Cancel focus, Esc/Cancel safety, error retention, and single API call for Appoint, Revoke, and Revoke Inactive Leader", async () => {
+  let failAppoint = true;
+  let failRevokeActive = true;
+  let failRevokeInactive = true;
+
+  const leaderOne = {
+    userId: "6ad88b6fed7cd148fcd0e701",
+    fullName: "Leader One",
+    email: "leader1@continuum.ai",
+    avatarUrl: null,
+    role: "TEAM_LEADER" as const,
+    status: "ACTIVE" as const,
+  };
+  const leaderTwo = {
+    userId: "6ad88b6fed7cd148fcd0e702",
+    fullName: "Leader Two",
+    email: "leader2@continuum.ai",
+    avatarUrl: null,
+    role: "TEAM_LEADER" as const,
+    status: "ACTIVE" as const,
+  };
+  const inactiveLeader = {
+    userId: "6ad88b6fed7cd148fcd0e703",
+    fullName: "Stale Leader",
+    email: "stale@continuum.ai",
+    avatarUrl: null,
+    role: "TEAM_LEADER" as const,
+    status: "INACTIVE" as const,
+  };
+  const ordinaryMember = {
+    ...member,
+    id: "membership-ordinary",
+    userId: "6ad88b6fed7cd148fcd0e704",
+    user: {
+      id: "6ad88b6fed7cd148fcd0e704",
+      fullName: "Linh Member",
+      email: "linh@continuum.ai",
+    },
+  };
+  const activeLeaderMember1 = {
+    ...member,
+    id: "membership-leader-1",
+    userId: leaderOne.userId,
+    user: {
+      id: leaderOne.userId,
+      fullName: leaderOne.fullName,
+      email: leaderOne.email,
+    },
+  };
+  const activeLeaderMember2 = {
+    ...member,
+    id: "membership-leader-2",
+    userId: leaderTwo.userId,
+    user: {
+      id: leaderTwo.userId,
+      fullName: leaderTwo.fullName,
+      email: leaderTwo.email,
+    },
+  };
+
+  let leadersState = [leaderOne, leaderTwo, inactiveLeader];
+
+  api.mockImplementation(async (endpoint, options) => {
+    if (endpoint === "/auth/me") return { ...user, roles: ["ADMIN"] };
+    if (endpoint === "/iam/projects/project-1/leaders") {
+      if (options?.method === "POST") {
+        if (failAppoint) {
+          throw new ApiError(503, "UNAVAILABLE", "Temporary appoint error");
+        }
+        leadersState = [
+          ...leadersState,
+          {
+            userId: ordinaryMember.userId,
+            fullName: ordinaryMember.user.fullName,
+            email: ordinaryMember.user.email,
+            avatarUrl: null,
+            role: "TEAM_LEADER",
+            status: "ACTIVE",
+          },
+        ];
+        return undefined;
+      }
+      return { data: leadersState };
+    }
+    if (
+      endpoint === `/iam/projects/project-1/leaders/${leaderTwo.userId}` &&
+      options?.method === "DELETE"
+    ) {
+      if (failRevokeActive) {
+        throw new ApiError(503, "UNAVAILABLE", "Temporary revoke error");
+      }
+      leadersState = leadersState.filter((l) => l.userId !== leaderTwo.userId);
+      return undefined;
+    }
+    if (
+      endpoint === `/iam/projects/project-1/leaders/${inactiveLeader.userId}` &&
+      options?.method === "DELETE"
+    ) {
+      if (failRevokeInactive) {
+        throw new ApiError(503, "UNAVAILABLE", "Temporary stale revoke error");
+      }
+      leadersState = leadersState.filter(
+        (l) => l.userId !== inactiveLeader.userId,
+      );
+      return undefined;
+    }
+    return page([activeLeaderMember1, activeLeaderMember2, ordinaryMember]);
+  });
+
+  mount();
+
+  // --- 1. Appoint Leader ---
+  const ordinaryRow = (
+    await screen.findByRole("button", { name: "View member Linh Member" })
+  ).closest("tr")!;
+  fireEvent.click(
+    within(ordinaryRow).getByRole("button", { name: "Set as Leader" }),
+  );
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === "/iam/projects/project-1/leaders" && opts?.method === "POST",
+    ),
+  ).toHaveLength(0);
+
+  let modal = screen.getByTestId("leader-role-confirm-modal");
+  expect(modal).toHaveTextContent("Linh Member (linh@continuum.ai)");
+  expect(modal).not.toHaveTextContent(ordinaryMember.userId);
+  expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+  // Cancel closes with no API call
+  fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByTestId("leader-role-confirm-modal"),
+  ).not.toBeInTheDocument();
+
+  // Esc closes with no API call
+  fireEvent.click(
+    within(ordinaryRow).getByRole("button", { name: "Set as Leader" }),
+  );
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(
+    screen.queryByTestId("leader-role-confirm-modal"),
+  ).not.toBeInTheDocument();
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === "/iam/projects/project-1/leaders" && opts?.method === "POST",
+    ),
+  ).toHaveLength(0);
+
+  // Error keeps modal open and shows error inline
+  fireEvent.click(
+    within(ordinaryRow).getByRole("button", { name: "Set as Leader" }),
+  );
+  modal = screen.getByTestId("leader-role-confirm-modal");
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm appointment" }),
+  );
+  expect(await within(modal).findByRole("alert")).toHaveTextContent(
+    "The Leader change could not be completed. Refresh and try again.",
+  );
+  expect(screen.getByTestId("leader-role-confirm-modal")).toBeVisible();
+
+  // Retry succeeds and closes modal
+  failAppoint = false;
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm appointment" }),
+  );
+  await waitFor(() => {
+    expect(
+      screen.queryByTestId("leader-role-confirm-modal"),
+    ).not.toBeInTheDocument();
+  });
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === "/iam/projects/project-1/leaders" && opts?.method === "POST",
+    ),
+  ).toHaveLength(2);
+
+  // --- 2. Revoke Active Leader ---
+  const leader2Row = screen
+    .getByRole("button", { name: "View member Leader Two" })
+    .closest("tr")!;
+  fireEvent.click(
+    within(leader2Row).getByRole("button", { name: "Revoke Leader" }),
+  );
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === `/iam/projects/project-1/leaders/${leaderTwo.userId}` &&
+        opts?.method === "DELETE",
+    ),
+  ).toHaveLength(0);
+
+  modal = screen.getByTestId("leader-role-confirm-modal");
+  expect(modal).toHaveTextContent("Leader Two (leader2@continuum.ai)");
+  expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(
+    screen.queryByTestId("leader-role-confirm-modal"),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(
+    within(leader2Row).getByRole("button", { name: "Revoke Leader" }),
+  );
+  modal = screen.getByTestId("leader-role-confirm-modal");
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm revocation" }),
+  );
+  expect(await within(modal).findByRole("alert")).toBeVisible();
+
+  failRevokeActive = false;
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm revocation" }),
+  );
+  await waitFor(() => {
+    expect(
+      screen.queryByTestId("leader-role-confirm-modal"),
+    ).not.toBeInTheDocument();
+  });
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === `/iam/projects/project-1/leaders/${leaderTwo.userId}` &&
+        opts?.method === "DELETE",
+    ),
+  ).toHaveLength(2);
+
+  // --- 3. Revoke Inactive Leader (from Inactive Leaders Governance Callout) ---
+  const inactiveSection = screen.getByRole("region", {
+    name: "Inactive Project Leaders Detected",
+  });
+  fireEvent.click(
+    within(inactiveSection).getByRole("button", { name: "Revoke Leader" }),
+  );
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === `/iam/projects/project-1/leaders/${inactiveLeader.userId}` &&
+        opts?.method === "DELETE",
+    ),
+  ).toHaveLength(0);
+
+  modal = screen.getByTestId("leader-role-confirm-modal");
+  expect(modal).toHaveTextContent("Stale Leader (stale@continuum.ai)");
+  expect(modal).toHaveTextContent(/inactive Project Leader assignment/i);
+  expect(within(modal).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm revocation" }),
+  );
+  expect(await within(modal).findByRole("alert")).toBeVisible();
+
+  failRevokeInactive = false;
+  fireEvent.click(
+    within(modal).getByRole("button", { name: "Confirm revocation" }),
+  );
+  await waitFor(() => {
+    expect(
+      screen.queryByTestId("leader-role-confirm-modal"),
+    ).not.toBeInTheDocument();
+  });
+  expect(
+    api.mock.calls.filter(
+      ([ep, opts]) =>
+        ep === `/iam/projects/project-1/leaders/${inactiveLeader.userId}` &&
+        opts?.method === "DELETE",
+    ),
+  ).toHaveLength(2);
 });

@@ -52,7 +52,10 @@
     "backToContext": "Quay lại ngữ cảnh trước",
     "openSource": "Mở nguồn gốc",
     "askAiChat": "Hỏi trong AI Chat",
-    "relatedContext": "Ngữ cảnh liên quan"
+    "relatedContext": "Ngữ cảnh liên quan",
+    "cancel": "Hủy",
+    "confirm": "Xác nhận",
+    "processing": "Đang xử lý…"
   },
   "roleLabels": {
     "platformOperator": "Quản trị hệ thống",
@@ -3212,7 +3215,25 @@
     "askAiAboutTask": "Hỏi trong AI Chat",
     "askAiAboutTaskPrompt": "Giúp tôi rà soát ngữ cảnh, ghi chú và vướng mắc của công việc {key}: {title}.",
     "linkedWorkReportsLabel": "Báo cáo công việc",
-    "linkedHandoversLabel": "Bàn giao"
+    "linkedHandoversLabel": "Bàn giao",
+    "deleteTaskConfirmTitle": "Xóa công việc?",
+    "deleteTaskConfirmDescription": "{key} ({title}) sẽ được chuyển sang trạng thái Đã hủy (CANCELLED) và ẩn khỏi các chế độ xem công việc đang hoạt động.",
+    "deleteTaskConfirmConsequence": "Thao tác này chuyển công việc sang trạng thái Đã hủy thay vì xóa vĩnh viễn khỏi dữ liệu máy chủ.",
+    "deleteTaskConfirmAction": "Xóa công việc",
+    "deleteSubtaskConfirmTitle": "Xóa công việc con?",
+    "deleteSubtaskConfirmDescription": "Công việc con {key} ({title}) thuộc {parentKey} sẽ được chuyển sang trạng thái Đã hủy (CANCELLED) và gỡ khỏi danh sách công việc con đang hoạt động.",
+    "deleteSubtaskConfirmConsequence": "Thao tác này chuyển công việc con sang trạng thái Đã hủy thay vì xóa vĩnh viễn khỏi dữ liệu máy chủ.",
+    "deleteSubtaskConfirmAction": "Xóa công việc con",
+    "deleteBulkConfirmTitle": "Xóa {count} công việc đã chọn?",
+    "deleteBulkConfirmDescription": "{count} công việc đã chọn sẽ được chuyển sang trạng thái Đã hủy (CANCELLED) và ẩn khỏi các chế độ xem công việc đang hoạt động.",
+    "deleteBulkConfirmConsequence": "Từng công việc đã chọn sẽ chuyển sang trạng thái Đã hủy thay vì xóa vĩnh viễn khỏi dữ liệu máy chủ.",
+    "deleteBulkConfirmAction": "Xóa {count} công việc",
+    "deleteConfirmPending": "Đang xóa…",
+    "deleteConfirmErrorFallback": "Không thể hoàn tất thao tác xóa này. Vui lòng kiểm tra và thử lại.",
+    "deleteTargetMoreCount": "+{count} mục khác",
+    "deleteTaskAnnounced": "Đã chuyển công việc {key} sang trạng thái Đã hủy.",
+    "deleteSubtaskAnnounced": "Đã chuyển công việc con {key} sang trạng thái Đã hủy.",
+    "deleteBulkAnnounced": "Đã chuyển {count} công việc sang trạng thái Đã hủy."
   },
   "organizationMembers": {
     "handoverTitle": "Bàn giao vai trò Trưởng nhóm dự án",
@@ -3645,7 +3666,17 @@
     "addAndAppointLeaderCta": "Thêm & Bổ nhiệm Trưởng nhóm",
     "appointAsLeaderAfterAddLabel": "Bổ nhiệm thành viên này làm Trưởng nhóm dự án ngay sau khi thêm",
     "inactiveLeadersNoticeTitle": "Phát hiện Trưởng nhóm dự án không hoạt động",
-    "inactiveLeadersNoticeDescription": "Những người dùng sau đang giữ phân quyền Trưởng nhóm dự án nhưng hiện không còn hiệu lực (ví dụ: tư cách thành viên tổ chức bị tạm ngưng). Hãy bổ nhiệm một Trưởng nhóm đang hoạt động trước nếu cần, sau đó thu hồi các phân quyền cũ."
+    "inactiveLeadersNoticeDescription": "Những người dùng sau đang giữ phân quyền Trưởng nhóm dự án nhưng hiện không còn hiệu lực (ví dụ: tư cách thành viên tổ chức bị tạm ngưng). Hãy bổ nhiệm một Trưởng nhóm đang hoạt động trước nếu cần, sau đó thu hồi các phân quyền cũ.",
+    "confirmHintWithNameAndEmail": "Gỡ {name} ({email}) khỏi quyền truy cập hoạt động của dự án? Lịch sử tư cách thành viên vẫn được lưu giữ.",
+    "confirmHintWithIdentity": "Gỡ {identity} khỏi quyền truy cập hoạt động của dự án? Lịch sử tư cách thành viên vẫn được lưu giữ.",
+    "fallbackMemberLabel": "thành viên này",
+    "appointLeaderModalTitle": "Bổ nhiệm Trưởng nhóm dự án?",
+    "appointLeaderModalDescription": "Bổ nhiệm {member} làm Trưởng nhóm dự án? Thành viên này sẽ có quyền Trưởng nhóm để quản lý công việc dự án, duyệt tài liệu và ghi chú, cũng như điều phối bàn giao.",
+    "appointLeaderConfirmCta": "Xác nhận bổ nhiệm",
+    "revokeLeaderModalTitle": "Thu hồi vai trò Trưởng nhóm dự án?",
+    "revokeLeaderModalDescription": "Thu hồi vai trò Trưởng nhóm dự án của {member}? Họ sẽ mất quyền Trưởng nhóm trong dự án này nhưng vẫn giữ nguyên trạng thái thành viên hiện tại.",
+    "revokeInactiveLeaderModalDescription": "Thu hồi phân quyền Trưởng nhóm không hoạt động của {member}? Thao tác này sẽ gỡ bỏ phân quyền Trưởng nhóm cũ khỏi dự án.",
+    "revokeLeaderConfirmCta": "Xác nhận thu hồi"
   },
   "workNotes": {
     "title": "Ghi chú công việc",
@@ -4153,7 +4184,12 @@
       "linkedReportsLabel": "Được dẫn chiếu trong báo cáo",
       "linkedHandoversLabel": "Nằm trong gói bàn giao",
       "documentUnavailable": "Tài liệu này không khả dụng hoặc bạn không còn quyền truy cập.",
-      "versionSplitLiveNotice": "v{activeVersion} vẫn đang phục vụ AI Search trong khi v{currentVersion} ({status}) đang được xử lý."
+      "versionSplitLiveNotice": "v{activeVersion} vẫn đang phục vụ AI Search trong khi v{currentVersion} ({status}) đang được xử lý.",
+      "quickApproveConfirmTitle": "Phê duyệt và đồng bộ tài liệu sang SAG?",
+      "quickApproveConfirmDescription": "Phê duyệt tài liệu \"{title}\"? Thao tác này sẽ công bố tài liệu ở trạng thái đã duyệt và đồng bộ ngay nội dung sang tri thức AI SAG để tìm kiếm dự án và trò chuyện AI có thể truy xuất.",
+      "quickApproveConfirmCta": "Phê duyệt & Đồng bộ SAG",
+      "quickApprovePendingCta": "Đang phê duyệt…",
+      "quickApproveErrorFallback": "Không thể phê duyệt tài liệu này lúc này. Vui lòng thử lại."
     },
     "reports": {
       "title": "Báo cáo công việc định kỳ",
@@ -6168,7 +6204,16 @@
     "errorPROJECT_MEMBER_ALREADY_EXISTS": "Người dùng này đã là thành viên đang hoạt động của dự án.",
     "errorPROJECT_MEMBER_ELIGIBILITY_REQUIRED": "Chỉ thành viên đang hoạt động của Tổ chức chủ quản mới được thêm vào dự án.",
     "errorPROJECT_CODE_CONFLICT": "Mã dự án này đã được sử dụng trong cùng Tổ chức.",
-    "errorPROJECT_VERSION_STALE": "Thông tin dự án vừa thay đổi ở nơi khác. Đang tải lại phiên bản mới nhất."
+    "errorPROJECT_VERSION_STALE": "Thông tin dự án vừa thay đổi ở nơi khác. Đang tải lại phiên bản mới nhất.",
+    "roleChangeConfirmTitle": "Đổi vai trò thành viên dự án?",
+    "roleChangePromoteDescription": "Bổ nhiệm {name} từ {fromRole} lên {toRole} trong dự án {projectName}?",
+    "roleChangeDemoteDescription": "Chuyển {name} từ {fromRole} sang {toRole} trong dự án {projectName}?",
+    "roleChangePromoteConsequence": "Thao tác này sẽ cấp quyền Trưởng nhóm dự án trong {projectName}, bao gồm quản lý thành viên dự án, quản trị công việc và phê duyệt.",
+    "roleChangeDemoteConsequence": "Thao tác này sẽ thu hồi quyền Trưởng nhóm dự án trong {projectName} nhưng vẫn giữ quyền Thành viên đang hoạt động.",
+    "roleChangeConfirmAction": "Xác nhận đổi vai trò",
+    "roleChangePendingAction": "Đang cập nhật vai trò…",
+    "roleChangeErrorFallback": "Không thể cập nhật vai trò cho thành viên này. Vui lòng kiểm tra và thử lại.",
+    "roleChangeTransitionLabel": "{fromRole} → {toRole}"
   },
   "AiChat": {
     "workspaceTitle": "Trò chuyện AI",
@@ -6617,7 +6662,13 @@
     "errorMembershipRevokedInFlight": "Phản hồi đã bị ẩn vì tư cách thành viên dự án hoặc quyền truy cập của bạn đã thay đổi.",
     "partialAnswerBadge": "Minh chứng một phần",
     "abstentionContextBadge": "Đã đối chiếu ngữ cảnh liên quan",
-    "abstentionExplanationHeading": "Ghi chú đối chiếu"
+    "abstentionExplanationHeading": "Ghi chú đối chiếu",
+    "deleteThreadConfirmTitle": "Xóa cuộc trò chuyện?",
+    "deleteThreadConfirmDescription": "Xóa \"{title}\" cùng toàn bộ tin nhắn trong cuộc trò chuyện này?",
+    "deleteThreadConfirmConsequence": "Thao tác này sẽ xóa vĩnh viễn cuộc trò chuyện khỏi lịch sử và không thể hoàn tác.",
+    "deleteThreadConfirmAction": "Xóa cuộc trò chuyện",
+    "deleteThreadConfirmPending": "Đang xóa…",
+    "deleteThreadError": "Không thể xóa cuộc trò chuyện này lúc này. Vui lòng thử lại."
   },
   "handover": {
     "aiCoverage": {
@@ -7525,7 +7576,13 @@
       "qaCollapseExcerpt": "Thu gọn",
       "qaOpenSource": "Mở tài liệu",
       "qaSectionDefaultTitle": "Nội dung trích xuất #{index}",
-      "qaClearHistory": "Xóa lịch sử hỏi đáp"
+      "qaClearHistory": "Xóa lịch sử hỏi đáp",
+      "confirmReceiptModalTitle": "Xác nhận tiếp nhận bàn giao?",
+      "confirmReceiptModalDescription": "Xác nhận tiếp nhận gói bàn giao \"{title}\" cho {successor} gồm {count} công việc chưa hoàn thành? Việc ghi nhận tiếp nhận sẽ đánh dấu gói đã được nhận và mở khóa bước chuyển giao công việc sang {successor}.",
+      "confirmReceiptModalConfirmCta": "Xác nhận tiếp nhận",
+      "confirmTransferModalTitle": "Chuyển giao các công việc chưa hoàn thành ngay?",
+      "confirmTransferModalDescription": "Chuyển giao {count} công việc chưa hoàn thành từ gói \"{title}\" sang {successor}? Người phụ trách các công việc này sẽ được cập nhật ngay sang {successor} và lưu vào lịch sử chuyển giao bàn giao.",
+      "confirmTransferModalConfirmCta": "Chuyển giao ngay"
     },
     "wizard": {
       "stepsNavAria": "Các bước tạo gói bàn giao",
