@@ -51,25 +51,21 @@ function mutationResult(run: () => Promise<unknown>) {
 }
 const patches = () =>
   api.mock.calls.filter(([, options]) => options?.method === "PATCH");
-async function open(target: "PUBLIC" | "PRIVATE" = "PUBLIC") {
-  const button = screen.getByRole("button", {
-    name: target === "PUBLIC" ? "Make public" : "Make private",
+const trigger = () =>
+  screen.getByRole("button", { name: "Change who can see this project" });
+const saveButton = () => screen.getByRole("button", { name: "Save access" });
+const option = (target: "PUBLIC" | "PRIVATE") =>
+  screen.getByRole("radio", {
+    name: target === "PUBLIC" ? "Public in the organization" : "Private",
   });
-  await waitFor(() => expect(button).toBeEnabled());
-  button.focus();
-  fireEvent.click(button);
-  return button;
+async function open(target: "PUBLIC" | "PRIVATE" = "PUBLIC") {
+  await waitFor(() => expect(trigger()).toBeEnabled());
+  fireEvent.click(trigger());
+  fireEvent.click(option(target));
 }
 async function confirm(target: "PUBLIC" | "PRIVATE" = "PUBLIC") {
   await open(target);
-  fireEvent.click(
-    screen.getByRole("button", {
-      name:
-        target === "PUBLIC"
-          ? "Confirm publication"
-          : "Confirm private visibility",
-    }),
-  );
+  fireEvent.click(saveButton());
 }
 beforeEach(() => {
   api.mockReset();
@@ -84,10 +80,10 @@ it("disables the control until authoritative permission arrives", async () => {
       }),
   );
   mount();
-  const button = screen.getByRole("button", { name: "Make public" });
+  const button = trigger();
   expect(button).toBeDisabled();
   fireEvent.click(button);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(patches()).toHaveLength(0);
   finish({ canManageVisibility: true });
   await waitFor(() => expect(button).toBeEnabled());
@@ -98,11 +94,7 @@ it.each(["PRIVATE", "PUBLIC"] as const)(
     api.mockRejectedValue(new ApiError(403, undefined, "Forbidden"));
     mount({ ...project, visibility });
     expect(await screen.findByRole("alert")).toHaveTextContent("permission");
-    expect(
-      screen.getByRole("button", {
-        name: visibility === "PRIVATE" ? "Make public" : "Make private",
-      }),
-    ).toBeDisabled();
+    expect(trigger()).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Refresh project" }),
     ).not.toBeInTheDocument();
@@ -113,39 +105,39 @@ it("fails closed on roles or malformed capability instead of authorizing locally
   api.mockResolvedValue({ roles: ["ADMIN"] });
   mount();
   await screen.findByRole("alert");
-  expect(screen.getByRole("button", { name: "Make public" })).toBeDisabled();
+  expect(trigger()).toBeDisabled();
   expect(patches()).toHaveLength(0);
 });
 it.each(["PUBLIC", "PRIVATE"] as const)(
-  "confirms %s with correct scope; cancellation sends nothing",
+  "explains the switch to %s and sends nothing when cancelled",
   async (target) => {
-    mount({
-      ...project,
-      visibility: target === "PUBLIC" ? "PRIVATE" : "PUBLIC",
-    });
-    const trigger = await open(target);
-    expect(screen.getByRole("dialog")).toHaveTextContent("metadata");
+    const current = target === "PUBLIC" ? "PRIVATE" : "PUBLIC";
+    mount({ ...project, visibility: current });
+    await waitFor(() => expect(trigger()).toBeEnabled());
+    fireEvent.click(trigger());
+    expect(option(current)).toBeChecked();
+    expect(option(current)).toHaveFocus();
+    fireEvent.click(option(target));
     if (target === "PRIVATE")
-      expect(screen.getByRole("dialog")).toHaveTextContent("lose access");
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(cancel).toHaveFocus();
-    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
-    expect(
-      screen.getByRole("button", {
-        name:
-          target === "PUBLIC"
-            ? "Confirm publication"
-            : "Confirm private visibility",
-      }),
-    ).toHaveFocus();
-    fireEvent.click(cancel);
-    expect(trigger).toHaveFocus();
+      expect(screen.getByText(/will lose access/)).toBeVisible();
+    else expect(screen.queryByText(/will lose access/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
+
     await open(target);
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(option(target), { key: "Escape" });
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
     expect(patches()).toHaveLength(0);
   },
 );
+it("closes without a request when the choice did not change", async () => {
+  mount();
+  await confirm("PRIVATE");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(patches()).toHaveLength(0);
+});
 it.each(["PUBLIC", "PRIVATE"] as const)(
   "sends exact %s payload and applies only validated server data",
   async (visibility) => {
@@ -198,7 +190,7 @@ it.each([
   expect(await screen.findByRole("alert")).toHaveTextContent(text as string);
   expect(screen.queryByText("Sensitive backend text")).not.toBeInTheDocument();
   expect(screen.queryByText("Project is now public.")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Make public" })).toBeDisabled();
+  expect(trigger()).toBeDisabled();
   expect(client.getQueryData(projectKeys.detail("org1", "p/1"))).toEqual(
     project,
   );
@@ -256,12 +248,12 @@ it("blocks duplicates and dismissal while pending", async () => {
   fireEvent.click(
     await screen.findByRole("button", { name: "Updating visibility…" }),
   );
-  fireEvent.keyDown(document, { key: "Escape" });
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  fireEvent.keyDown(option("PUBLIC"), { key: "Escape" });
+  expect(option("PUBLIC")).toBeInTheDocument();
   expect(patches()).toHaveLength(1);
   finish({ ...project, visibility: "PUBLIC" });
   await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument(),
   );
 });
 it.each([403, 409])(
@@ -277,12 +269,12 @@ it.each([403, 409])(
     expect(client.getQueryData(projectKeys.detail("org1", "p/1"))).toEqual(
       original,
     );
-    expect(screen.getByRole("button", { name: "Make private" })).toBeDisabled();
+    expect(trigger()).toBeDisabled();
     expect(patches()).toHaveLength(1);
   },
 );
 
-it("disables confirmation if the server withdraws permission while the dialog is open", async () => {
+it("disables confirmation if the server withdraws permission while the editor is open", async () => {
   let allowed = true;
   api.mockImplementation(async () => {
     if (!allowed) throw new ApiError(403, undefined, "Revoked");
@@ -294,11 +286,8 @@ it("disables confirmation if the server withdraws permission while the dialog is
   await client.invalidateQueries({
     queryKey: ["project-visibility-access", "org1", "p/1"],
   });
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Confirm publication" }),
-    ).toBeDisabled(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Confirm publication" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
+  expect(saveButton()).toBeDisabled();
+  fireEvent.click(saveButton());
   expect(patches()).toHaveLength(0);
 });

@@ -26,6 +26,18 @@ const project: Project = {
   updatedAt: "2026-10-01T00:00:00Z",
 };
 
+const editName = () => screen.getByRole("button", { name: "Edit project name" });
+const editDescription = () =>
+  screen.getByRole("button", { name: "Edit description" });
+const save = () => screen.getByRole("button", { name: "Save" });
+const patches = () =>
+  api.mock.calls.filter(([, options]) => options?.method === "PATCH");
+async function openName() {
+  await waitFor(() => expect(editName()).toBeEnabled());
+  fireEvent.click(editName());
+  return screen.getByRole("textbox", { name: "Project name" });
+}
+
 function mount(
   value = project,
   options: { canDeleteProject?: boolean; onDeleted?: () => void } = {},
@@ -66,8 +78,7 @@ it("does not render administrative forms for a Member opening the Settings route
   api.mockRejectedValue(new ApiError(403, "FORBIDDEN", "Not permitted"));
   mount();
   expect(await screen.findByRole("alert")).toHaveTextContent(/do not have permission/i);
-  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("Description")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Delete project" })).not.toBeInTheDocument();
 });
 
@@ -81,9 +92,9 @@ it("hides administrative forms until the backend confirms settings access", asyn
       : Promise.resolve({ canManageVisibility: true }),
   );
   mount();
-  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
   finish({ canUpdateProject: true });
-  await waitFor(() => expect(screen.getByLabelText("Name")).toBeEnabled());
+  await waitFor(() => expect(editName()).toBeEnabled());
 });
 
 it("fails closed when the user is denied project.update", async () => {
@@ -96,7 +107,8 @@ it("fails closed when the user is denied project.update", async () => {
   expect(
     await screen.findByText(/do not have permission to update/i),
   ).toBeVisible();
-  expect(screen.getByLabelText("Name")).toBeDisabled();
+  expect(editName()).toBeDisabled();
+  expect(editDescription()).toBeDisabled();
   expect(
     api.mock.calls.some(([, options]) => options?.method === "PATCH"),
   ).toBe(false);
@@ -117,9 +129,9 @@ it("disables editing when a settings access refetch fails after an earlier allow
   });
 
   const client = mount();
-  const name = await screen.findByLabelText("Name");
+  const name = await openName();
   fireEvent.change(name, { target: { value: "Unsaved update" } });
-  const saveButton = screen.getByRole("button", { name: "Save changes" });
+  const saveButton = save();
   expect(saveButton).toBeEnabled();
 
   await client.refetchQueries({
@@ -148,16 +160,21 @@ it("validates and saves only modified fields, then refreshes the Project cache",
     throw new Error(`Unexpected API request: ${path}`);
   });
   const client = mount();
-  const name = await screen.findByLabelText("Name");
+  const name = await openName();
+  expect(name).toHaveFocus();
   fireEvent.change(name, { target: { value: "   " } });
+  fireEvent.click(save());
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Project name is required.",
   );
-  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  expect(name).toBeInvalid();
+  expect(patches()).toHaveLength(0);
 
   fireEvent.change(name, { target: { value: "Updated Project" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await screen.findByText("Project details updated.");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  fireEvent.click(save());
+  await screen.findByText("Saved");
+  expect(editName()).toHaveFocus();
   const patch = api.mock.calls.find(
     ([, options]) => options?.method === "PATCH",
   );
@@ -179,9 +196,11 @@ it("sends null when clearing the description and reports a denied mutation", asy
     throw new Error(`Unexpected API request: ${path}`);
   });
   mount();
-  const description = await screen.findByLabelText("Description");
+  await waitFor(() => expect(editDescription()).toBeEnabled());
+  fireEvent.click(editDescription());
+  const description = screen.getByRole("textbox", { name: "Description" });
   fireEvent.change(description, { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(save());
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "do not have permission",
   );
@@ -213,7 +232,7 @@ it("keeps project deletion disabled for Project Leaders and allows only Organiza
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
-  await screen.findByLabelText("Name");
+  await waitFor(() => expect(editName()).toBeEnabled());
   const leaderDeleteBtn = screen.getByRole("button", { name: "Delete project" });
   expect(leaderDeleteBtn).toBeDisabled();
   expect(
@@ -221,19 +240,27 @@ it("keeps project deletion disabled for Project Leaders and allows only Organiza
   ).toBeVisible();
   unmount();
 
-  // 2. Organization Manager (canDeleteProject = true) can open dialog and delete
+  // 2. Organization Manager (canDeleteProject = true) must type the exact code to delete
   const onDeleted = vi.fn();
   const client = mount(project, { canDeleteProject: true, onDeleted });
-  await screen.findByLabelText("Name");
+  await waitFor(() => expect(editName()).toBeEnabled());
   const managerDeleteBtn = screen.getByRole("button", { name: "Delete project" });
   expect(managerDeleteBtn).toBeEnabled();
 
   fireEvent.click(managerDeleteBtn);
-  const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent(/permanently delete "Continuum Core"/i);
+  const code = screen.getByRole("textbox", { name: /CONTINUUM_CORE/ });
+  expect(code).toHaveFocus();
+  const confirmBtn = screen.getByRole("button", { name: "Delete permanently" });
+  for (const wrong of ["", "continuum_core"]) {
+    fireEvent.change(code, { target: { value: wrong } });
+    fireEvent.click(confirmBtn);
+    expect(screen.getByRole("alert")).toHaveTextContent("does not match");
+  }
+  expect(
+    api.mock.calls.some(([, options]) => options?.method === "DELETE"),
+  ).toBe(false);
 
-  const confirmButtons = screen.getAllByRole("button", { name: "Delete project" });
-  const confirmBtn = confirmButtons[confirmButtons.length - 1];
+  fireEvent.change(code, { target: { value: "CONTINUUM_CORE" } });
   fireEvent.click(confirmBtn);
 
   await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
@@ -244,4 +271,69 @@ it("keeps project deletion disabled for Project Leaders and allows only Organiza
   expect(
     client.getQueryData(projectKeys.detail("org-1", "project-1")),
   ).toBeUndefined();
+});
+
+it.each([
+  [403, "Only Organization Managers have permission"],
+  [404, "unavailable in the current Organization"],
+  [500, "could not be deleted"],
+])("keeps the delete confirmation open after a %s failure", async (status, text) => {
+  api.mockImplementation(async (path, options) => {
+    if (options?.method === "DELETE")
+      throw new ApiError(status as number, undefined, "Sensitive backend text");
+    if (path.endsWith("/settings-access")) return { canUpdateProject: true };
+    return { canManageVisibility: true };
+  });
+  const onDeleted = vi.fn();
+  mount(project, { canDeleteProject: true, onDeleted });
+  await waitFor(() => expect(editName()).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+  fireEvent.change(screen.getByRole("textbox", { name: /CONTINUUM_CORE/ }), {
+    target: { value: "CONTINUUM_CORE" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(text as string);
+  expect(screen.queryByText("Sensitive backend text")).not.toBeInTheDocument();
+  expect(onDeleted).not.toHaveBeenCalled();
+});
+
+it("discards the draft on Escape and sends nothing for an unchanged value", async () => {
+  mount();
+  const name = await openName();
+  fireEvent.change(name, { target: { value: "Draft" } });
+  fireEvent.keyDown(name, { key: "Escape" });
+  expect(editName()).toHaveFocus();
+  expect(await openName()).toHaveValue("Continuum Core");
+  fireEvent.click(save());
+  expect(editName()).toHaveFocus();
+  expect(patches()).toHaveLength(0);
+});
+
+it("blocks overwriting a value changed in another session until it is reloaded", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const view = (value: Project) => (
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectSettings project={value} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(project));
+  const name = await openName();
+  fireEvent.change(name, { target: { value: "My draft" } });
+
+  // A change to another field does not conflict with this one.
+  rerender(view({ ...project, description: "Other", updatedAt: "2026-10-02T00:00:00Z" }));
+  expect(save()).toBeEnabled();
+
+  rerender(view({ ...project, name: "Remote name", updatedAt: "2026-10-03T00:00:00Z" }));
+  expect(screen.getByText(/changed in another session/)).toBeVisible();
+  expect(name).toHaveValue("My draft");
+  expect(save()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Load latest" }));
+  expect(name).toHaveValue("Remote name");
+  expect(save()).toBeEnabled();
+  expect(patches()).toHaveLength(0);
 });

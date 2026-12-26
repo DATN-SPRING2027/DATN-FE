@@ -219,8 +219,12 @@ export default function ProjectOverview({
     );
   }
 
+  const isSettings = tab === "settings";
+
   return (
-    <div className="@container min-w-0 space-y-5">
+    <div
+      className={`@container min-w-0 ${isSettings ? "mx-auto max-w-200" : "space-y-5"}`}
+    >
       <nav
         aria-label={t("breadcrumb")}
         className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
@@ -237,25 +241,53 @@ export default function ProjectOverview({
           <li aria-hidden="true" className="text-gray-300 dark:text-gray-600">
             /
           </li>
-          <li className="truncate font-semibold text-gray-800 dark:text-white/90">
-            {project.name}
-          </li>
+          {isSettings ? (
+            <>
+              <li className="min-w-0 truncate">
+                <Link
+                  href={`/projects/${encodeURIComponent(project.id)}/overview`}
+                  className="font-medium text-gray-500 transition-colors hover:text-brand-600 dark:text-gray-400 dark:hover:text-brand-400"
+                >
+                  {project.name}
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-gray-300 dark:text-gray-600">
+                /
+              </li>
+              <li
+                aria-current="page"
+                className="shrink-0 font-semibold text-gray-800 dark:text-white/90"
+              >
+                {t("settings")}
+              </li>
+            </>
+          ) : (
+            <li className="truncate font-semibold text-gray-800 dark:text-white/90">
+              {project.name}
+            </li>
+          )}
         </ol>
       </nav>
 
-      <ProjectOverviewHeader
-        project={project}
-        showOverviewMeta={tab === "overview"}
-        canAddMembers={canAddMembers}
-        activeMemberTotal={activeMemberTotal}
-        membersLoading={!hasProjectMemberCount && memberSummary.isPending}
-        members={memberList}
-        onOpenMembers={() => setTab("members")}
-        onAddMember={() => {
-          setTab("members");
-          setShowAddModal(true);
-        }}
-      />
+      {isSettings ? (
+        <h1 className="mt-3 mb-8 text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl dark:text-white/95">
+          {t("settingsPanel.title")}
+        </h1>
+      ) : (
+        <ProjectOverviewHeader
+          project={project}
+          showOverviewMeta={tab === "overview"}
+          canAddMembers={canAddMembers}
+          activeMemberTotal={activeMemberTotal}
+          membersLoading={!hasProjectMemberCount && memberSummary.isPending}
+          members={memberList}
+          onOpenMembers={() => setTab("members")}
+          onAddMember={() => {
+            setTab("members");
+            setShowAddModal(true);
+          }}
+        />
+      )}
 
       {tab === "overview" && (
         <section aria-label={t("overview")} className="min-w-0">
@@ -278,8 +310,8 @@ export default function ProjectOverview({
         </section>
       )}
 
-      {tab === "settings" && (
-        <section aria-label={t("settings")} tabIndex={0} className="space-y-5">
+      {isSettings && (
+        <section aria-label={t("settings")}>
           <ProjectSettings
             project={project}
             canDeleteProject={canDeleteProject}
