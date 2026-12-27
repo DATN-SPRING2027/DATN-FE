@@ -2,21 +2,18 @@
 
 import {
   forwardRef,
+  memo,
   useCallback,
+  useEffect,
+  useImperativeHandle,
   useRef,
+  useState,
+  type CSSProperties,
   type MouseEventHandler,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { motion } from "motion/react";
 import { cn } from "@/utils";
-import {
-  ANIMATE_UI_BUTTON_SPRING,
-  ANIMATE_UI_ICON_SPRING,
-  ButtonRippleLayer,
-  useHydratedReducedMotion,
-  type ButtonRippleHandle,
-} from "./buttonMotion";
 
 export interface ButtonProps {
   children: ReactNode; // Button text or content
@@ -39,10 +36,14 @@ export interface ButtonProps {
   isLoading?: boolean; // Inline loading spinner state
   className?: string;
   type?: "button" | "submit" | "reset";
-  hoverScale?: number; // Animate UI hover spring scale
-  tapScale?: number; // Animate UI tap spring scale
-  enableRipple?: boolean; // Animate UI pointer ripple feedback
+  hoverScale?: number; // Hover scale factor (default 1.015)
+  tapScale?: number; // Active/press scale factor (default 0.97)
+  enableRipple?: boolean; // Pointer ripple feedback
 }
+
+const DEFAULT_HOVER_SCALE = 1.015;
+const DEFAULT_TAP_SCALE = 0.97;
+const RIPPLE_DURATION_MS = 550;
 
 const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
   sm: "px-4 py-3 text-sm",
@@ -68,6 +69,143 @@ const rippleVariantClasses: Record<NonNullable<ButtonProps["variant"]>, string> 
     ghost: "bg-gray-400/25 dark:bg-white/20",
   };
 
+interface RippleInstance {
+  id: number;
+  x: number;
+  y: number;
+  size: number;
+}
+
+interface CssRippleHandle {
+  spawn: (event: ReactPointerEvent<HTMLElement>) => void;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+const CssRippleItem = memo(function CssRippleItem({
+  ripple,
+  rippleClassName,
+  onComplete,
+}: {
+  ripple: RippleInstance;
+  rippleClassName?: string;
+  onComplete: (id: number) => void;
+}) {
+  const spanRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = spanRef.current;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      onComplete(ripple.id);
+    };
+
+    if (el && typeof el.animate === "function") {
+      const animation = el.animate(
+        [
+          { transform: "scale(0)", opacity: 0.34 },
+          { transform: "scale(1)", opacity: 0 },
+        ],
+        {
+          duration: RIPPLE_DURATION_MS,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "forwards",
+        },
+      );
+      animation.onfinish = finish;
+      animation.oncancel = finish;
+      return () => {
+        finished = true;
+        animation.cancel();
+      };
+    }
+
+    const timer = setTimeout(finish, RIPPLE_DURATION_MS);
+    return () => {
+      finished = true;
+      clearTimeout(timer);
+    };
+  }, [onComplete, ripple.id]);
+
+  return (
+    <span
+      ref={spanRef}
+      style={{
+        width: ripple.size,
+        height: ripple.size,
+        left: ripple.x,
+        top: ripple.y,
+        transform: "scale(0)",
+        opacity: 0.34,
+      }}
+      className={cn(
+        "pointer-events-none absolute rounded-full bg-current",
+        rippleClassName,
+      )}
+    />
+  );
+});
+
+const CssButtonRippleLayer = memo(
+  forwardRef<CssRippleHandle, { rippleClassName?: string }>(
+    function CssButtonRippleLayer({ rippleClassName }, ref) {
+      const [ripples, setRipples] = useState<RippleInstance[]>([]);
+      const nextIdRef = useRef(0);
+
+      const removeRipple = useCallback((id: number) => {
+        setRipples((prev) => prev.filter((item) => item.id !== id));
+      }, []);
+
+      useImperativeHandle(
+        ref,
+        () => ({
+          spawn(event: ReactPointerEvent<HTMLElement>) {
+            if (event.button !== 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+
+            const size = Math.max(rect.width, rect.height) * 2.1;
+            const x = event.clientX - rect.left - size / 2;
+            const y = event.clientY - rect.top - size / 2;
+            nextIdRef.current += 1;
+            const id = nextIdRef.current;
+
+            setRipples((prev) => [...prev.slice(-3), { id, x, y, size }]);
+          },
+        }),
+        [],
+      );
+
+      if (ripples.length === 0) return null;
+
+      return (
+        <span
+          aria-hidden="true"
+          data-slot="button-ripples"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+        >
+          {ripples.map((ripple) => (
+            <CssRippleItem
+              key={ripple.id}
+              ripple={ripple}
+              rippleClassName={rippleClassName}
+              onComplete={removeRipple}
+            />
+          ))}
+        </span>
+      );
+    },
+  ),
+);
+
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     children,
@@ -90,36 +228,34 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     disabled = false,
     isLoading = false,
     type,
-    hoverScale = 1.015,
-    tapScale = 0.97,
+    hoverScale = DEFAULT_HOVER_SCALE,
+    tapScale = DEFAULT_TAP_SCALE,
     enableRipple = true,
   },
   ref,
 ) {
-  const shouldReduceMotion = useHydratedReducedMotion();
-  const rippleRef = useRef<ButtonRippleHandle>(null);
+  const rippleRef = useRef<CssRippleHandle>(null);
   const isDisabled = disabled || isLoading;
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
-      if (isDisabled || !enableRipple || shouldReduceMotion) return;
+      if (isDisabled || !enableRipple || prefersReducedMotion()) return;
       rippleRef.current?.spawn(event);
     },
-    [enableRipple, isDisabled, shouldReduceMotion],
+    [enableRipple, isDisabled],
   );
 
-  const motionStateProps =
-    isDisabled || shouldReduceMotion
-      ? {
-          animate: { scale: 1, y: 0 },
-        }
-      : {
-          whileHover: { scale: hoverScale, y: -1 },
-          whileTap: { scale: tapScale, y: 0 },
-        };
+  const scaleStyle =
+    !isDisabled &&
+    (hoverScale !== DEFAULT_HOVER_SCALE || tapScale !== DEFAULT_TAP_SCALE)
+      ? ({
+          "--btn-hover-scale": String(hoverScale),
+          "--btn-tap-scale": String(tapScale),
+        } as CSSProperties)
+      : undefined;
 
   return (
-    <motion.button
+    <button
       ref={ref}
       type={type}
       id={id}
@@ -127,8 +263,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       value={value}
       form={form}
       data-slot="button"
-      transition={ANIMATE_UI_BUTTON_SPRING}
-      {...motionStateProps}
+      style={scaleStyle}
       onPointerDown={handlePointerDown}
       onClick={onClick}
       aria-label={ariaLabel}
@@ -140,7 +275,9 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       autoFocus={autoFocus}
       disabled={isDisabled}
       className={cn(
-        "group/btn relative inline-flex select-none items-center justify-center gap-2 overflow-hidden rounded-lg font-medium transition-[background-color,border-color,color,box-shadow,opacity] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+        "group/btn relative inline-flex select-none items-center justify-center gap-2 overflow-hidden rounded-lg font-medium transition-[background-color,border-color,color,box-shadow,opacity] motion-safe:transition-[transform,scale,background-color,border-color,color,box-shadow,opacity] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+        !isDisabled &&
+          "motion-safe:enabled:hover:scale-[var(--btn-hover-scale,1.015)] motion-safe:enabled:active:scale-[var(--btn-tap-scale,0.97)]",
         sizeClasses[size],
         variantClasses[variant],
         isDisabled && "cursor-not-allowed opacity-50",
@@ -148,23 +285,19 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       )}
     >
       {enableRipple && (
-        <ButtonRippleLayer
+        <CssButtonRippleLayer
           ref={rippleRef}
           rippleClassName={rippleVariantClasses[variant]}
         />
       )}
       {isLoading ? (
-        <motion.span
-          key="spinner"
+        <span
           aria-hidden="true"
-          initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.7 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={ANIMATE_UI_ICON_SPRING}
           className="relative z-1 inline-flex h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
         />
       ) : (
         startIcon && (
-          <span className="relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out">
+          <span className="relative z-1 inline-flex shrink-0 items-center justify-center motion-safe:transition-transform duration-200 ease-out">
             {startIcon}
           </span>
         )
@@ -173,11 +306,17 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         {children}
       </span>
       {endIcon && (
-        <span className="relative z-1 inline-flex shrink-0 items-center justify-center transition-transform duration-200 ease-out group-hover/btn:enabled:translate-x-0.5 rtl:group-hover/btn:enabled:-translate-x-0.5">
+        <span
+          className={cn(
+            "relative z-1 inline-flex shrink-0 items-center justify-center motion-safe:transition-transform duration-200 ease-out",
+            !isDisabled &&
+              "motion-safe:group-hover/btn:translate-x-0.5 motion-safe:rtl:group-hover/btn:-translate-x-0.5",
+          )}
+        >
           {endIcon}
         </span>
       )}
-    </motion.button>
+    </button>
   );
 });
 

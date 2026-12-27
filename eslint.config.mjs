@@ -10,7 +10,6 @@ const eslintConfig = defineConfig([
     // and modal effects. Keep this exception scoped to the upstream files;
     // new Continuum components must satisfy the default React hooks rules.
     files: [
-      "src/components/calendar/CalendarEventModal.tsx",
       "src/context/SidebarContext.tsx",
       "src/context/ThemeContext.tsx",
       "src/layout/AppSidebar.tsx",

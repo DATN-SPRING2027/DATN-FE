@@ -14,7 +14,7 @@ function renderWithIntl(ui: React.ReactNode) {
   );
 }
 
-describe("Button component (Animate UI motion & ripple)", () => {
+describe("Button component (CSS transitions & ripple)", () => {
   it("renders button with children text and data-slot attribute", () => {
     render(<Button>Click me</Button>);
     const button = screen.getByRole("button", { name: /click me/i });
@@ -26,6 +26,26 @@ describe("Button component (Animate UI motion & ripple)", () => {
     render(<Button>Submit</Button>);
     const button = screen.getByRole("button", { name: /submit/i });
     expect(button.className).toContain("bg-brand-500");
+  });
+
+  it("applies custom hoverScale and tapScale CSS custom properties only when enabled and overridden", () => {
+    const { rerender } = render(
+      <Button hoverScale={1.04} tapScale={0.95}>
+        Scaled
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: /scaled/i });
+    expect(button.style.getPropertyValue("--btn-hover-scale")).toBe("1.04");
+    expect(button.style.getPropertyValue("--btn-tap-scale")).toBe("0.95");
+
+    rerender(
+      <Button hoverScale={1.04} tapScale={0.95} disabled>
+        Scaled
+      </Button>,
+    );
+    expect(
+      screen.getByRole("button", { name: /scaled/i }).style.getPropertyValue("--btn-hover-scale"),
+    ).toBe("");
   });
 
   it("applies outline, danger, and ghost variants with size classes", () => {
@@ -170,10 +190,63 @@ describe("Button component (Animate UI motion & ripple)", () => {
     expect(ref.current).toHaveAttribute("aria-controls", "panel-1");
     expect(ref.current).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("skips ripple creation when prefers-reduced-motion is active and cleans up ripples after timeout", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    try {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: vi.fn().mockReturnValue({ matches: true }),
+      });
+
+      const { rerender } = render(<Button>Reduced</Button>);
+      const button = screen.getByRole("button", { name: /reduced/i });
+      vi.spyOn(button, "getBoundingClientRect").mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 40,
+        width: 100,
+        height: 40,
+        toJSON: () => ({}),
+      });
+
+      fireEvent.pointerDown(button, { button: 0, clientX: 30, clientY: 20 });
+      expect(button.querySelector('[data-slot="button-ripples"]')).toBeNull();
+
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: vi.fn().mockReturnValue({ matches: false }),
+      });
+      rerender(<Button>Animated</Button>);
+      fireEvent.pointerDown(button, { button: 0, clientX: 30, clientY: 20 });
+      expect(
+        button.querySelector('[data-slot="button-ripples"]'),
+      ).not.toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(button.querySelector('[data-slot="button-ripples"]')).toBeNull();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+      vi.useRealTimers();
+    }
+  });
 });
 
-describe("CopyButton component (Animate UI icon morph)", () => {
+describe("CopyButton component (CSS transitions & clipboard fallback)", () => {
   const writeTextMock = vi.fn().mockResolvedValue(undefined);
+  const originalExecCommand = document.execCommand;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -181,11 +254,17 @@ describe("CopyButton component (Animate UI icon morph)", () => {
       value: { writeText: writeTextMock },
       configurable: true,
     });
-    writeTextMock.mockClear();
+    writeTextMock.mockReset();
+    writeTextMock.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    Object.defineProperty(document, "execCommand", {
+      value: originalExecCommand,
+      writable: true,
+      configurable: true,
+    });
   });
 
   it("copies content to clipboard, updates state/label, and reverts after timeout", async () => {
@@ -218,6 +297,76 @@ describe("CopyButton component (Animate UI icon morph)", () => {
 
     expect(button).toHaveAttribute("data-copied", "false");
     expect(button).toHaveAttribute("aria-label", "Copy to clipboard");
+  });
+
+  it("falls back to execCommand('copy') via writeClipboardText when navigator.clipboard rejects", async () => {
+    writeTextMock.mockRejectedValueOnce(new Error("Clipboard blocked"));
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      value: execCommandMock,
+      writable: true,
+      configurable: true,
+    });
+
+    const onCopy = vi.fn();
+    const ref = createRef<HTMLButtonElement>();
+    renderWithIntl(
+      <CopyButton
+        ref={ref}
+        content="fallback-token-123"
+        copiedLabel="Copied!"
+        copiedDuration={800}
+        onCopy={onCopy}
+      >
+        Copy token
+      </CopyButton>,
+    );
+
+    const button = screen.getByRole("button", { name: "Copy to clipboard" });
+    expect(ref.current).toBe(button);
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith("fallback-token-123");
+    expect(execCommandMock).toHaveBeenCalledWith("copy");
+    expect(onCopy).toHaveBeenCalledWith("fallback-token-123");
+    expect(button).toHaveAttribute("data-copied", "true");
+    expect(button).toHaveTextContent("Copied!");
+
+    act(() => {
+      vi.advanceTimersByTime(850);
+    });
+    expect(button).toHaveAttribute("data-copied", "false");
+    expect(button).toHaveTextContent("Copy token");
+  });
+
+  it("does not report copied state when both Clipboard API and execCommand fail", async () => {
+    writeTextMock.mockRejectedValueOnce(new Error("Permission denied"));
+    const execCommandMock = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, "execCommand", {
+      value: execCommandMock,
+      writable: true,
+      configurable: true,
+    });
+
+    const onCopy = vi.fn();
+    renderWithIntl(
+      <CopyButton content="cannot-copy" onCopy={onCopy}>
+        Copy
+      </CopyButton>,
+    );
+
+    const button = screen.getByRole("button", { name: "Copy to clipboard" });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith("cannot-copy");
+    expect(execCommandMock).toHaveBeenCalledWith("copy");
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute("data-copied", "false");
   });
 
   it("does not copy when disabled", async () => {

@@ -93,7 +93,7 @@ function renderMarkdownWithCitations(
           key={`tbl-${i}`}
           className="max-w-full overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700/80 dark:bg-gray-900"
         >
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-start text-xs">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/70">
                 {headers.map((h, hIdx) => (

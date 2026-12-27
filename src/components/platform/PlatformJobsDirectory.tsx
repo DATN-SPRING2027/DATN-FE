@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import Button from "@/components/ui/button/Button";
 import PlatformPagination from "@/components/platform/PlatformPagination";
 import EmptyState from "@/components/platform/ui/EmptyState";
 import StatusBadge from "@/components/platform/ui/StatusBadge";
+import { ApiError } from "@/lib/api-client";
 import {
   DirectoryTable,
   DirectoryToolbar,
@@ -18,12 +21,30 @@ import {
 } from "./PlatformOperationsUi";
 import type { PlatformOperationsViewModel } from "./usePlatformOperationsViewModel";
 
+type PendingJobAction =
+  | Readonly<{
+      action: "retry";
+      queueId: string;
+      jobId: string;
+      expectedStatus: "FAILED";
+    }>
+  | Readonly<{
+      action: "cancel";
+      queueId: string;
+      jobId: string;
+      expectedStatus: "WAITING" | "DELAYED";
+    }>;
+
 export default function PlatformJobsDirectory({
   model,
 }: {
   model: PlatformOperationsViewModel;
 }) {
   const t = useTranslations("platformConsole");
+  const [pendingAction, setPendingAction] = useState<PendingJobAction | null>(
+    null,
+  );
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const {
     canReadJobs,
     queues,
@@ -36,6 +57,47 @@ export default function PlatformJobsDirectory({
     setFormMessage,
     formMessage,
   } = model;
+
+  function resolveSafeJobError(error: unknown): string {
+    if (error instanceof ApiError) {
+      if (error.status === 401) return t("jobConfirm.errors.unauthorized");
+      if (error.status === 403) return t("jobConfirm.errors.forbidden");
+      if (error.status >= 500) return t("jobConfirm.errors.unavailable");
+    }
+    return t("jobConfirm.errors.fallback");
+  }
+
+  function handleOpenJobConfirm(next: PendingJobAction) {
+    setConfirmError(null);
+    setFormMessage("");
+    setPendingAction(next);
+  }
+
+  function handleCancelJobConfirm() {
+    if (jobCommand.isPending) return;
+    setPendingAction(null);
+    setConfirmError(null);
+  }
+
+  async function handleConfirmJobCommand() {
+    if (!pendingAction || jobCommand.isPending) return;
+    setConfirmError(null);
+    setFormMessage("");
+    try {
+      await jobCommand.mutateAsync({
+        queueId: pendingAction.queueId,
+        jobId: pendingAction.jobId,
+        action: pendingAction.action,
+        expectedStatus: pendingAction.expectedStatus,
+      });
+      setPendingAction(null);
+      setConfirmError(null);
+    } catch (error) {
+      const safeMessage = resolveSafeJobError(error);
+      setConfirmError(safeMessage);
+      setFormMessage(safeMessage);
+    }
+  }
   return !canReadJobs ? (
     <p role="status" className={`${box} p-6 text-xs text-amber-700`}>
       Your Platform session does not grant platform.jobs.job.read.
@@ -111,21 +173,14 @@ export default function PlatformJobsDirectory({
                       variant="outline"
                       size="sm"
                       disabled={jobCommand.isPending}
-                      onClick={() => {
-                        if (window.confirm(`Retry failed job ${job.id}?`))
-                          void jobCommand
-                            .mutateAsync({
-                              queueId: job.queueId,
-                              jobId: job.id,
-                              action: "retry",
-                              expectedStatus: "FAILED",
-                            })
-                            .catch(() =>
-                              setFormMessage(
-                                "Job state changed or the operation was blocked. Refreshed Platform data is required.",
-                              ),
-                            );
-                      }}
+                      onClick={() =>
+                        handleOpenJobConfirm({
+                          action: "retry",
+                          queueId: job.queueId,
+                          jobId: job.id,
+                          expectedStatus: "FAILED",
+                        })
+                      }
                     >
                       Retry
                     </Button>
@@ -135,22 +190,14 @@ export default function PlatformJobsDirectory({
                       variant="outline"
                       size="sm"
                       disabled={jobCommand.isPending}
-                      onClick={() => {
-                        if (window.confirm(`Cancel job ${job.id}?`))
-                          void jobCommand
-                            .mutateAsync({
-                              queueId: job.queueId,
-                              jobId: job.id,
-                              action: "cancel",
-                              expectedStatus: job.status as
-                                "WAITING" | "DELAYED",
-                            })
-                            .catch(() =>
-                              setFormMessage(
-                                "Job state changed or the operation was blocked. Refreshed Platform data is required.",
-                              ),
-                            );
-                      }}
+                      onClick={() =>
+                        handleOpenJobConfirm({
+                          action: "cancel",
+                          queueId: job.queueId,
+                          jobId: job.id,
+                          expectedStatus: job.status as "WAITING" | "DELAYED",
+                        })
+                      }
                     >
                       Cancel
                     </Button>
@@ -239,6 +286,54 @@ export default function PlatformJobsDirectory({
           {formMessage}
         </p>
       )}
+      <ConfirmActionModal
+        isOpen={Boolean(pendingAction) && canManageJobs}
+        tone={pendingAction?.action === "cancel" ? "danger" : "warning"}
+        title={
+          pendingAction?.action === "cancel"
+            ? t("jobConfirm.cancelTitle")
+            : t("jobConfirm.retryTitle")
+        }
+        targetLabel={
+          pendingAction
+            ? `${pendingAction.queueId} · ${pendingAction.jobId}`
+            : undefined
+        }
+        description={
+          pendingAction
+            ? pendingAction.action === "cancel"
+              ? t("jobConfirm.cancelDescription", {
+                  jobId: pendingAction.jobId,
+                  queueId: pendingAction.queueId,
+                })
+              : t("jobConfirm.retryDescription", {
+                  jobId: pendingAction.jobId,
+                  queueId: pendingAction.queueId,
+                })
+            : ""
+        }
+        consequence={
+          pendingAction?.action === "cancel"
+            ? t("jobConfirm.cancelConsequence")
+            : t("jobConfirm.retryConsequence")
+        }
+        confirmLabel={
+          pendingAction?.action === "cancel"
+            ? t("jobConfirm.cancelConfirm")
+            : t("jobConfirm.retryConfirm")
+        }
+        pendingLabel={
+          pendingAction?.action === "cancel"
+            ? t("jobConfirm.cancelling")
+            : t("jobConfirm.retrying")
+        }
+        cancelLabel={t("cancel")}
+        pending={jobCommand.isPending}
+        error={confirmError}
+        testId="platform-job-confirm-modal"
+        onConfirm={() => void handleConfirmJobCommand()}
+        onCancel={handleCancelJobConfirm}
+      />
     </div>
   );
 }

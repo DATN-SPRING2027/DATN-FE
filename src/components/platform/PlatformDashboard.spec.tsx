@@ -12,9 +12,6 @@ const { query, useDashboard } = vi.hoisted(() => ({
   },
   useDashboard: vi.fn(),
 }));
-vi.mock("./overview/OperatorReferenceChart", () => ({
-  default: ({ title }: { title?: string }) => <div>{title}</div>,
-}));
 vi.mock("@/lib/queries/platform/usePlatformOperations", () => ({
   usePlatformServicesQuery: () => ({ data: [], isError: false }),
   usePlatformDashboardQuery: (enabled: boolean) => {
@@ -22,7 +19,6 @@ vi.mock("@/lib/queries/platform/usePlatformOperations", () => ({
     return query;
   },
 }));
-vi.mock("./overview/OverviewOrganizations", () => ({ default: () => null }));
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
   useLocale: () => "en",

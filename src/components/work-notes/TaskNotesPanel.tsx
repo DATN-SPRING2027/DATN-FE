@@ -23,6 +23,7 @@ import {
   TrashBinIcon,
 } from "@/icons";
 import { Link } from "@/i18n/navigation";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import { KnowledgeAvailabilityBadge } from "@/components/common/KnowledgeAvailabilityBadge";
 import { isAccessOrResourceUnavailableError } from "@/lib/api-client";
 import {
@@ -172,6 +173,11 @@ function TaskNotesContent({
   const [showSavedBanner, setShowSavedBanner] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [removingNoteId, setRemovingNoteId] = useState<string | null>(null);
   const [approvingNoteId, setApprovingNoteId] = useState<string | null>(null);
   const [retryingNoteId, setRetryingNoteId] = useState<string | null>(null);
@@ -392,28 +398,47 @@ function TaskNotesContent({
     }, 0);
   }
 
-  function handleArchiveNote(noteId: string) {
+  function handleRequestArchiveNote(target: { id: string; title: string }) {
     setOpenMenuId(null);
-    if (!window.confirm(t("deleteConfirm"))) return;
+    setArchiveError(null);
+    setArchiveTarget(target);
+  }
+
+  function handleCancelArchiveNote() {
+    if (remove.isPending) return;
+    setArchiveTarget(null);
+    setArchiveError(null);
+    remove.reset();
+  }
+
+  async function handleConfirmArchiveNote() {
+    if (!archiveTarget || remove.isPending) return;
+    const targetId = archiveTarget.id;
     resetFeedback();
-    setRemovingNoteId(noteId);
-    remove.mutate(noteId, {
-      onSuccess: () => {
-        setRemovingNoteId(null);
-        if (editingId === noteId) {
-          setEditingId(null);
-          setIsComposerOpen(false);
-          setInput(EMPTY_INPUT);
-          getDraftMap(queryClient).delete(draftKey);
-        }
-        if (splitControl?.isOpen && splitControl.editingNoteId === noteId) {
-          splitControl.onClose();
-        }
-      },
-      onError: () => {
-        setRemovingNoteId(null);
-      },
-    });
+    setArchiveError(null);
+    setRemovingNoteId(targetId);
+    try {
+      await remove.mutateAsync(targetId);
+      setArchiveTarget(null);
+      setArchiveError(null);
+      if (editingId === targetId) {
+        setEditingId(null);
+        setIsComposerOpen(false);
+        setInput(EMPTY_INPUT);
+        getDraftMap(queryClient).delete(draftKey);
+      }
+      if (splitControl?.isOpen && splitControl.editingNoteId === targetId) {
+        splitControl.onClose();
+      }
+    } catch (error) {
+      setArchiveError(
+        error instanceof Error && error.message.trim()
+          ? error.message.trim()
+          : t("deleteError"),
+      );
+    } finally {
+      setRemovingNoteId(null);
+    }
   }
 
   function toggleNoteDetails(noteId: string) {
@@ -458,8 +483,13 @@ function TaskNotesContent({
     }
   }
 
-  const mutationError = create.error ?? update.error ?? remove.error;
-  const hasMutationError = create.isError || update.isError || remove.isError;
+  const showInlineRemoveError = remove.isError && !archiveTarget;
+  const mutationError =
+    create.error ??
+    update.error ??
+    (showInlineRemoveError ? remove.error : null);
+  const hasMutationError =
+    create.isError || update.isError || showInlineRemoveError;
 
   return (
     <section aria-labelledby="task-notes-heading" className="min-w-0 space-y-4">
@@ -554,7 +584,7 @@ function TaskNotesContent({
       )}
 
       {/* Archive / Delete Error Banner when composer is closed */}
-      {remove.isError && !showComposer && (
+      {showInlineRemoveError && !showComposer && (
         <div
           role="alert"
           className="flex items-center gap-2.5 rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300"
@@ -943,7 +973,12 @@ function TaskNotesContent({
                                 type="button"
                                 role="menuitem"
                                 disabled={remove.isPending}
-                                onClick={() => handleArchiveNote(note.id)}
+                                onClick={() =>
+                                  handleRequestArchiveNote({
+                                    id: note.id,
+                                    title: note.title,
+                                  })
+                                }
                                 className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-start text-xs font-medium text-error-600 transition-colors hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-error-400 dark:hover:bg-error-500/10"
                               >
                                 <TrashBinIcon
@@ -1171,6 +1206,26 @@ function TaskNotesContent({
           </div>
         </div>
       ) : null}
+      <ConfirmActionModal
+        isOpen={Boolean(archiveTarget)}
+        tone="danger"
+        title={t("archiveConfirmTitle")}
+        targetLabel={archiveTarget?.title}
+        description={
+          archiveTarget
+            ? t("archiveConfirmDescription", { title: archiveTarget.title })
+            : ""
+        }
+        consequence={t("archiveConfirmConsequence")}
+        confirmLabel={t("archiveConfirmCta")}
+        pendingLabel={t("archivingNote")}
+        cancelLabel={t("cancel")}
+        pending={remove.isPending}
+        error={archiveError}
+        testId="task-note-archive-confirm-modal"
+        onConfirm={() => void handleConfirmArchiveNote()}
+        onCancel={handleCancelArchiveNote}
+      />
     </section>
   );
 }

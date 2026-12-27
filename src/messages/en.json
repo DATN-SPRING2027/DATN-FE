@@ -566,7 +566,19 @@
       "sessionId": "Session ID",
       "created": "Created",
       "updated": "Updated",
-      "expires": "Expires"
+      "expires": "Expires",
+      "revokeConfirmTitle": "Revoke this session?",
+      "revokeConfirmDescription": "Immediately revoke active session {sessionId} as part of an access review.",
+      "revokeConfirmConsequence": "The signed-in client loses access immediately and the revocation is recorded in the Platform audit log.",
+      "revokeConfirmCta": "Revoke session",
+      "revokingSession": "Revoking…",
+      "revokeCancelCta": "Cancel",
+      "revokeErrors": {
+        "unauthorized": "Your Platform session expired. Sign in again to continue.",
+        "forbidden": "Your Platform account does not have permission to revoke this session.",
+        "unavailable": "The Platform service is temporarily unavailable. Refresh the session list before trying again.",
+        "fallback": "Session state changed or the operation was blocked. Refresh the list."
+      }
     },
     "account": {
       "identityTitle": "Admin identity",
@@ -885,6 +897,46 @@
         "notification": "Notification"
       },
       "close": "Close incident form"
+    },
+    "incidentConfirm": {
+      "acknowledgeTitle": "Acknowledge incident?",
+      "acknowledgeDescription": "Mark incident {id} as acknowledged and record the current operational note in its timeline.",
+      "acknowledgeConsequence": "This updates the incident status and writes an entry to the Platform audit log.",
+      "acknowledgeConfirm": "Acknowledge incident",
+      "acknowledging": "Acknowledging…",
+      "resolveTitle": "Resolve incident?",
+      "resolveDescription": "Mark incident {id} as resolved and record the current operational note as the resolution summary.",
+      "resolveConsequence": "This closes the active incident lifecycle and writes an entry to the Platform audit log.",
+      "resolveConfirm": "Resolve incident",
+      "resolving": "Resolving…",
+      "errors": {
+        "unauthorized": "Your Platform session expired. Sign in again to continue.",
+        "forbidden": "Your Platform account does not have permission to complete this action.",
+        "notFound": "This incident no longer exists. Refresh the directory.",
+        "conflict": "This incident changed after it was loaded. Review the refreshed details before trying again.",
+        "validation": "A redacted operational note is required and the incident must allow this transition.",
+        "rateLimited": "Too many requests were made. Wait a moment before trying again.",
+        "unavailable": "The Platform service is temporarily unavailable. No success was confirmed.",
+        "fallback": "The operation could not be confirmed. Refresh the incident before trying again."
+      }
+    },
+    "jobConfirm": {
+      "retryTitle": "Retry failed job?",
+      "retryDescription": "Re-queue failed job {jobId} on queue {queueId} for another execution attempt.",
+      "retryConsequence": "Only jobs still in FAILED state will be re-queued, and the action is recorded in the Platform audit log.",
+      "retryConfirm": "Retry job",
+      "retrying": "Retrying…",
+      "cancelTitle": "Cancel queued job?",
+      "cancelDescription": "Cancel job {jobId} on queue {queueId} before it executes.",
+      "cancelConsequence": "This stops the scheduled run if the job is still waiting or delayed and records an audit event.",
+      "cancelConfirm": "Cancel job",
+      "cancelling": "Cancelling…",
+      "errors": {
+        "unauthorized": "Your Platform session expired. Sign in again to continue.",
+        "forbidden": "Your Platform account does not have permission to manage jobs.",
+        "unavailable": "The Platform service is temporarily unavailable. Refresh the job list before trying again.",
+        "fallback": "Job state changed or the operation was blocked. Refreshed Platform data is required."
+      }
     },
     "profile": {
       "viewSessions": "View sessions",
@@ -3754,6 +3806,12 @@
       "archive": "Archive",
       "delete": "Delete",
       "deleteConfirm": "Archive this task note?",
+      "archiveConfirmTitle": "Archive this task note?",
+      "archiveConfirmDescription": "Archive \"{title}\" so it is removed from the active task notes timeline.",
+      "archiveConfirmConsequence": "If you are currently editing this note, the composer will close after archiving succeeds.",
+      "archiveConfirmCta": "Archive note",
+      "archivingNote": "Archiving…",
+      "deleteError": "Could not archive the task note. Please try again.",
       "noteActions": "More actions for {title}",
       "viewDetails": "View details",
       "hideDetails": "Hide details",

@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
@@ -20,18 +27,23 @@ describe("meeting reaction picker with real library images", () => {
   it("renders six actual library images, supports arrow keys, and restores focus after sending", async () => {
     const { onReact } = setup();
     const trigger = screen.getByRole("button", { name: "Send a reaction" });
+    expect(trigger.querySelector("img")?.getAttribute("src")).toMatch(
+      /emoji-datasource-google.*1f60a\.png/,
+    );
     fireEvent.click(trigger);
     const popup = screen.getByRole("dialog", { name: "Send a reaction" });
     const choices = within(popup).getAllByRole("button");
     expect(choices).toHaveLength(6);
-    for (const choice of choices) {
-      const image = choice.querySelector("img");
-      expect(image).not.toBeNull();
-      expect(image?.getAttribute("src")).toMatch(
-        /emoji-datasource-google.*\.png/,
-      );
-      expect(choice.querySelector("svg")).toBeNull();
-    }
+    await waitFor(() => {
+      for (const choice of choices) {
+        const image = choice.querySelector("img");
+        expect(image).not.toBeNull();
+        expect(image?.getAttribute("src")).toMatch(
+          /emoji-datasource-google.*\.png/,
+        );
+        expect(choice.querySelector("svg")).toBeNull();
+      }
+    });
     expect(choices[0]).toHaveFocus();
     fireEvent.keyDown(choices[0], { key: "ArrowDown" });
     expect(choices[3]).toHaveFocus();
@@ -72,7 +84,7 @@ describe("meeting reaction picker with real library images", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Wait a moment");
   });
 
-  it("shows an ephemeral library emoji beside the sender's actual name", () => {
+  it("shows an ephemeral library emoji beside the sender's actual name", async () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
         <MeetingReactionOverlay
@@ -91,8 +103,10 @@ describe("meeting reaction picker with real library images", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Member name");
     expect(status).toHaveTextContent("Laugh");
-    expect(status.querySelector("img")?.getAttribute("src")).toMatch(
-      /emoji-datasource-google.*1f602\.png/,
-    );
+    await waitFor(() => {
+      expect(status.querySelector("img")?.getAttribute("src")).toMatch(
+        /emoji-datasource-google.*1f602\.png/,
+      );
+    });
   });
 });

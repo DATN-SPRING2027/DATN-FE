@@ -9,7 +9,6 @@ import {
   dispatchHandoverNavSync,
   type HandoverSectionChangeDetail,
 } from "@/components/handover/handover-section-nav";
-import { isPointInSafeTriangle } from "./SidebarFlyoutMenu";
 import { ApiError } from "@/lib/api-client";
 import { useClientStateStore } from "@/stores/client-state";
 
@@ -836,14 +835,6 @@ describe("AppSidebar navigation", () => {
         });
       }
       expect(screen.queryByTestId(/sidebar-flyout-/)).not.toBeInTheDocument();
-      expect(
-        isPointInSafeTriangle(
-          { x: 240, y: 180 },
-          { x: 200, y: 160 },
-          { x: 290, y: 120 },
-          { x: 290, y: 320 },
-        ),
-      ).toBe(true);
     } finally {
       vi.useRealTimers();
     }
