@@ -348,9 +348,6 @@ const { operationHooks, operationState } = vi.hoisted(() => {
 vi.mock("@/components/platform/ui/platformFont", () => ({
   platformFont: { variable: "platform-font" },
 }));
-vi.mock("./overview/OperatorReferenceChart", () => ({
-  default: ({ title }: { title?: string }) => <div>{title}</div>,
-}));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
     href,

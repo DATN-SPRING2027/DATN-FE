@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
@@ -191,14 +197,19 @@ it("edits and archives a permitted Task Note through the actions menu and API", 
     permissions: { ...note.permissions, canEdit: true, canDelete: true },
   };
   let deleted = false;
+  let settleDelete: (() => void) | undefined;
   api.mockImplementation(async (_path, options) => {
     if (options?.method === "PATCH") {
       current = { ...current, title: "Corrected note" };
       return current as never;
     }
     if (options?.method === "DELETE") {
-      deleted = true;
-      return undefined as never;
+      return await new Promise<never>((resolve) => {
+        settleDelete = () => {
+          deleted = true;
+          resolve(undefined as never);
+        };
+      });
     }
     return {
       data: deleted ? [] : [current],
@@ -210,7 +221,6 @@ it("edits and archives a permitted Task Note through the actions menu and API", 
       },
     } as never;
   });
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   mount();
 
   fireEvent.click(
@@ -230,7 +240,7 @@ it("edits and archives a permitted Task Note through the actions menu and API", 
     ).toBeVisible(),
   );
 
-  // Open edit again, then archive the same note and verify the composer closes cleanly
+  // Open edit again, then archive the same note through ConfirmActionModal
   fireEvent.click(
     screen.getByRole("button", { name: "More actions for Corrected note" }),
   );
@@ -242,6 +252,51 @@ it("edits and archives a permitted Task Note through the actions menu and API", 
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
 
+  // Opens modal without immediately calling DELETE; Cancel closes without mutating
+  const confirmDialog = screen.getByRole("dialog", {
+    name: "Archive this task note?",
+  });
+  expect(within(confirmDialog).getByText("Corrected note")).toBeVisible();
+  expect(
+    api.mock.calls.some(([, options]) => options?.method === "DELETE"),
+  ).toBe(false);
+
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Archive this task note?" }),
+  ).not.toBeInTheDocument();
+  expect(
+    api.mock.calls.some(([, options]) => options?.method === "DELETE"),
+  ).toBe(false);
+
+  // Reopen and confirm archive; verify pending state and cleanup on success
+  fireEvent.click(
+    screen.getByRole("button", { name: "More actions for Corrected note" }),
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+  const reopenedDialog = screen.getByRole("dialog", {
+    name: "Archive this task note?",
+  });
+  fireEvent.click(
+    within(reopenedDialog).getByRole("button", { name: "Archive note" }),
+  );
+
+  await waitFor(() =>
+    expect(
+      within(reopenedDialog).getByRole("button", { name: "Archiving…" }),
+    ).toBeDisabled(),
+  );
+  expect(
+    within(reopenedDialog).getByRole("button", { name: "Cancel" }),
+  ).toBeDisabled();
+
+  settleDelete?.();
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Archive this task note?" }),
+    ).not.toBeInTheDocument(),
+  );
   await waitFor(() =>
     expect(
       screen.queryByRole("heading", { name: "Corrected note" }),
@@ -257,7 +312,6 @@ it("edits and archives a permitted Task Note through the actions menu and API", 
     `/capture/projects/${projectId}/tasks/${taskId}/notes/${note.id}`,
     expect.objectContaining({ method: "DELETE" }),
   );
-  vi.restoreAllMocks();
 });
 
 it("shows an archive error, clears stale success banners, and preserves the edited draft for retry", async () => {
@@ -278,7 +332,6 @@ it("shows an archive error, clears stale success banners, and preserves the edit
       pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
     } as never;
   });
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   mount();
 
   fireEvent.click(
@@ -299,12 +352,23 @@ it("shows an archive error, clears stale success banners, and preserves the edit
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
 
+  const dialog = screen.getByRole("dialog", {
+    name: "Archive this task note?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Archive note" }));
+
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Delete unavailable",
   );
+  expect(dialog).toBeInTheDocument();
   expect(screen.queryByText("Task note saved.")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Title")).toHaveValue(note.title);
-  vi.restoreAllMocks();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Archive this task note?" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Title")).toHaveValue(note.title);
 });
 
 it("preserves unsaved drafts across tab switches or modal close for the same taskId while isolating other tasks", async () => {

@@ -1,13 +1,15 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useModal } from "@/hooks/useModal";
 import CreatePlatformIncidentDialog from "./CreatePlatformIncidentDialog";
 import { useTranslations } from "next-intl";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import Button from "@/components/ui/button/Button";
 import PlatformPagination from "@/components/platform/PlatformPagination";
 import EmptyState from "@/components/platform/ui/EmptyState";
 import StatusBadge from "@/components/platform/ui/StatusBadge";
+import { ApiError } from "@/lib/api-client";
 import {
   DirectoryTable,
   formatPlatformDate,
@@ -23,6 +25,13 @@ import {
 } from "./PlatformOperationsUi";
 import type { PlatformOperationsViewModel } from "./usePlatformOperationsViewModel";
 
+type PendingIncidentAction = Readonly<{
+  action: "acknowledge" | "resolve";
+  incidentId: string;
+  title: string;
+  expectedVersion: number;
+}>;
+
 export default function PlatformIncidentsDirectory({
   model,
 }: {
@@ -31,6 +40,9 @@ export default function PlatformIncidentsDirectory({
   const t = useTranslations("platformConsole");
   const createModal = useModal();
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [pendingAction, setPendingAction] =
+    useState<PendingIncidentAction | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const {
     canReadIncidents,
     canManageIncidents,
@@ -50,6 +62,73 @@ export default function PlatformIncidentsDirectory({
     runOperation,
     formMessage,
   } = model;
+
+  function resolveSafeIncidentError(error: unknown): string {
+    if (error instanceof ApiError) {
+      switch (error.status) {
+        case 401:
+          return t("incidentConfirm.errors.unauthorized");
+        case 403:
+          return t("incidentConfirm.errors.forbidden");
+        case 404:
+          return t("incidentConfirm.errors.notFound");
+        case 409:
+          return t("incidentConfirm.errors.conflict");
+        case 422:
+          return t("incidentConfirm.errors.validation");
+        case 429:
+          return t("incidentConfirm.errors.rateLimited");
+        default:
+          if (error.status >= 500) {
+            return t("incidentConfirm.errors.unavailable");
+          }
+      }
+    }
+    return t("incidentConfirm.errors.fallback");
+  }
+
+  function handleOpenActionModal(action: "acknowledge" | "resolve") {
+    const incident = selectedIncident.data;
+    if (!incident) return;
+    setConfirmError(null);
+    setPendingAction({
+      action,
+      incidentId: incident.id,
+      title: incident.title,
+      expectedVersion: incident.version,
+    });
+  }
+
+  function handleCancelActionModal() {
+    if (incidentAction.isPending) return;
+    setPendingAction(null);
+    setConfirmError(null);
+  }
+
+  async function handleConfirmIncidentAction() {
+    if (!pendingAction || incidentAction.isPending) return;
+    setConfirmError(null);
+    let capturedError: unknown = null;
+    const success = await runOperation(async () => {
+      try {
+        return await incidentAction.mutateAsync({
+          incidentId: pendingAction.incidentId,
+          action: pendingAction.action,
+          expectedVersion: pendingAction.expectedVersion,
+          note,
+        });
+      } catch (error) {
+        capturedError = error;
+        throw error;
+      }
+    });
+    if (success) {
+      setPendingAction(null);
+      setConfirmError(null);
+    } else {
+      setConfirmError(resolveSafeIncidentError(capturedError));
+    }
+  }
   return !canReadIncidents ? (
     <p role="status" className={`${box} p-6 text-xs text-amber-700`}>
       Your Platform session does not grant platform.incidents.incident.read.
@@ -317,21 +396,7 @@ export default function PlatformIncidentsDirectory({
                 size="sm"
                 type="button"
                 disabled={incidentAction.isPending}
-                onClick={() => {
-                  const incident = selectedIncident.data;
-                  if (
-                    incident &&
-                    window.confirm(`Acknowledge incident ${incident.id}?`)
-                  )
-                    void runOperation(() =>
-                      incidentAction.mutateAsync({
-                        incidentId: incident.id,
-                        action: "acknowledge",
-                        expectedVersion: incident.version,
-                        note,
-                      }),
-                    );
-                }}
+                onClick={() => handleOpenActionModal("acknowledge")}
               >
                 Acknowledge
               </Button>
@@ -340,21 +405,7 @@ export default function PlatformIncidentsDirectory({
                 size="sm"
                 type="button"
                 disabled={incidentAction.isPending}
-                onClick={() => {
-                  const incident = selectedIncident.data;
-                  if (
-                    incident &&
-                    window.confirm(`Resolve incident ${incident.id}?`)
-                  )
-                    void runOperation(() =>
-                      incidentAction.mutateAsync({
-                        incidentId: incident.id,
-                        action: "resolve",
-                        expectedVersion: incident.version,
-                        note,
-                      }),
-                    );
-                }}
+                onClick={() => handleOpenActionModal("resolve")}
               >
                 Resolve
               </Button>
@@ -370,6 +421,54 @@ export default function PlatformIncidentsDirectory({
           )}
         </section>
       )}
+      <ConfirmActionModal
+        isOpen={
+          Boolean(pendingAction) && canManageIncidents && Boolean(selectedId)
+        }
+        tone={pendingAction?.action === "resolve" ? "warning" : "primary"}
+        title={
+          pendingAction?.action === "resolve"
+            ? t("incidentConfirm.resolveTitle")
+            : t("incidentConfirm.acknowledgeTitle")
+        }
+        targetLabel={
+          pendingAction
+            ? `${pendingAction.title} (${pendingAction.incidentId})`
+            : undefined
+        }
+        description={
+          pendingAction
+            ? pendingAction.action === "resolve"
+              ? t("incidentConfirm.resolveDescription", {
+                  id: pendingAction.incidentId,
+                })
+              : t("incidentConfirm.acknowledgeDescription", {
+                  id: pendingAction.incidentId,
+                })
+            : ""
+        }
+        consequence={
+          pendingAction?.action === "resolve"
+            ? t("incidentConfirm.resolveConsequence")
+            : t("incidentConfirm.acknowledgeConsequence")
+        }
+        confirmLabel={
+          pendingAction?.action === "resolve"
+            ? t("incidentConfirm.resolveConfirm")
+            : t("incidentConfirm.acknowledgeConfirm")
+        }
+        pendingLabel={
+          pendingAction?.action === "resolve"
+            ? t("incidentConfirm.resolving")
+            : t("incidentConfirm.acknowledging")
+        }
+        cancelLabel={t("cancel")}
+        pending={incidentAction.isPending}
+        error={confirmError}
+        testId="platform-incident-confirm-modal"
+        onConfirm={() => void handleConfirmIncidentAction()}
+        onCancel={handleCancelActionModal}
+      />
     </div>
   );
 }

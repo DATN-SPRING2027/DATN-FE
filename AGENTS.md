@@ -73,7 +73,7 @@ src/
 ├── messages/                 # translation dictionaries (en.json, vi.json, plus legacy TailAdmin locales)
 ├── layout/                    # admin shell: AppSidebar, AppHeader
 ├── context/                   # SidebarContext, ThemeContext
-├── hooks/                     # useModal, useGoBack, useClickOutside
+├── hooks/                     # useModal, useClickOutside, useDialogFocus, useDocumentTitle
 ├── icons/                     # .svg + index.tsx barrel (SVGR)
 ├── proxy.ts                  # next-intl routing middleware
 └── utils/
@@ -131,8 +131,8 @@ src/
     - Directional glyphs (e.g. back/forward arrows, breadcrumb chevrons, next/prev icons) must flip in RTL with `rtl:rotate-180` or `rtl:-scale-x-100`.
     - Off-canvas drawers and sliding elements must mirror their translation (e.g., `-translate-x-full rtl:translate-x-full`).
     - Use `ltr:*` and `rtl:*` modifiers when explicit directional overrides or third-party integration styles are required.
-- Reusable `@utility` classes already exist in `globals.css` (`menu-item-*`, `menu-dropdown-*`, `custom-scrollbar`, `no-scrollbar`, `docs-menu-item-*`, `nav-icon-item-*`, …) — reuse them before inventing new ones.
-- All third-party CSS overrides (ApexCharts, FullCalendar, Swiper, flatpickr, jvectormap, simplebar, Prism) live at the bottom of `globals.css`. Add overrides there, matching the existing `@apply` style.
+- Reusable `@utility` classes already exist in `globals.css` (`menu-item-*`, `menu-dropdown-*`, `custom-scrollbar`, `no-scrollbar`, `chat-sidebar-fade-mask`, …) — reuse them before inventing new ones.
+- All third-party CSS overrides (ApexCharts, Prism) live at the bottom of `globals.css`. Add overrides there, matching the existing `@apply` style.
 - Never hardcode hex colors in `className`. (Chart option objects like `ApexOptions.colors` are the established exception — copy hex values from the `@theme` palette, e.g. `#465fff` = brand-500.)
 
 ## Component rules
@@ -141,8 +141,8 @@ src/
 - **Composition over prop drilling**: pass `children`, keep container/state logic separate from presentational components, extract section-level JSX into its own file, and define explicit typed prop interfaces per sub-component.
 - Prefer primitives from `src/components/ui/` and `src/components/form/` over raw HTML or new third-party equivalents.
 - Wrap demo/page sections in `ComponentCard` and add `PageBreadCrumb` at the top of pages, matching existing pages.
-- **Charts**: `react-apexcharts` must be dynamically imported — `const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false })`.
-- **Calendar & carousels**: `FullCalendar` and `Swiper` are also client-only libraries — dynamically import them the same way (`dynamic(() => import(...), { ssr: false })`) rather than importing directly, unless they're already isolated inside a component that's rendered client-side only (verify before assuming).- **Icons**: import from `@/icons` (SVGs are compiled to React components via `@svgr/webpack`, configured for both webpack and Turbopack).
+- **Charts & client-only widgets**: `react-apexcharts` and `emoji-picker-react` must be dynamically imported with `ssr: false` — e.g. `const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false })` — so heavy client-only libraries remain code-split and never run during SSR.
+- **Icons**: import from `@/icons` (SVGs are compiled to React components via `@svgr/webpack`, configured for both webpack and Turbopack).
 - Modals use the `useModal` hook (`isOpen`, `openModal`, `closeModal`, `toggleModal`).
 - Global state goes through the existing contexts (`useSidebar`, `useTheme`) — don't add new providers without need.
 
@@ -155,4 +155,4 @@ src/
 - Don't use physical directional utilities (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `border-l-*`, `border-r-*`, `rounded-l-*`, `rounded-r-*`, `text-left`, `text-right`) — always use CSS logical equivalents (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `border-s-*`, `border-e-*`, `rounded-s-*`, `rounded-e-*`, `text-start`, `text-end`).
 - Don't hardcode hex colors or pixel values in `className` — use the `@theme` tokens.
 - Don't create a `tailwind.config` — Tailwind v4 is configured through `globals.css`.
-- Don't import `react-apexcharts`, `FullCalendar`, or `Swiper` statically — always use `next/dynamic` with `ssr: false` (unless already wrapped in a client-only boundary — confirm the existing pattern in that feature folder first).
+- Don't import `react-apexcharts` or `emoji-picker-react` statically — always use `next/dynamic` with `ssr: false` (unless already wrapped in a client-only dynamic boundary — confirm the existing pattern in that feature folder first).

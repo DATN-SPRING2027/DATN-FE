@@ -1,7 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Emoji, EmojiStyle } from "emoji-picker-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { Dropdown } from "@/components/ui/dropdown/Dropdown";
@@ -10,6 +10,17 @@ import {
   type MeetingReactionId,
   type ReceivedMeetingReaction,
 } from "./meeting-reactions";
+
+const TRIGGER_EMOJI_URL =
+  "https://cdn.jsdelivr.net/npm/emoji-datasource-google/img/google/64/1f60a.png";
+
+const DynamicEmoji = dynamic(
+  () => import("emoji-picker-react").then((mod) => mod.Emoji),
+  {
+    ssr: false,
+    loading: () => <span aria-hidden="true" className="block size-8" />,
+  },
+);
 
 export default function MeetingReactions({
   disabled,
@@ -61,7 +72,14 @@ export default function MeetingReactions({
         }}
       >
         <span aria-hidden="true">
-          <Emoji unified="1f60a" emojiStyle={EmojiStyle.GOOGLE} size={24} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={TRIGGER_EMOJI_URL}
+            alt=""
+            width={24}
+            height={24}
+            className="block size-6"
+          />
         </span>
       </button>
       <Dropdown
@@ -137,9 +155,9 @@ export default function MeetingReactions({
                 }}
               >
                 <span aria-hidden="true">
-                  <Emoji
+                  <DynamicEmoji
                     unified={unified}
-                    emojiStyle={EmojiStyle.GOOGLE}
+                    emojiStyle="google"
                     size={32}
                   />
                 </span>
@@ -185,12 +203,12 @@ export function MeetingReactionOverlay({
           className="flex max-w-44 items-center gap-2 rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-theme-md dark:border-gray-700 dark:bg-gray-900"
         >
           <span aria-hidden="true" className="shrink-0">
-            <Emoji
+            <DynamicEmoji
               unified={
                 MEETING_REACTIONS.find(({ id }) => id === item.reaction)!
                   .unified
               }
-              emojiStyle={EmojiStyle.GOOGLE}
+              emojiStyle="google"
               size={32}
             />
           </span>

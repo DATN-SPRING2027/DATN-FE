@@ -566,7 +566,19 @@
       "sessionId": "ID phiên",
       "created": "Thời điểm tạo",
       "updated": "Cập nhật",
-      "expires": "Hết hạn"
+      "expires": "Hết hạn",
+      "revokeConfirmTitle": "Thu hồi phiên đăng nhập này?",
+      "revokeConfirmDescription": "Thu hồi ngay lập tức phiên đang hoạt động {sessionId} trong khuôn khổ rà soát truy cập.",
+      "revokeConfirmConsequence": "Thiết bị đang đăng nhập sẽ mất quyền truy cập ngay lập tức và hành động thu hồi sẽ được ghi vào nhật ký kiểm toán Hệ thống.",
+      "revokeConfirmCta": "Thu hồi phiên",
+      "revokingSession": "Đang thu hồi…",
+      "revokeCancelCta": "Hủy",
+      "revokeErrors": {
+        "unauthorized": "Phiên Hệ thống của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.",
+        "forbidden": "Tài khoản Hệ thống của bạn không có quyền thu hồi phiên này.",
+        "unavailable": "Dịch vụ Hệ thống tạm thời không khả dụng. Hãy làm mới danh sách phiên trước khi thử lại.",
+        "fallback": "Trạng thái phiên đã thay đổi hoặc thao tác bị chặn. Hãy làm mới danh sách."
+      }
     },
     "account": {
       "identityTitle": "Danh tính Quản trị hệ thống",
@@ -885,6 +897,46 @@
         "notification": "Thông báo"
       },
       "close": "Đóng biểu mẫu sự cố"
+    },
+    "incidentConfirm": {
+      "acknowledgeTitle": "Xác nhận tiếp nhận sự cố?",
+      "acknowledgeDescription": "Đánh dấu sự cố {id} là đã tiếp nhận và lưu ghi chú vận hành hiện tại vào lịch sử sự cố.",
+      "acknowledgeConsequence": "Thao tác này cập nhật trạng thái sự cố và ghi nhận vào nhật ký kiểm toán Hệ thống.",
+      "acknowledgeConfirm": "Tiếp nhận sự cố",
+      "acknowledging": "Đang tiếp nhận…",
+      "resolveTitle": "Đánh dấu đã xử lý sự cố?",
+      "resolveDescription": "Đánh dấu sự cố {id} là đã xử lý và lưu ghi chú vận hành hiện tại làm tóm tắt khắc phục.",
+      "resolveConsequence": "Thao tác này đóng vòng đời sự cố đang hoạt động và ghi nhận vào nhật ký kiểm toán Hệ thống.",
+      "resolveConfirm": "Đánh dấu đã xử lý",
+      "resolving": "Đang xử lý…",
+      "errors": {
+        "unauthorized": "Phiên Hệ thống của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.",
+        "forbidden": "Tài khoản Hệ thống của bạn không có quyền thực hiện thao tác này.",
+        "notFound": "Sự cố này không còn tồn tại. Hãy làm mới danh sách.",
+        "conflict": "Sự cố này đã thay đổi sau khi tải. Hãy kiểm tra lại thông tin mới nhất trước khi thử lại.",
+        "validation": "Cần nhập ghi chú vận hành đã ẩn thông tin nhạy cảm và sự cố phải hợp lệ cho trạng thái chuyển tiếp này.",
+        "rateLimited": "Đã gửi quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.",
+        "unavailable": "Dịch vụ Hệ thống tạm thời không khả dụng. Thao tác chưa được xác nhận.",
+        "fallback": "Không thể xác nhận thao tác. Hãy làm mới thông tin sự cố trước khi thử lại."
+      }
+    },
+    "jobConfirm": {
+      "retryTitle": "Thử lại tác vụ bị lỗi?",
+      "retryDescription": "Đưa lại tác vụ lỗi {jobId} vào hàng đợi {queueId} để thực thi lại.",
+      "retryConsequence": "Chỉ các tác vụ vẫn ở trạng thái FAILED mới được xếp hàng lại và thao tác sẽ được ghi vào nhật ký kiểm toán Hệ thống.",
+      "retryConfirm": "Thử lại tác vụ",
+      "retrying": "Đang thử lại…",
+      "cancelTitle": "Hủy tác vụ đang chờ?",
+      "cancelDescription": "Hủy tác vụ {jobId} trong hàng đợi {queueId} trước khi chạy.",
+      "cancelConsequence": "Thao tác này dừng lịch thực thi nếu tác vụ vẫn đang chờ hoặc bị hoãn và ghi nhận sự kiện kiểm toán.",
+      "cancelConfirm": "Hủy tác vụ",
+      "cancelling": "Đang hủy…",
+      "errors": {
+        "unauthorized": "Phiên Hệ thống của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.",
+        "forbidden": "Tài khoản Hệ thống của bạn không có quyền quản lý tác vụ.",
+        "unavailable": "Dịch vụ Hệ thống tạm thời không khả dụng. Hãy làm mới danh sách tác vụ trước khi thử lại.",
+        "fallback": "Trạng thái tác vụ đã thay đổi hoặc thao tác bị chặn. Cần làm mới dữ liệu Hệ thống."
+      }
     },
     "profile": {
       "viewSessions": "Xem phiên đăng nhập",
@@ -3754,6 +3806,12 @@
       "archive": "Lưu trữ",
       "delete": "Xóa",
       "deleteConfirm": "Lưu trữ ghi chú công việc này?",
+      "archiveConfirmTitle": "Lưu trữ ghi chú công việc này?",
+      "archiveConfirmDescription": "Lưu trữ \"{title}\" để ẩn khỏi dòng thời gian ghi chú công việc đang hoạt động.",
+      "archiveConfirmConsequence": "Nếu bạn đang chỉnh sửa ghi chú này, trình soạn thảo sẽ đóng lại sau khi lưu trữ thành công.",
+      "archiveConfirmCta": "Lưu trữ ghi chú",
+      "archivingNote": "Đang lưu trữ…",
+      "deleteError": "Không thể lưu trữ ghi chú công việc. Vui lòng thử lại.",
       "noteActions": "Tác vụ khác cho {title}",
       "viewDetails": "Xem chi tiết",
       "hideDetails": "Ẩn chi tiết",

@@ -3,13 +3,15 @@
 import { UserCircleIcon } from "@/icons";
 import CopyIdentifier from "./ui/CopyIdentifier";
 import details from "./ui/modalDetails.module.css";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import PlatformRecordModal from "./ui/PlatformRecordModal";
+import ConfirmActionModal from "@/components/common/ConfirmActionModal";
 import Button from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import PlatformPagination from "@/components/platform/PlatformPagination";
 import EmptyState from "@/components/platform/ui/EmptyState";
 import StatusBadge from "@/components/platform/ui/StatusBadge";
+import { ApiError } from "@/lib/api-client";
 import {
   DirectoryTable,
   formatPlatformDate,
@@ -23,6 +25,13 @@ import {
 } from "./PlatformOperationsUi";
 import type { PlatformOperationsViewModel } from "./usePlatformOperationsViewModel";
 
+type PendingRevokeSession = Readonly<{
+  userId: string;
+  sessionId: string;
+  context: string;
+  expectedUpdatedAt: string;
+}>;
+
 export default function PlatformSecurityDirectory({
   model,
 }: {
@@ -30,6 +39,9 @@ export default function PlatformSecurityDirectory({
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const t = useTranslations("platformConsole.security");
+  const [pendingRevoke, setPendingRevoke] =
+    useState<PendingRevokeSession | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const {
     canReadSessions,
     userSessions,
@@ -43,6 +55,47 @@ export default function PlatformSecurityDirectory({
     selectedSession,
     formMessage,
   } = model;
+
+  function resolveSafeRevokeError(error: unknown): string {
+    if (error instanceof ApiError) {
+      if (error.status === 401) return t("revokeErrors.unauthorized");
+      if (error.status === 403) return t("revokeErrors.forbidden");
+      if (error.status >= 500) return t("revokeErrors.unavailable");
+    }
+    return t("revokeErrors.fallback");
+  }
+
+  function handleOpenRevokeConfirm(next: PendingRevokeSession) {
+    setConfirmError(null);
+    setFormMessage("");
+    setPendingRevoke(next);
+  }
+
+  function handleCancelRevokeConfirm() {
+    if (revokeSession.isPending) return;
+    setPendingRevoke(null);
+    setConfirmError(null);
+  }
+
+  async function handleConfirmRevokeSession() {
+    if (!pendingRevoke || revokeSession.isPending) return;
+    setConfirmError(null);
+    setFormMessage("");
+    try {
+      await revokeSession.mutateAsync({
+        userId: pendingRevoke.userId,
+        sessionId: pendingRevoke.sessionId,
+        expectedUpdatedAt: pendingRevoke.expectedUpdatedAt,
+        reasonCode: "ACCESS_REVIEW",
+      });
+      setPendingRevoke(null);
+      setConfirmError(null);
+    } catch (error) {
+      const safeMessage = resolveSafeRevokeError(error);
+      setConfirmError(safeMessage);
+      setFormMessage(safeMessage);
+    }
+  }
   return (
     <div className="space-y-6">
       {!canReadSessions ? (
@@ -112,21 +165,14 @@ export default function PlatformSecurityDirectory({
                             variant="outline"
                             size="sm"
                             disabled={revokeSession.isPending}
-                            onClick={() => {
-                              if (window.confirm("Revoke this session?"))
-                                void revokeSession
-                                  .mutateAsync({
-                                    userId: session.userId,
-                                    sessionId: session.id,
-                                    expectedUpdatedAt: session.updatedAt,
-                                    reasonCode: "ACCESS_REVIEW",
-                                  })
-                                  .catch(() =>
-                                    setFormMessage(
-                                      "Session state changed or the operation was blocked. Refresh the list.",
-                                    ),
-                                  );
-                            }}
+                            onClick={() =>
+                              handleOpenRevokeConfirm({
+                                userId: session.userId,
+                                sessionId: session.id,
+                                context: session.context,
+                                expectedUpdatedAt: session.updatedAt,
+                              })
+                            }
                           >
                             Revoke
                           </Button>
@@ -233,6 +279,34 @@ export default function PlatformSecurityDirectory({
           {formMessage}
         </p>
       )}
+      <ConfirmActionModal
+        isOpen={
+          Boolean(pendingRevoke) && canReadSessions && canManageSessions
+        }
+        tone="danger"
+        title={t("revokeConfirmTitle")}
+        targetLabel={
+          pendingRevoke
+            ? `${pendingRevoke.context} · ${pendingRevoke.sessionId}`
+            : undefined
+        }
+        description={
+          pendingRevoke
+            ? t("revokeConfirmDescription", {
+                sessionId: pendingRevoke.sessionId,
+              })
+            : ""
+        }
+        consequence={t("revokeConfirmConsequence")}
+        confirmLabel={t("revokeConfirmCta")}
+        pendingLabel={t("revokingSession")}
+        cancelLabel={t("revokeCancelCta")}
+        pending={revokeSession.isPending}
+        error={confirmError}
+        testId="platform-session-revoke-confirm-modal"
+        onConfirm={() => void handleConfirmRevokeSession()}
+        onCancel={handleCancelRevokeConfirm}
+      />
     </div>
   );
 }

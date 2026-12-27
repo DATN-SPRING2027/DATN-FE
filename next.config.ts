@@ -48,7 +48,12 @@ const nextConfig: NextConfig = {
     return config;
   },
   experimental: {
-    optimizePackageImports: ["motion", "gsap", "@tanstack/react-query"],
+    optimizePackageImports: [
+      "lucide-react",
+      "motion",
+      "gsap",
+      "@tanstack/react-query",
+    ],
     // Disable persistent Turbopack dev cache to avoid stale-graph HMR reload loops
     // on Windows after branch switches, git pulls, or production builds.
     turbopackFileSystemCacheForDev: false,

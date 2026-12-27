@@ -57,23 +57,41 @@ afterEach(() => {
     );
   else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
 });
-function Content({ allowed }: { allowed: boolean }) {
+function Content({
+  allowed,
+  manage = false,
+  operatorId = session.userId,
+}: {
+  allowed: boolean;
+  manage?: boolean;
+  operatorId?: string;
+}) {
+  const permissions: (
+    | "platform.sessions.session.read"
+    | "platform.sessions.session.manage"
+  )[] = [];
+  if (allowed) permissions.push("platform.sessions.session.read");
+  if (manage) permissions.push("platform.sessions.session.manage");
   const model = usePlatformOperationsViewModel({
     section: "security",
-    operatorId: session.userId,
-    permissions: allowed ? ["platform.sessions.session.read"] : [],
+    operatorId,
+    permissions,
   });
   return <PlatformSecurityDirectory model={model} />;
 }
-function setup() {
+function setup(options?: { manage?: boolean; operatorId?: string }) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   function View({ allowed = true }: { allowed?: boolean }) {
     return (
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-          <Content allowed={allowed} />
+          <Content
+            allowed={allowed}
+            manage={options?.manage ?? false}
+            operatorId={options?.operatorId ?? session.userId}
+          />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -125,4 +143,130 @@ it("removes an open detail modal when read permission is revoked", async () => {
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   rerender(<View allowed={false} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("confirms session revocation through ConfirmActionModal with cancel, pending lock, and exact mutation payload", async () => {
+  const otherOperatorId = "651a2b3c4d5e6f7a8b9c0d99";
+  let settleRevoke: ((value: typeof session) => void) | undefined;
+  vi.spyOn(document, "cookie", "get").mockReturnValue(
+    "__Host-csrf=csrf-test-token",
+  );
+  mockApi.mockImplementation(async (path, options) => {
+    if (
+      path ===
+        `/iam/platform/users/${session.userId}/sessions/${session.id}/revoke` &&
+      options?.method === "POST"
+    ) {
+      return await new Promise<typeof session>((resolve) => {
+        settleRevoke = resolve;
+      });
+    }
+    return {
+      data: [session],
+      pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 },
+    };
+  });
+
+  setup({ manage: true, operatorId: otherOperatorId });
+
+  const revokeTrigger = await screen.findByRole("button", { name: "Revoke" });
+  fireEvent.click(revokeTrigger);
+
+  const dialog = screen.getByRole("dialog", { name: "Revoke this session?" });
+  expect(
+    within(dialog).getByText(`${session.context} · ${session.id}`),
+  ).toBeVisible();
+  expect(mockApi.mock.calls.some(([path]) => path.endsWith("/revoke"))).toBe(
+    false,
+  );
+
+  // Cancel closes modal without revoking
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Revoke this session?" }),
+  ).not.toBeInTheDocument();
+  expect(mockApi.mock.calls.some(([path]) => path.endsWith("/revoke"))).toBe(
+    false,
+  );
+
+  // Reopen and confirm revocation
+  fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+  const reopened = screen.getByRole("dialog", { name: "Revoke this session?" });
+  fireEvent.click(
+    within(reopened).getByRole("button", { name: "Revoke session" }),
+  );
+
+  await waitFor(() =>
+    expect(mockApi).toHaveBeenCalledWith(
+      `/iam/platform/users/${session.userId}/sessions/${session.id}/revoke`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          expectedUpdatedAt: session.updatedAt,
+          reasonCode: "ACCESS_REVIEW",
+        }),
+      }),
+    ),
+  );
+
+  await waitFor(() =>
+    expect(
+      within(reopened).getByRole("button", { name: "Revoking…" }),
+    ).toBeDisabled(),
+  );
+  expect(
+    within(reopened).getByRole("button", { name: "Cancel" }),
+  ).toBeDisabled();
+
+  settleRevoke?.({ ...session, status: "REVOKED" });
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Revoke this session?" }),
+    ).not.toBeInTheDocument(),
+  );
+  vi.restoreAllMocks();
+});
+
+it("keeps ConfirmActionModal open with a safe localized error when session revocation fails", async () => {
+  const otherOperatorId = "651a2b3c4d5e6f7a8b9c0d99";
+  vi.spyOn(document, "cookie", "get").mockReturnValue(
+    "__Host-csrf=csrf-test-token",
+  );
+  mockApi.mockImplementation(async (path, options) => {
+    if (
+      path ===
+        `/iam/platform/users/${session.userId}/sessions/${session.id}/revoke` &&
+      options?.method === "POST"
+    ) {
+      throw new ApiError(409, "CONFLICT", "internal session store detail");
+    }
+    return {
+      data: [session],
+      pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 },
+    };
+  });
+
+  setup({ manage: true, operatorId: otherOperatorId });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+  const dialog = screen.getByRole("dialog", { name: "Revoke this session?" });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Revoke session" }),
+  );
+
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Session state changed or the operation was blocked. Refresh the list.",
+    ),
+  );
+  expect(
+    within(dialog).queryByText("internal session store detail"),
+  ).not.toBeInTheDocument();
+  expect(dialog).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Revoke this session?" }),
+  ).not.toBeInTheDocument();
+  vi.restoreAllMocks();
 });

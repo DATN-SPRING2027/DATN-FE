@@ -175,3 +175,116 @@ it("keeps incident creation unavailable without the management permission", () =
     mockApi.mock.calls.some(([, options]) => options?.method === "POST"),
   ).toBe(false);
 });
+
+it("confirms incident acknowledge through ConfirmActionModal with cancel, pending lock, and exact mutation payload", async () => {
+  let settleAck: ((value: typeof created) => void) | undefined;
+  const incidentList = {
+    data: [created],
+    pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 },
+  };
+  mockApi.mockImplementation(async (path, options) => {
+    if (path === `/iam/platform/incidents/${created.id}/acknowledge` && options?.method === "POST") {
+      return await new Promise<typeof created>((resolve) => {
+        settleAck = resolve;
+      });
+    }
+    if (path === `/iam/platform/incidents/${created.id}`) return created;
+    if (path.startsWith(`/iam/platform/incidents/${created.id}/history`)) return page;
+    return incidentList;
+  });
+
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Details & history" }));
+  const noteInput = await screen.findByLabelText("Redacted operational note");
+  fireEvent.change(noteInput, { target: { value: "Investigating queue lag" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Acknowledge incident?" });
+  expect(within(dialog).getByText(`${created.title} (${created.id})`)).toBeVisible();
+  expect(
+    mockApi.mock.calls.some(([path]) => path.endsWith("/acknowledge")),
+  ).toBe(false);
+
+  // Cancel closes without mutating
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Acknowledge incident?" })).not.toBeInTheDocument();
+  expect(
+    mockApi.mock.calls.some(([path]) => path.endsWith("/acknowledge")),
+  ).toBe(false);
+
+  // Reopen and confirm
+  fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
+  const reopened = screen.getByRole("dialog", { name: "Acknowledge incident?" });
+  fireEvent.click(
+    within(reopened).getByRole("button", { name: "Acknowledge incident" }),
+  );
+
+  await waitFor(() =>
+    expect(mockApi).toHaveBeenCalledWith(
+      `/iam/platform/incidents/${created.id}/acknowledge`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          expectedVersion: created.version,
+          note: "Investigating queue lag",
+        }),
+      }),
+    ),
+  );
+
+  await waitFor(() =>
+    expect(
+      within(reopened).getByRole("button", { name: "Acknowledging…" }),
+    ).toBeDisabled(),
+  );
+  expect(within(reopened).getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+  settleAck?.({ ...created, status: "ACKNOWLEDGED", version: 2 });
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Acknowledge incident?" }),
+    ).not.toBeInTheDocument(),
+  );
+});
+
+it("keeps ConfirmActionModal open with a safe localized error when resolve fails", async () => {
+  const incidentList = {
+    data: [created],
+    pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 },
+  };
+  mockApi.mockImplementation(async (path, options) => {
+    if (path === `/iam/platform/incidents/${created.id}/resolve` && options?.method === "POST") {
+      throw new ApiError(503, "UNAVAILABLE", "internal redis stack trace");
+    }
+    if (path === `/iam/platform/incidents/${created.id}`) return created;
+    if (path.startsWith(`/iam/platform/incidents/${created.id}/history`)) return page;
+    return incidentList;
+  });
+
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Details & history" }));
+  const noteInput = await screen.findByLabelText("Redacted operational note");
+  fireEvent.change(noteInput, { target: { value: "Mitigated backlog" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+  const dialog = screen.getByRole("dialog", { name: "Resolve incident?" });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Resolve incident" }),
+  );
+
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "temporarily unavailable",
+    ),
+  );
+  expect(
+    within(dialog).queryByText("internal redis stack trace"),
+  ).not.toBeInTheDocument();
+  expect(dialog).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Resolve incident?" }),
+  ).not.toBeInTheDocument();
+});
